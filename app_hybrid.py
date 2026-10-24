@@ -535,14 +535,19 @@ async def video_feed(request: Request):
 
 
 @app.get("/api/current_frame")
-def get_current_frame():
-    """Ảnh JPEG đơn lẻ (dự phòng cho trình duyệt di động không hỗ trợ MJPEG)."""
+def get_current_frame(since: int | None = None):
+    """
+    Ảnh JPEG đơn lẻ (dự phòng cho trình duyệt không hiển thị được MJPEG).
+    ?since=<id khung trước>: khung chưa đổi → 204, không gửi lại ảnh (tránh tải lại & chớp khung).
+    """
     global _last_snapshot_request
     _last_snapshot_request = time.time()
     with frame_lock:
-        frame = latest_frame_bytes
-    return Response(content=frame, media_type="image/jpeg",
-                    headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"})
+        frame, fid = latest_frame_bytes, global_frame_id
+    headers = {"Cache-Control": "no-store", "X-Frame-Id": str(fid)}
+    if since is not None and since == fid:
+        return Response(status_code=204, headers=headers)
+    return Response(content=frame, media_type="image/jpeg", headers=headers)
 
 
 # ═════════════════════════════════════════════════════════════════════════════

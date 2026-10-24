@@ -2187,28 +2187,49 @@ function startPolling(){
   if(vf){
     var vfReconnectTimer = null;
     // Dự phòng: trình duyệt/webview không hiển thị được MJPEG → tải ảnh tĩnh ~5 khung/giây
-    var snapMode = false, snapBusy = false;
+    // Chống chớp: chỉ tải khi khung đổi (?since → 204), giải mã xong trong bộ nhớ rồi mới thay vào <img>
+    var snapMode = false, snapBusy = false, snapId = null, snapUrl = null, snapDelay = 200;
     function snapLoop(){
       if(!snapMode) return;
       if(!document.hidden && !snapBusy){
         snapBusy = true;
-        var im = new Image();
-        im.onload = function(){ vf.src = im.src; snapBusy = false; };
-        im.onerror = function(){ snapBusy = false; };
-        im.src = '/api/current_frame?t=' + Date.now();
+        fetch('/api/current_frame' + (snapId !== null ? '?since=' + snapId : ''), {cache: 'no-store'})
+          .then(function(r){
+            snapDelay = 200;
+            if(r.status === 204 || !r.ok) return null;
+            snapId = r.headers.get('X-Frame-Id');
+            return r.blob();
+          })
+          .then(function(blob){
+            if(!blob) return;
+            var url = URL.createObjectURL(blob), im = new Image();
+            im.src = url;
+            return (im.decode ? im.decode() : Promise.resolve()).then(function(){
+              vf.src = url;
+              if(snapUrl) URL.revokeObjectURL(snapUrl);
+              snapUrl = url;
+            });
+          })
+          .catch(function(){ snapDelay = Math.min(5000, snapDelay * 2); })   // mất mạng → giãn nhịp
+          .then(function(){ snapBusy = false; });
       }
-      setTimeout(snapLoop, 200);
+      setTimeout(snapLoop, snapDelay);
     }
     function reconnectVideoStream(){
       if(!vf || snapMode) return;
       vf.src = (vf.getAttribute('data-stream') || '/video_feed') + '?t=' + Date.now();
-      setTimeout(function(){
-        if(!snapMode && !document.hidden && !vf.naturalWidth){
-          console.info('[Video] MJPEG không hiển thị được → chuyển sang chế độ ảnh tĩnh');
-          snapMode = true; vf.onerror = null; snapLoop();
-        }
-      }, 3000);
     }
+    // Canh chừng: 2 lần liên tiếp (cách 3s) thấy MJPEG chưa có khung hình khi tab đang hiện → ảnh tĩnh
+    var mjpegMisses = 0;
+    var mjpegWatch = setInterval(function(){
+      if(snapMode){ clearInterval(mjpegWatch); return; }
+      if(document.hidden) return;
+      mjpegMisses = vf.naturalWidth ? 0 : mjpegMisses + 1;
+      if(mjpegMisses >= 2){
+        console.info('[Video] MJPEG không hiển thị được → chuyển sang chế độ ảnh tĩnh');
+        snapMode = true; vf.onerror = null; clearInterval(mjpegWatch); snapLoop();
+      }
+    }, 3000);
     reconnectVideoStream();   // gắn luồng video SAU khi trang đã hiển thị
     vf.onerror = function(){
       if(vfReconnectTimer) clearTimeout(vfReconnectTimer);

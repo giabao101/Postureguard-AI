@@ -294,9 +294,14 @@ async def video_feed(request: Request):
 
 
 @app.get("/api/current_frame")
-def current_frame():
+def current_frame(since: int | None = None):
+    """?since=<id khung trước>: khung chưa đổi → 204 (standby luôn có id −1)."""
     viewers["snapshot_at"] = time.time()
-    return Response(_current_jpeg()[0], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    jpeg, fid = _current_jpeg()
+    headers = {"Cache-Control": "no-store", "X-Frame-Id": str(fid)}
+    if since is not None and since == fid:
+        return Response(status_code=204, headers=headers)
+    return Response(jpeg, media_type="image/jpeg", headers=headers)
 
 
 # ── Điều khiển (giữ đường dẫn & JSON y như bản local) ────────────────────────
