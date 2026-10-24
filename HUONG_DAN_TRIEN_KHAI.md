@@ -137,6 +137,45 @@ ESP32 tự bíp một lần mỗi đợt ngồi sai (kể cả mất mạng) và
 
 ---
 
+## 5b. ESP32 QUA ARDUINO CLOUD (thay cho mục 5 nếu muốn quản lý ESP32 trên Arduino Cloud)
+
+```
+ESP32 ──MQTT──▶ Arduino Cloud (Thing, 5 biến) ──webhook / REST API──▶ Render ──▶ dashboard
+ESP32 ◀── biến cloud_cmd ◀── Render ghi qua REST API (chế độ thủ công, bíp khi AI cảnh báo, reset)
+```
+
+**1. Tạo Thing** trên https://app.arduino.cc → *Things* → *Create Thing*, thêm đúng 5 biến (gói Free cho tối đa 5):
+
+| Tên biến | Kiểu | Quyền | Cập nhật |
+|---|---|---|---|
+| `score` | Integer | Read Only | On change |
+| `distance_cm` | Floating Point | Read Only | On change |
+| `posture_status` | Character String | Read Only | On change |
+| `ir_flags` | Integer | Read Only | On change |
+| `cloud_cmd` | Integer | Read & Write | On change |
+
+**2. Thêm thiết bị**: *Associated Device* → *Set up new device* → *Third party device* → *ESP32* → *ESP32 Dev Module*.
+Ghi lại **Device ID** và **Secret Key** (Secret Key chỉ hiện một lần).
+
+**3. Nạp code**: mở `esp32_arduino_cloud/esp32_arduino_cloud.ino`, copy `arduino_secrets.h.example` → `arduino_secrets.h`,
+điền WiFi 2,4 GHz + Device ID + Secret Key. Cài thư viện **ArduinoIoTCloud** và **Arduino_ConnectionHandler** → Upload.
+(Dùng Cloud Editor trên web cũng được: dán nội dung `.ino`, điền tab *Secret*.)
+
+**4. Nối Arduino Cloud với Render**:
+- Lấy **Thing ID** (trang Thing → *Metadata*). Trên Render thêm `ARDUINO_THINGS` = `<thing_id>:<mã máy>`
+  (mã máy giống PC Mini, ví dụ `phong-khach`).
+- **Đường đẩy (webhook)**: trang Thing → *Set webhook* →
+  `https://postureguard-fnyi.onrender.com/api/arduino/webhook?token=<DEVICE_TOKEN>`
+- **Đường kéo + gửi lệnh (REST API)**: *Space settings → API keys → Create API key*, đặt
+  `ARDUINO_CLIENT_ID` và `ARDUINO_CLIENT_SECRET` trên Render. Render sẽ đọc biến mỗi 2 giây và ghi `cloud_cmd`
+  (bíp khi AI cảnh báo, tắt buzzer ở chế độ thủ công).
+- Có thể dùng một hoặc cả hai đường. Nếu gói Arduino của bạn không có webhook, chỉ cần API key là đủ.
+
+**5. Kiểm tra**: `https://…onrender.com/api/health` có `"arduino_cloud":{"enabled":true,"api":true,...,"last_error":""}`;
+đăng nhập web, ô cảm biến hiện nguồn **Arduino Cloud**.
+
+---
+
 ## 6. PC MINI
 
 ```bash

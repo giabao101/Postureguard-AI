@@ -47,6 +47,7 @@ except ImportError:
 
 import posture_memory
 from api_common import create_common_router, sse_response
+from arduino_cloud import ArduinoBridge
 from dashboard_html import DASHBOARD_HTML, LOGIN_HTML
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +59,8 @@ COOKIE = "pg_session"
 SESSION_SECONDS = 30 * 86400
 EDGE_TIMEOUT = 8.0
 SENSOR_TIMEOUT = 10.0
+ARDUINO_SENSOR_TIMEOUT = 30.0   # Arduino Cloud chỉ gửi khi giá trị đổi → cho phép "im lặng" lâu hơn
+ARDUINO_WEBHOOK_TOKEN = os.getenv("ARDUINO_WEBHOOK_TOKEN", "").strip()
 FRAME_TIMEOUT = 3.0
 STREAM_FPS = float(os.getenv("STREAM_FPS", "10"))
 LOGIN_WINDOW = 600.0
@@ -96,6 +99,7 @@ class Device:
         self.last_seen = 0.0
         self.sensor = None
         self.sensor_seen = 0.0
+        self.sensor_source = "ESP32-WiFi"   # hoặc "Arduino Cloud"
         self.frame = STANDBY_JPEG
         self.frame_ts = 0.0
         self.frame_id = 0
@@ -115,6 +119,10 @@ class Device:
 
     def online(self, now=None) -> bool:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
+
+    def sensor_fresh(self, now=None) -> bool:
+        limit = ARDUINO_SENSOR_TIMEOUT if self.sensor_source == "Arduino Cloud" else SENSOR_TIMEOUT
+        return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < limit
 
     def viewers(self) -> int:
         return self.mjpeg_viewers + (1 if time.time() - self.snapshot_at < 3.0 else 0)
@@ -251,6 +259,7 @@ def _timer_loop():
 def _startup():
     posture_memory.init_db()
     threading.Thread(target=_timer_loop, daemon=True, name="timer").start()
+    threading.Thread(target=arduino.run_forever, daemon=True, name="arduino-cloud").start()
     if not DEVICE_TOKEN:
         print("⚠️  Chưa đặt DEVICE_TOKEN — PC Mini và ESP32 sẽ bị từ chối.")
     print("☁️  PostureGuard CLOUD SERVER đã khởi động")
@@ -283,9 +292,9 @@ def snapshot(dev: Device) -> dict:
         s["timer_remaining"] = max(0, int((dev.timer - datetime.now()).total_seconds())) if dev.timer else 0
         s["voice_enabled"] = dev.voice_on
         s["device"] = {"id": dev.id, "hostname": dev.hostname, "lan_ip": dev.lan_ip}
-        sd, seen = dev.sensor, dev.sensor_seen
-    if sd and seen and now - seen <= SENSOR_TIMEOUT:
-        s["sensor"] = {"connected": True, "port": "ESP32-WiFi", "status": sd.get("status", "UNKNOWN"),
+        sd, fresh, source = dev.sensor, dev.sensor_fresh(now), dev.sensor_source
+    if sd and fresh:
+        s["sensor"] = {"connected": True, "port": source, "status": sd.get("status", "UNKNOWN"),
                        "distance_cm": int(sd.get("distance_cm", -1)), "score": int(sd.get("score", 100)),
                        "ir_left": int(sd.get("ir_left", 0)), "ir_right": int(sd.get("ir_right", 0)),
                        "stale": False}
@@ -355,7 +364,7 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         dev.last_alerts = total
         cmds = list(dev.commands)
         dev.commands.clear()
-        sd = dev.sensor if now - dev.sensor_seen < SENSOR_TIMEOUT else None
+        sd = dev.sensor if dev.sensor_fresh(now) else None
         sensor_ts = dev.sensor_seen if sd else None
     for a in body.get("alerts") or []:
         try:
@@ -385,11 +394,62 @@ async def sensor_push(req: Request, dev: Device = Depends(device_auth)):
     """ESP32 gửi: {"status","score","distance_cm","ir_left","ir_right"}."""
     data = await req.json()
     with lock:
-        dev.sensor, dev.sensor_seen = data, time.time()
+        dev.sensor, dev.sensor_seen, dev.sensor_source = data, time.time(), "ESP32-WiFi"
         manual = bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
         buzz, dev.buzz_pending = dev.buzz_pending, False
         reset, dev.reset_pending = dev.reset_pending, False
     return {"ok": True, "mode": "manual" if manual else "auto", "buzz": buzz, "reset": reset}
+
+
+# ── ESP32 qua ARDUINO CLOUD ──────────────────────────────────────────────────
+def _arduino_sensor(did: str, sensor: dict):
+    dev = get_device(did)
+    with lock:
+        merged = dict(dev.sensor or {}) if dev.sensor_source == "Arduino Cloud" else {}
+        merged.update(sensor)
+        dev.sensor, dev.sensor_seen, dev.sensor_source = merged, time.time(), "Arduino Cloud"
+
+
+def _arduino_desired(did: str):
+    dev = get_device(did)
+    with lock:
+        manual = bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
+        return manual, dev.buzz_pending, dev.reset_pending
+
+
+def _arduino_ack(did: str, buzz: bool, reset: bool):
+    dev = get_device(did)
+    with lock:
+        if buzz:
+            dev.buzz_pending = False
+        if reset:
+            dev.reset_pending = False
+
+
+arduino = ArduinoBridge(_arduino_sensor, _arduino_desired, _arduino_ack)
+
+
+@app.post("/api/arduino/webhook")
+async def arduino_webhook(req: Request, token: str = ""):
+    """
+    Webhook của Thing trên Arduino Cloud. Đặt URL:
+      https://<render>/api/arduino/webhook?token=<ARDUINO_WEBHOOK_TOKEN hoặc DEVICE_TOKEN>
+    (Arduino không ký webhook → bí mật nằm trong URL, được TLS bảo vệ.)
+    """
+    expected = ARDUINO_WEBHOOK_TOKEN or DEVICE_TOKEN
+    if not expected:
+        raise HTTPException(503, "Server chưa cấu hình DEVICE_TOKEN")
+    if not hmac.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(401, "Sai token webhook")
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(400, "Payload không phải JSON")
+    thing_id = str(body.get("thing_id") or "")
+    did = arduino.handle_values(thing_id, body.get("values") or [], str(body.get("event_id") or ""))
+    if did and thing_id not in arduino.thing_map:
+        print(f"[Arduino Cloud] ⚠️ Thing {thing_id} chưa khai báo trong ARDUINO_THINGS → tạm gán máy '{did}'")
+    return {"ok": True, "device_id": did or arduino.device_for(thing_id) if thing_id else None}
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -468,9 +528,10 @@ def health():
     now = time.time()
     with lock:
         online = sum(d.online(now) for d in devices.values())
-        sensors = sum(bool(d.sensor_seen) and now - d.sensor_seen < SENSOR_TIMEOUT for d in devices.values())
+        sensors = sum(d.sensor_fresh(now) for d in devices.values())
     return {"status": "ok", "edge_online": online > 0, "sensor_online": sensors > 0,
-            "devices_online": online, "time": datetime.now().isoformat(timespec="seconds")}
+            "devices_online": online, "arduino_cloud": arduino.status(),
+            "time": datetime.now().isoformat(timespec="seconds")}
 
 
 @app.get("/api/me")

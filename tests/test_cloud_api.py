@@ -20,6 +20,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import cloud_server as cs  # noqa: E402
 
+cs._load_fixed_pins()   # module có thể đã được file test khác import trước khi đặt DEVICE_PINS
+
 
 def dev_headers(did):
     return {"X-Device-Token": "token-test-123", "X-Device-Id": did}

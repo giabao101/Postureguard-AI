@@ -27,3 +27,10 @@ services:
       # khi Render vừa khởi động lại mà PC Mini đang tắt. Bỏ trống = dùng PIN do PC Mini gửi lên.
       - key: DEVICE_PINS
         sync: false
+      # ESP32 qua Arduino Cloud (xem HUONG_DAN_TRIEN_KHAI.md mục 5b)
+      - key: ARDUINO_THINGS          # "thing_id:ma-may,thing_id_2:ma-may-2"
+        sync: false
+      - key: ARDUINO_CLIENT_ID       # API key Arduino Cloud (để gửi lệnh bíp/chế độ xuống ESP32)
+        sync: false
+      - key: ARDUINO_CLIENT_SECRET
+        sync: false
