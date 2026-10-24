@@ -73,6 +73,10 @@ ARDUINO_WEBHOOK_TOKEN = os.getenv("ARDUINO_WEBHOOK_TOKEN", "").strip()
 FRAME_TIMEOUT = 3.0
 STREAM_FPS = float(os.getenv("STREAM_FPS", "10"))
 LOGIN_WINDOW = 600.0
+AUTO_SESSION_SECONDS = 365 * 86400   # máy tự nhận: nhớ 1 năm
+LINK_TTL = 300.0                     # mã liên kết 6 số sống 5 phút
+MAX_AUTO_PER_IP_HOUR = 30            # chống tạo máy ảo hàng loạt
+AUTO_IDLE_PURGE = 3600.0             # máy tự nhận không hoạt động 1 giờ → xoá khỏi RAM (cookie khôi phục lại)
 MAX_FAIL_PER_IP = 8
 MAX_FAIL_PER_DEVICE = 20
 
@@ -126,10 +130,17 @@ class Device:
         self.last_pose_post = 0.0
         self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
         self.last_alert = None
+        self.auto = False                 # máy tự nhận (mở trang là có), chưa đặt PIN
+        self.created_at = time.time()
+
+    @property
+    def has_pin(self) -> bool:
+        return bool(self.fixed_pin_hash or self.pin_hash)
 
     @property
     def effective_pin_hash(self):
-        return self.fixed_pin_hash or self.pin_hash
+        """Băm PIN; máy tự nhận chưa có PIN dùng 'dấu' riêng (không đoán được, không đăng nhập được bằng PIN)."""
+        return self.fixed_pin_hash or self.pin_hash or (auto_marker(self.id) if self.auto else None)
 
     def online(self, now=None) -> bool:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
@@ -194,14 +205,40 @@ def new_client_id() -> str:
     return hashlib.sha256(os.urandom(16)).hexdigest()[:20]
 
 
-def make_session(dev: Device, cid: str) -> str:
+def auto_marker(did: str) -> str:
+    """'Băm PIN' giả của máy tự nhận: phụ thuộc SESSION_SECRET nên không ai tự tạo được."""
+    return hmac.new(SESSION_SECRET.encode(), f"auto:{did}".encode(), hashlib.sha256).hexdigest()
+
+
+_ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"     # bỏ i, l, o, 0, 1 cho dễ đọc
+
+
+def new_auto_device() -> Device:
+    """Máy mới tự nhận: mã dạng 'may-7k3q' (dễ đọc, dễ gõ vào firmware ESP32)."""
+    while True:
+        did = "may-" + "".join(_ID_ALPHABET[b % len(_ID_ALPHABET)] for b in os.urandom(4))
+        with lock:
+            if did not in devices:
+                dev = devices[did] = Device(did)
+                dev.auto = True
+                return dev
+
+
+def make_session(dev: Device, cid: str, seconds: int | None = None) -> str:
     """
     Cookie = mã_máy|client_id|hạn|băm_PIN|chữ_ký. Mang theo băm PIN (đã ký) để sau khi Render
     khởi động lại (mất bộ nhớ) vẫn khôi phục được máy từ trình duyệt đã đăng nhập.
     """
-    exp = int(time.time()) + SESSION_SECONDS
+    exp = int(time.time()) + (seconds or SESSION_SECONDS)
     ph = dev.effective_pin_hash
     return f"{dev.id}|{cid}|{exp}|{ph}|{_sign(dev.id, cid, exp, ph)}"
+
+
+def set_session_cookie(resp, req: Request, dev: Device, cid: str):
+    seconds = AUTO_SESSION_SECONDS
+    resp.set_cookie(COOKIE, make_session(dev, cid, seconds), max_age=seconds, httponly=True,
+                    secure=req.url.scheme == "https" or req.headers.get("x-forwarded-proto") == "https",
+                    samesite="lax", path="/")
 
 
 def session_from_request(request: Request):
@@ -216,7 +253,10 @@ def session_from_request(request: Request):
         dev = devices.get(did)
         if dev is None:                      # Render vừa khởi động lại → khôi phục máy từ cookie hợp lệ
             dev = devices[did] = Device(did)
-            dev.pin_hash = ph
+            if hmac.compare_digest(ph, auto_marker(did)):
+                dev.auto = True
+            else:
+                dev.pin_hash = ph
             dev.cam_owner = cid
     if dev.effective_pin_hash != ph:         # PIN đã đổi → phiên cũ hết hiệu lực
         return None, None
@@ -314,7 +354,21 @@ def _timer_loop():
                 _handle_actions(dev, dev.engine.on_timer_expired())
             else:
                 _queue(dev, "timer_expired")
+        _purge_idle_auto()
         time.sleep(1.0)
+
+
+def _purge_idle_auto(now: float | None = None):
+    """
+    Máy tự nhận (chưa PIN) không hoạt động 1 giờ → bỏ khỏi RAM để bot/người qua đường không làm đầy bộ nhớ.
+    Không mất gì: trình duyệt của máy đó mở lại là cookie khôi phục máy y nguyên mã cũ.
+    """
+    now = now or time.time()
+    with lock:
+        for did in [d.id for d in devices.values()
+                    if d.auto and not d.has_pin and d.timer is None and not d.engine.fsm.camera_active
+                    and now - max(d.created_at, d.last_pose_post, d.sensor_seen, d.last_seen) > AUTO_IDLE_PURGE]:
+            del devices[did]
 
 
 @app.on_event("startup")
@@ -594,6 +648,10 @@ async def login(req: Request):
             if len(dev_fails) >= MAX_FAIL_PER_DEVICE:
                 return JSONResponse({"success": False, "error": "Máy này đang tạm khoá vì bị nhập sai quá nhiều. "
                                                                 "Thử lại sau ít phút."}, status_code=429)
+    if dev.auto and not dev.has_pin:
+        return JSONResponse({"success": False, "error": f"Máy \"{dev.id}\" chưa đặt PIN. Dùng mã liên kết 6 số "
+                                                        "từ máy đó, hoặc đặt PIN trong mục Máy này."},
+                            status_code=401)
     if not hmac.compare_digest(pin_hash(dev.id, pin), dev.effective_pin_hash):
         with lock:
             _recent(_fails_ip, ip).append(time.time())
@@ -605,9 +663,7 @@ async def login(req: Request):
         _fails_ip.pop(ip, None)
         dev.cam_owner = cid                          # đăng nhập trên máy nào → camera của máy đó
     resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
-    resp.set_cookie(COOKIE, make_session(dev, cid), max_age=SESSION_SECONDS, httponly=True,
-                    secure=req.url.scheme == "https" or req.headers.get("x-forwarded-proto") == "https",
-                    samesite="lax", path="/")
+    set_session_cookie(resp, req, dev, cid)
     print(f"[Login] ✅ Đăng nhập máy {dev.id} từ {ip} (giữ camera)")
     return resp
 
@@ -619,14 +675,125 @@ def logout():
     return resp
 
 
+# ── MÃ LIÊN KẾT 6 SỐ (thêm điện thoại / máy khác vào cùng máy, quét QR là xong) ──
+_links: dict[str, tuple[str, float]] = {}     # mã → (mã_máy, hết_hạn)
+_auto_by_ip: dict[str, deque] = {}
+
+
+def _use_link(code: str, ip: str):
+    """Đổi mã liên kết lấy máy (dùng một lần). Trả về (Device, lỗi)."""
+    code = re.sub(r"\D", "", code or "")[:6]
+    with lock:
+        fails = _recent(_fails_ip, ip)
+        if len(fails) >= MAX_FAIL_PER_IP:
+            return None, "Sai quá nhiều lần. Thử lại sau ít phút."
+        entry = _links.pop(code, None) if len(code) == 6 else None
+        if entry is None or entry[1] < time.time():
+            fails.append(time.time())
+            return None, "Mã liên kết sai hoặc đã hết hạn (mã chỉ dùng được 5 phút, một lần)."
+        dev = devices.get(entry[0])
+    if dev is None:
+        return None, "Máy đã hết phiên, hãy tạo mã mới trên máy đó."
+    return dev, None
+
+
+@app.post("/api/link/create")
+def link_create(req: Request, dev: Device = Depends(require_device)):
+    now = time.time()
+    with lock:
+        for c in [c for c, (_, exp) in _links.items() if exp < now or _links[c][0] == dev.id]:
+            del _links[c]                                    # mỗi máy chỉ một mã còn hiệu lực
+        while True:
+            code = f"{int.from_bytes(os.urandom(4), 'big') % 1_000_000:06d}"
+            if code not in _links:
+                break
+        _links[code] = (dev.id, now + LINK_TTL)
+    base = str(req.base_url).rstrip("/")
+    if req.headers.get("x-forwarded-proto") == "https":
+        base = base.replace("http://", "https://", 1)
+    return {"success": True, "code": code, "expires_in": int(LINK_TTL), "url": f"{base}/?link={code}"}
+
+
+@app.post("/api/link/use")
+async def link_use(req: Request):
+    try:
+        data = await req.json()
+    except Exception:
+        data = {}
+    dev, err = _use_link(str(data.get("code", "")), _client_ip(req))
+    if dev is None:
+        await asyncio.sleep(0.4)
+        return JSONResponse({"success": False, "error": err}, status_code=401)
+    cid = new_client_id()                       # máy được liên kết chỉ XEM; bấm "Dùng camera máy này" để giữ cam
+    resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
+    set_session_cookie(resp, req, dev, cid)
+    print(f"[Link] 🔗 Liên kết thêm một trình duyệt vào máy {dev.id}")
+    return resp
+
+
+@app.post("/api/device/setup")
+async def device_setup(req: Request, dev: Device = Depends(require_device)):
+    """Đặt PIN (và tuỳ chọn đổi tên) để đăng nhập lại được khi trình duyệt bị xoá cookie."""
+    try:
+        data = await req.json()
+    except Exception:
+        data = {}
+    pin = str(data.get("pin", ""))
+    if not 4 <= len(pin) <= 32:
+        return JSONResponse({"success": False, "error": "PIN cần từ 4 đến 32 ký tự."}, status_code=400)
+    new_name = norm_id(data.get("name") or "") if (data.get("name") or "").strip() else dev.id
+    with lock:
+        if new_name != dev.id:
+            if new_name in devices:
+                return JSONResponse({"success": False, "error": f"Tên \"{new_name}\" đã có máy khác dùng."},
+                                    status_code=409)
+            del devices[dev.id]
+            dev.id = new_name
+            devices[new_name] = dev
+        dev.pin_hash = pin_hash(dev.id, pin)
+        dev.auto = False
+    cid = req.state.client_id
+    resp = JSONResponse({"success": True, "device": {"id": dev.id},
+                         "note": "Các trình duyệt khác đang mở máy này cần liên kết/đăng nhập lại."})
+    set_session_cookie(resp, req, dev, cid)
+    return resp
+
+
 # ═════════════════════════════════════════════════════════════════════════════
-#  TRÌNH DUYỆT (cần đăng nhập)
+#  TRÌNH DUYỆT — TỰ NHẬN MÁY
 # ═════════════════════════════════════════════════════════════════════════════
 @app.get("/", response_class=HTMLResponse)
-def dashboard(req: Request):
-    if device_from_session(req) is None:
-        return RedirectResponse("/login", status_code=303)
-    return HTMLResponse(DASHBOARD_HTML)
+def dashboard(req: Request, link: str = ""):
+    """
+    Nhanh nhất có thể: KHÔNG cần đăng nhập.
+      • Đã có cookie → vào thẳng máy của trình duyệt này.
+      • ?link=123456 (quét QR) → vào máy đã tạo mã, rồi bỏ mã khỏi địa chỉ.
+      • Lần đầu mở → tự tạo máy mới ("may-xxxx"), trình duyệt này giữ camera.
+    """
+    ip = _client_ip(req)
+    if link:
+        dev, err = _use_link(link, ip)
+        if dev is None:
+            return RedirectResponse("/login?err=link", status_code=303)
+        resp = RedirectResponse("/", status_code=303)
+        set_session_cookie(resp, req, dev, new_client_id())
+        return resp
+    if device_from_session(req) is not None:
+        return HTMLResponse(DASHBOARD_HTML)
+    with lock:
+        made = _auto_by_ip.setdefault(ip, deque())
+        while made and made[0] < time.time() - 3600:
+            made.popleft()
+        if len(made) >= MAX_AUTO_PER_IP_HOUR:
+            return RedirectResponse("/login?err=limit", status_code=303)
+        made.append(time.time())
+    dev = new_auto_device()
+    cid = new_client_id()
+    dev.cam_owner = cid
+    resp = HTMLResponse(DASHBOARD_HTML)
+    set_session_cookie(resp, req, dev, cid)
+    print(f"[Auto] 🆕 Tự nhận máy mới {dev.id} từ {ip}")
+    return resp
 
 
 @app.get("/api/health")
@@ -644,7 +811,8 @@ def health():
 @app.get("/api/me")
 def me(req: Request, dev: Device = Depends(require_device)):
     cid = req.state.client_id
-    return {"id": dev.id, "client_id": cid, "camera_owner": dev.cam_owner == cid, "online": dev.online()}
+    return {"id": dev.id, "client_id": cid, "camera_owner": dev.cam_owner == cid, "online": dev.online(),
+            "auto": dev.auto, "has_pin": dev.has_pin}
 
 
 # ── CAMERA CỦA TRÌNH DUYỆT ───────────────────────────────────────────────────

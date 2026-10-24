@@ -385,6 +385,27 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   .hsi-n{font-size:16px}
   .g4{grid-template-columns:1fr}
 }
+/* ── BẢNG "MÁY NÀY" ─────────────────────────────────────────────────────── */
+#devPanel{position:fixed;inset:0;z-index:20000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,14,.72)}
+#devPanel.open{display:flex}
+.dp-box{width:100%;max-width:420px;max-height:92vh;overflow:auto;background:var(--bg2);border:1px solid var(--bd2);border-radius:16px;padding:20px}
+.dp-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font:700 16px/1.2 var(--sans)}
+.dp-x{background:none;border:0;color:var(--txm);font-size:22px;cursor:pointer;line-height:1}
+.dp-sec{border-top:1px solid var(--bd);padding:14px 0}
+.dp-sec:first-of-type{border-top:0;padding-top:0}
+.dp-t{font:700 13px/1.3 var(--sans);margin-bottom:6px}
+.dp-s{font:12px/1.5 var(--sans);color:var(--txm)}
+.dp-id{display:flex;align-items:center;gap:8px;margin-top:8px}
+.dp-id code{flex:1;font:700 20px/1.2 var(--mono);color:var(--c1);background:#0a1830;border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;letter-spacing:.04em}
+.dp-btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid rgba(0,229,255,.45);background:transparent;color:var(--c1);font:700 13px/1 var(--sans);cursor:pointer}
+.dp-btn.pri{border:0;color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
+.dp-btn.dng{border-color:rgba(255,77,109,.5);color:var(--c3)}
+.dp-code{font:800 34px/1 var(--mono);letter-spacing:.18em;text-align:center;color:var(--c2);margin:10px 0 6px}
+#dpQr{display:flex;justify-content:center;margin:8px 0}
+#dpQr img{width:180px;height:180px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:10px}
+.dp-in{width:100%;padding:10px 12px;margin-top:8px;border-radius:10px;border:1px solid var(--bd2);background:#0a1830;color:var(--tx);font-size:15px}
+.dp-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.dp-msg{font:12px/1.4 var(--sans);margin-top:8px;min-height:16px}
 /* ── HIỆU NĂNG (v15) ─────────────────────────────────────────────────────── */
 #vbg{background:radial-gradient(120% 140% at 50% 0%,rgba(0,229,255,.10) 0%,rgba(0,255,136,.05) 35%,transparent 70%),var(--bg)}
 .card{contain:layout paint}
@@ -431,7 +452,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="mpill"><span>🔹</span><span id="mpt">Auto</span></div>
     <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span>🎙️</span><span id="wpt">Mic tắt — chạm để bật trợ lý giọng nói</span></div>
     <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span>∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
-    <div class="pill" id="devpill" role="button" tabindex="0" onclick="logoutDevice()" title="Đang điều khiển máy này — bấm để đăng xuất" style="display:none"><span>🖥️</span><span id="devpt">--</span></div>
+    <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span>🖥️</span><span id="devpt">--</span></div>
     <div id="voice-badge" onclick="toggleVoiceBadge()">🔊 <span id="vbadge-t">Voice ON</span></div>
     <div id="ard-reset" onclick="resetArduino()">🔄 Reset Arduino</div>
     <div id="clk">--:--:--</div>
@@ -773,7 +794,7 @@ function toggleReadMath(){
 
 /* ── ĐĂNG XUẤT (bản cloud nhiều máy) ─────────────────────────────────────── */
 function logoutDevice(){
-  if(!confirm('Đăng xuất khỏi máy này?')) return;
+  if(!confirm('Rời máy này? Lần mở sau trình duyệt sẽ được cấp một máy mới (trừ khi bạn đăng nhập lại bằng tên + PIN hoặc mã liên kết).')) return;
   if(window.PGCam) PGCam.stop();
   fetch('/api/logout',{method:'POST',credentials:'same-origin'})
     .finally(function(){ location.replace('/login'); });
@@ -2159,7 +2180,8 @@ function startPolling(){
         // Bản cloud: hiện máy đang điều khiển (mã máy · IP) + bấm để đăng xuất
         var dp=document.getElementById('devpill');
         if(dp && dp.style.display==='none') dp.style.display='';
-        sv('devpt', d.device.id + (d.device.lan_ip ? ' · ' + d.device.lan_ip : '') + ' · Đăng xuất');
+        sv('devpt', d.device.id);
+        window._pgDeviceId = d.device.id;
       }
       if(d.edge_online===false){
         // Bản cloud: PC Mini tắt → không phải lỗi, chỉ là camera chờ
@@ -2291,6 +2313,105 @@ function startPolling(){
   }
 }
 </script>
+<!-- ── BẢNG "MÁY NÀY": mã máy (cho ESP32), liên kết điện thoại bằng QR/mã 6 số, PIN dự phòng ── -->
+<div id="devPanel" role="dialog" aria-modal="true" aria-labelledby="dpTitle" onclick="if(event.target===this)closeDevicePanel()">
+  <div class="dp-box">
+    <div class="dp-h"><span id="dpTitle">🖥️ Máy này</span><button class="dp-x" type="button" onclick="closeDevicePanel()" aria-label="Đóng">×</button></div>
+    <div class="dp-sec">
+      <div class="dp-t">Mã máy</div>
+      <div class="dp-s">Trình duyệt này tự được nhận diện — không cần đăng nhập. Điền mã này vào <b>DEVICE_ID</b> của ESP32.</div>
+      <div class="dp-id"><code id="dpId">--</code><button class="dp-btn" type="button" onclick="copyDeviceId()">Sao chép</button></div>
+    </div>
+    <div class="dp-sec">
+      <div class="dp-t">Thêm điện thoại / máy khác</div>
+      <div class="dp-s">Quét QR bằng camera điện thoại, hoặc nhập mã 6 số ở trang /login. Mã dùng 1 lần, hết hạn sau 5 phút.</div>
+      <div id="dpLink" style="display:none">
+        <div class="dp-code" id="dpCode">------</div>
+        <div id="dpQr"></div>
+        <div class="dp-s" style="text-align:center" id="dpExp"></div>
+      </div>
+      <div class="dp-row"><button class="dp-btn pri" type="button" onclick="createLinkCode()">Tạo mã liên kết</button></div>
+    </div>
+    <div class="dp-sec">
+      <div class="dp-t">Đặt tên &amp; PIN (dự phòng)</div>
+      <div class="dp-s" id="dpPinState">Đặt PIN để đăng nhập lại được nếu trình duyệt bị xoá dữ liệu.</div>
+      <input class="dp-in" id="dpName" placeholder="Tên máy (để trống = giữ mã hiện tại)" autocomplete="off" maxlength="40">
+      <input class="dp-in" id="dpPin" type="password" inputmode="numeric" placeholder="PIN mới (ít nhất 4 ký tự)" autocomplete="new-password" maxlength="32">
+      <div class="dp-row"><button class="dp-btn" type="button" onclick="saveDevicePin()">Lưu tên &amp; PIN</button></div>
+      <div class="dp-msg" id="dpMsg"></div>
+    </div>
+    <div class="dp-sec">
+      <div class="dp-row">
+        <a class="dp-btn" href="/login">Mở máy khác</a>
+        <button class="dp-btn dng" type="button" onclick="logoutDevice()">Rời máy này</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var _qrLibLoading = null, _linkTimer = null;
+function _loadQrLib(){
+  if(window.qrcode) return Promise.resolve();
+  if(!_qrLibLoading) _qrLibLoading = new Promise(function(ok, fail){
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+  });
+  return _qrLibLoading;
+}
+function openDevicePanel(){
+  document.getElementById('devPanel').classList.add('open');
+  fetch('/api/me',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(me){
+    sv('dpId', me.id);
+    document.getElementById('dpName').placeholder = 'Tên máy (để trống = giữ "' + me.id + '")';
+    sv('dpPinState', me.has_pin ? '✅ Máy đã có PIN — đăng nhập lại ở /login bằng tên + PIN.'
+                                : 'Chưa có PIN. Đặt PIN để đăng nhập lại được nếu trình duyệt bị xoá dữ liệu.');
+  }).catch(function(){});
+}
+function closeDevicePanel(){
+  document.getElementById('devPanel').classList.remove('open');
+  if(_linkTimer){ clearInterval(_linkTimer); _linkTimer = null; }
+}
+function copyDeviceId(){
+  var id = document.getElementById('dpId').textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(id) : Promise.reject()).then(function(){
+    sv('dpMsg', '📋 Đã sao chép mã máy ' + id);
+  }).catch(function(){ sv('dpMsg', 'Mã máy: ' + id + ' (sao chép thủ công)'); });
+}
+function createLinkCode(){
+  fetch('/api/link/create',{method:'POST',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+    if(!d.success) return;
+    document.getElementById('dpLink').style.display = '';
+    sv('dpCode', d.code.slice(0,3) + ' ' + d.code.slice(3));
+    var box = document.getElementById('dpQr'); box.innerHTML = '';
+    _loadQrLib().then(function(){
+      var q = qrcode(0, 'M'); q.addData(d.url); q.make();
+      box.innerHTML = q.createImgTag(5, 0);
+      var img = box.querySelector('img'); if(img) img.alt = 'QR liên kết tới máy này';
+    }).catch(function(){ box.textContent = d.url; });
+    var left = d.expires_in;
+    if(_linkTimer) clearInterval(_linkTimer);
+    sv('dpExp', 'Còn 5:00');
+    _linkTimer = setInterval(function(){
+      left--;
+      sv('dpExp', left > 0 ? 'Còn ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') : 'Mã đã hết hạn — tạo mã mới');
+      if(left <= 0){ clearInterval(_linkTimer); _linkTimer = null; }
+    }, 1000);
+  }).catch(function(){ sv('dpMsg', 'Không tạo được mã, thử lại nhé.'); });
+}
+function saveDevicePin(){
+  var name = document.getElementById('dpName').value.trim(), pin = document.getElementById('dpPin').value;
+  fetch('/api/device/setup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:name, pin:pin})}).then(function(r){return r.json();}).then(function(d){
+    if(d.success){
+      sv('dpMsg', '✅ Đã lưu. Máy: ' + d.device.id + '. Đăng nhập lại ở /login bằng tên + PIN này.');
+      sv('dpId', d.device.id); sv('devpt', d.device.id); document.getElementById('dpPin').value = '';
+      try{ localStorage.setItem('pg_machine', d.device.id); }catch(e){}
+    } else sv('dpMsg', '⚠️ ' + (d.error || 'Không lưu được'));
+  }).catch(function(){ sv('dpMsg', '⚠️ Mất kết nối, thử lại nhé.'); });
+}
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeDevicePanel(); });
+</script>
 </body>
 </html>"""
 
@@ -2327,11 +2448,20 @@ button:disabled{opacity:.6;cursor:wait}
   border:1px solid rgba(255,77,109,.45);background:rgba(255,77,109,.1);color:#ffb3c0}
 .err.info{border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.08);color:#bdf3ff}
 .foot{margin-top:18px;font-size:12px;color:var(--txm);line-height:1.5}
+.or{display:flex;align-items:center;gap:10px;margin:22px 0 4px;color:var(--txm);font-size:12px}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--bd)}
+#code{letter-spacing:.3em;text-align:center;font-size:22px;font-weight:700}
+#linkbtn{margin-top:10px;width:100%;border:1px solid rgba(0,255,136,.45);background:transparent;color:var(--c2)}
+.back{display:block;text-align:center;margin-top:16px;color:var(--c1);font-size:13px;text-decoration:none}
 </style>
 </head>
 <body>
 <form class="box" id="f" autocomplete="on">
-  <div class="logo"><div class="logo-ic">🛡️</div><div><h1>PostureGuard AI</h1><div class="sub">Camera của máy này sẽ được dùng để theo dõi tư thế</div></div></div>
+  <div class="logo"><div class="logo-ic">🛡️</div><div><h1>PostureGuard AI</h1><div class="sub">Không bắt buộc đăng nhập — mở trang chủ là máy tự được nhận diện</div></div></div>
+  <label for="code">Có mã liên kết 6 số?</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
+  <button id="linkbtn" type="button">Vào bằng mã liên kết</button>
+  <div class="or">hoặc đăng nhập máy đã đặt PIN</div>
   <label for="machine">Tên máy</label>
   <input id="machine" name="username" placeholder="vd: laptop-cua-vy" autocapitalize="off" autocorrect="off"
          spellcheck="false" autocomplete="username" maxlength="40" required>
@@ -2344,8 +2474,9 @@ button:disabled{opacity:.6;cursor:wait}
     <button id="create" type="button">Tạo máy mới</button>
   </div>
   <div class="err" id="err" role="alert"></div>
-  <div class="foot">Đăng nhập trên máy nào thì camera của máy đó được dùng. Lần đầu bấm <b>Tạo máy mới</b>,
-    những lần sau chỉ cần <b>Đăng nhập</b>. Phiên được nhớ 30 ngày.</div>
+  <div class="foot">Mã liên kết: mở trang trên máy đang dùng → bấm nhãn 🖥️ → <b>Tạo mã liên kết</b> (hoặc quét QR).
+    Tên + PIN: đặt trong cùng bảng đó, dùng khi trình duyệt bị xoá dữ liệu.</div>
+  <a class="back" href="/">← Về máy của trình duyệt này</a>
 </form>
 <script>
 (function(){
@@ -2375,6 +2506,22 @@ button:disabled{opacity:.6;cursor:wait}
       })
       .catch(function(){ busy(false); show('Không kết nối được máy chủ (có thể đang khởi động ~1 phút), bạn thử lại nhé.'); });
   }
+  var code=document.getElementById('code'), lb=document.getElementById('linkbtn');
+  var q=new URLSearchParams(location.search).get('err');
+  if(q==='link') show('Mã liên kết/QR sai hoặc đã hết hạn — tạo mã mới trên máy kia nhé.');
+  if(q==='limit') show('Mạng này vừa tạo quá nhiều máy mới. Dùng mã liên kết hoặc tên + PIN, hay thử lại sau 1 giờ.');
+  function useCode(){
+    var v=code.value.replace(/\D/g,'');
+    if(v.length!==6){ show('Mã liên kết gồm 6 chữ số.'); code.focus(); return; }
+    lb.disabled=true; e.style.display='none';
+    fetch('/api/link/use',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      body:JSON.stringify({code:v})}).then(function(r){ return r.json(); }).then(function(d){
+        if(d.success){ try{ localStorage.setItem('pg_client_id', d.client_id); }catch(x){} location.replace('/'); return; }
+        lb.disabled=false; show(d.error||'Mã không đúng.'); code.select();
+      }).catch(function(){ lb.disabled=false; show('Không kết nối được máy chủ, thử lại nhé.'); });
+  }
+  lb.addEventListener('click', useCode);
+  code.addEventListener('input', function(){ if(code.value.replace(/\D/g,'').length===6) useCode(); });
   f.addEventListener('submit', function(ev){ ev.preventDefault(); go(false); });
   c.addEventListener('click', function(){ go(true); });
 })();

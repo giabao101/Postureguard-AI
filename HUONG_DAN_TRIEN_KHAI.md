@@ -192,24 +192,24 @@ Tự chạy khi bật máy: `Win + R` → `shell:startup` → dán shortcut củ
 
 ---
 
-## 6b. ĐĂNG NHẬP & CAMERA CỦA TRÌNH DUYỆT (cách dùng mặc định, không cần PC Mini)
+## 6b. TỰ NHẬN MÁY — KHÔNG CẦN ĐĂNG NHẬP (cách dùng mặc định)
 
-**Đăng nhập trên máy nào → dùng camera của máy đó.** Không cần cài Python hay chạy edge_client.
+**Mở link trên máy nào → máy đó tự được nhận diện và dùng camera của chính nó.**
 
-1. Mở `https://postureguard-fnyi.onrender.com` trên laptop / PC / điện thoại có webcam.
-2. Lần đầu: gõ **Tên máy** tự đặt (vd `laptop-cua-vy`) + **PIN** (≥ 4 ký tự) → bấm **Tạo máy mới**.
-   Những lần sau chỉ cần **Đăng nhập**.
-3. Chọn **Thủ công → Bật Camera** → trình duyệt hỏi quyền camera → bấm **Cho phép**.
-   Lần đầu tải bộ nhận dạng tư thế ~15 MB (MediaPipe Pose), sau đó trình duyệt nhớ.
-4. Ngồi thẳng 3 giây để hiệu chuẩn. Skeleton hiện ngay trên video; Render chấm điểm và nhắc nhở.
+1. Mở `https://postureguard-fnyi.onrender.com` trên laptop / PC / điện thoại có webcam. Xong — không gõ gì cả.
+   Máy được cấp một mã dạng `may-7k3q` (hiện ở nhãn 🖥️ trên thanh trên cùng), trình duyệt nhớ 1 năm.
+2. Chọn **Thủ công → Bật Camera** → **Cho phép** camera. Lần đầu tải bộ nhận dạng ~15 MB.
+3. Bấm nhãn **🖥️** để mở bảng **Máy này**:
+   - **Mã máy** → bấm *Sao chép*, dán vào `DEVICE_ID` của firmware ESP32.
+   - **Thêm điện thoại / máy khác** → *Tạo mã liên kết* → quét **QR** bằng camera điện thoại
+     (hoặc gõ mã 6 số ở `/login`). Mã dùng 1 lần, sống 5 phút. Máy được liên kết chỉ xem;
+     bấm *Dùng camera máy này* nếu muốn chuyển camera sang đó.
+   - **Đặt tên & PIN (dự phòng)** → để đăng nhập lại ở `/login` nếu trình duyệt bị xoá dữ liệu.
 
-- Video **không** rời khỏi máy: trình duyệt chỉ gửi 17 điểm khớp lên Render (~5 lần/giây).
-- Mở cùng tên máy trên máy khác: máy vừa đăng nhập giữ camera; máy kia hiện nút **Dùng camera máy này**.
-- **ESP32**: đặt `DEVICE_ID` trong firmware = đúng tên máy. Cảm biến báo sai ≥ 3 giây ở chế độ Tự động →
-  camera của trình duyệt đang mở tự bật; AI thấy ngồi tốt 3 giây → tự tắt. Trang web phải đang mở.
-- Render ngủ dậy: trình duyệt đã đăng nhập tự khôi phục máy (cookie có chữ ký). Muốn chắc chắn thêm,
-  đặt `DEVICE_PINS=ten-may:PIN` trên Render.
-- PC Mini + `edge_client.py` (cách cũ) vẫn chạy được cho máy chưa có trình duyệt nào đăng nhập.
+- Video **không** rời khỏi máy: chỉ 17 điểm khớp được gửi lên Render (~5 lần/giây).
+- Render ngủ dậy: máy tự khôi phục từ cookie (có chữ ký), giữ nguyên mã máy.
+- Chống lạm dụng: một mạng tạo tối đa 30 máy mới/giờ; dò mã liên kết sai 8 lần/10 phút bị khoá tạm.
+- PC Mini + `edge_client.py` (cách cũ) vẫn chạy được cho máy chưa có trình duyệt nào giữ camera.
 
 ---
 

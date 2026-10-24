@@ -58,9 +58,7 @@ class Base(unittest.TestCase):
 
 class TestDangNhap(Base):
     def test_chua_dang_nhap_bi_chan(self):
-        r = self.c.get("/", follow_redirects=False)
-        self.assertEqual(r.status_code, 303)
-        self.assertEqual(r.headers["location"], "/login")
+        # Trang chủ giờ TỰ NHẬN MÁY (xem test_auto_device.py); API vẫn chặn khi chưa có cookie
         self.assertEqual(self.c.get("/login").status_code, 200)
         for path in ("/api/stats", "/api/current_frame", "/api/settings", "/api/wearable", "/api/me"):
             self.assertEqual(self.c.get(path).status_code, 401, path)
