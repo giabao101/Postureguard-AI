@@ -192,25 +192,24 @@ Tự chạy khi bật máy: `Win + R` → `shell:startup` → dán shortcut củ
 
 ---
 
-## 6b. ĐĂNG NHẬP WEB THEO MÁY (nhiều PC Mini dùng chung một link)
+## 6b. ĐĂNG NHẬP & CAMERA CỦA TRÌNH DUYỆT (cách dùng mặc định, không cần PC Mini)
 
-Mỗi PC Mini có **mã máy** và **PIN** riêng, đặt trong `.env` của chính PC đó:
+**Đăng nhập trên máy nào → dùng camera của máy đó.** Không cần cài Python hay chạy edge_client.
 
-```ini
-DEVICE_ID=phong-khach      # để trống = tên máy tính
-DEVICE_PIN=246810          # ≥ 4 ký tự, nên 6 số
-```
+1. Mở `https://postureguard-fnyi.onrender.com` trên laptop / PC / điện thoại có webcam.
+2. Lần đầu: gõ **Tên máy** tự đặt (vd `laptop-cua-vy`) + **PIN** (≥ 4 ký tự) → bấm **Tạo máy mới**.
+   Những lần sau chỉ cần **Đăng nhập**.
+3. Chọn **Thủ công → Bật Camera** → trình duyệt hỏi quyền camera → bấm **Cho phép**.
+   Lần đầu tải bộ nhận dạng tư thế ~15 MB (MediaPipe Pose), sau đó trình duyệt nhớ.
+4. Ngồi thẳng 3 giây để hiệu chuẩn. Skeleton hiện ngay trên video; Render chấm điểm và nhắc nhở.
 
-Chạy `edge_client.py`, cửa sổ sẽ in `Mã máy: phong-khach (IP mạng nhà: 192.168.1.20)`.
-Mở link web → màn hình đăng nhập → nhập **mã máy** (hoặc **IP** / **tên máy** ở trên) + **PIN**.
-Từ đó bật/tắt camera, video, cảm biến, hẹn giờ, chat AI… chỉ áp dụng cho đúng máy đó.
-Bấm nhãn `🖥️ phong-khach · Đăng xuất` trên thanh trên cùng để đổi sang máy khác.
-
-- ESP32 cùng bàn: sửa `DEVICE_ID` trong `esp32_postureguard.ino` cho **giống** mã máy của PC Mini.
-- PIN chỉ được gửi lên cloud dưới dạng băm. Đổi PIN → mọi trình duyệt đã đăng nhập phải đăng nhập lại.
-- Sai PIN quá 8 lần / 10 phút từ một IP → khoá tạm 10 phút.
-- Render vừa khởi động lại mà PC Mini đang tắt thì chưa đăng nhập được (cloud chưa biết PIN). Muốn luôn
-  đăng nhập được: thêm biến `DEVICE_PINS=phong-khach:246810` trên Render.
+- Video **không** rời khỏi máy: trình duyệt chỉ gửi 17 điểm khớp lên Render (~5 lần/giây).
+- Mở cùng tên máy trên máy khác: máy vừa đăng nhập giữ camera; máy kia hiện nút **Dùng camera máy này**.
+- **ESP32**: đặt `DEVICE_ID` trong firmware = đúng tên máy. Cảm biến báo sai ≥ 3 giây ở chế độ Tự động →
+  camera của trình duyệt đang mở tự bật; AI thấy ngồi tốt 3 giây → tự tắt. Trang web phải đang mở.
+- Render ngủ dậy: trình duyệt đã đăng nhập tự khôi phục máy (cookie có chữ ký). Muốn chắc chắn thêm,
+  đặt `DEVICE_PINS=ten-may:PIN` trên Render.
+- PC Mini + `edge_client.py` (cách cũ) vẫn chạy được cho máy chưa có trình duyệt nào đăng nhập.
 
 ---
 

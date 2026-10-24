@@ -3,6 +3,14 @@ cloud_server.py — PostureGuard chạy 24/7 trên Render (web + chat + trạng 
 ═══════════════════════════════════════════════════════════════════════════
 KHÔNG import cv2 / ultralytics / torch / pyserial → build nhẹ, chạy được gói Free.
 
+CAMERA CỦA TRÌNH DUYỆT (mặc định, v15.3)
+  • Đăng nhập bằng TÊN MÁY tự đặt + PIN (lần đầu = tạo máy). Trình duyệt vừa đăng nhập là
+    "máy giữ camera"; máy khác bấm "Dùng camera máy này" để chuyển.
+  • Trình duyệt chạy MediaPipe Pose, gửi 17 điểm khớp lên /api/browser/pose (~5 lần/giây).
+    Render chấm điểm bằng posture_algorithms + CameraFSM (browser_engine.py) — không gửi video.
+  • ESP32 gắn theo cùng tên máy: cảm biến báo sai → FSM bật camera của trình duyệt giữ camera.
+  • PC Mini chạy edge_client.py vẫn được hỗ trợ (cách cũ), dùng khi trình duyệt không giữ camera.
+
 NHIỀU MÁY + ĐĂNG NHẬP
   • Mỗi PC Mini có MÃ MÁY (DEVICE_ID, mặc định = tên máy) và PIN (DEVICE_PIN) trong .env của nó.
     PC Mini chỉ gửi BẢN BĂM của PIN lên cloud, không gửi PIN gốc.
@@ -48,6 +56,7 @@ except ImportError:
 import posture_memory
 from api_common import create_common_router, sse_response
 from arduino_cloud import ArduinoBridge
+from browser_engine import BrowserEngine, validate_keypoints
 from dashboard_html import DASHBOARD_HTML, LOGIN_HTML
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -112,6 +121,11 @@ class Device:
         self.voice_on = True
         self.mjpeg_viewers = 0
         self.snapshot_at = 0.0
+        self.engine = BrowserEngine()     # chấm điểm cho camera của trình duyệt
+        self.cam_owner = None             # client_id của trình duyệt đang giữ camera
+        self.last_pose_post = 0.0
+        self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
+        self.last_alert = None
 
     @property
     def effective_pin_hash(self):
@@ -171,37 +185,54 @@ def find_device(machine: str):
 # ═════════════════════════════════════════════════════════════════════════════
 #  PHIÊN ĐĂNG NHẬP
 # ═════════════════════════════════════════════════════════════════════════════
-def _sign(did: str, exp: int, ph: str) -> str:
-    return hmac.new(SESSION_SECRET.encode(), f"{did}|{exp}|{ph}".encode(), hashlib.sha256).hexdigest()
+def _sign(did: str, cid: str, exp: int, ph: str) -> str:
+    msg = f"{did}|{cid}|{exp}|{ph}".encode()
+    return hmac.new(SESSION_SECRET.encode(), msg, hashlib.sha256).hexdigest()
 
 
-def make_session(dev: Device) -> str:
+def new_client_id() -> str:
+    return hashlib.sha256(os.urandom(16)).hexdigest()[:20]
+
+
+def make_session(dev: Device, cid: str) -> str:
+    """
+    Cookie = mã_máy|client_id|hạn|băm_PIN|chữ_ký. Mang theo băm PIN (đã ký) để sau khi Render
+    khởi động lại (mất bộ nhớ) vẫn khôi phục được máy từ trình duyệt đã đăng nhập.
+    """
     exp = int(time.time()) + SESSION_SECONDS
-    return f"{dev.id}|{exp}|{_sign(dev.id, exp, dev.effective_pin_hash)}"
+    ph = dev.effective_pin_hash
+    return f"{dev.id}|{cid}|{exp}|{ph}|{_sign(dev.id, cid, exp, ph)}"
+
+
+def session_from_request(request: Request):
+    """Trả về (Device, client_id) hoặc (None, None)."""
+    parts = request.cookies.get(COOKIE, "").split("|")
+    if len(parts) != 5 or not parts[2].isdigit() or not re.fullmatch(r"[0-9a-f]{64}", parts[3]):
+        return None, None
+    did, cid, exp, ph, sig = parts[0], parts[1], int(parts[2]), parts[3], parts[4]
+    if exp < time.time() or not hmac.compare_digest(sig, _sign(did, cid, exp, ph)):
+        return None, None
+    with lock:
+        dev = devices.get(did)
+        if dev is None:                      # Render vừa khởi động lại → khôi phục máy từ cookie hợp lệ
+            dev = devices[did] = Device(did)
+            dev.pin_hash = ph
+            dev.cam_owner = cid
+    if dev.effective_pin_hash != ph:         # PIN đã đổi → phiên cũ hết hiệu lực
+        return None, None
+    return dev, cid
 
 
 def device_from_session(request: Request):
-    raw = request.cookies.get(COOKIE, "")
-    parts = raw.split("|")
-    if len(parts) != 3 or not parts[1].isdigit():
-        return None
-    did, exp, sig = parts[0], int(parts[1]), parts[2]
-    if exp < time.time():
-        return None
-    with lock:
-        dev = devices.get(did)
-    if dev is None or not dev.effective_pin_hash:
-        return None
-    if not hmac.compare_digest(sig, _sign(did, exp, dev.effective_pin_hash)):
-        return None
-    return dev
+    return session_from_request(request)[0]
 
 
 def require_device(request: Request) -> Device:
-    dev = device_from_session(request)
+    dev, cid = session_from_request(request)
     if dev is None:
         raise HTTPException(401, "Chưa đăng nhập hoặc phiên đã hết hạn")
     request.state.device = dev
+    request.state.client_id = cid
     return dev
 
 
@@ -239,7 +270,35 @@ def _queue(dev: Device, cmd: str, **data):
         dev.commands.append({"cmd": cmd, **data, "ts": time.time()})
 
 
-# ── Hẹn giờ (cloud giữ đồng hồ để vẫn đếm khi PC Mini tắt) ────────────────────
+# ── Hẹn giờ & xử lý action của FSM ───────────────────────────────────────────
+def _log_alert(dev_id: str, types: list, score: int, reason: str):
+    try:
+        posture_memory.log_posture_errors(list(types or ["DEFAULT"]), int(score), reason, dev_id)
+    except Exception as e:
+        print(f"[Memory] ⚠️ {e}")
+
+
+def _handle_actions(dev: Device, actions):
+    """Action từ FSM của máy (camera trình duyệt): ghi nhớ cảnh báo, báo ESP32 bíp, báo trình duyệt đọc."""
+    for a in actions or []:
+        if a.kind not in ("alert", "timer_alert"):
+            continue
+        score = int(dev.engine.stats["last_metrics"].get("posture_score", 100))
+        with lock:
+            dev.buzz_pending = True
+            dev.alert_seq += 1
+            dev.last_alert = {"seq": dev.alert_seq, "kind": a.kind, "types": list(a.alerts or []),
+                              "reason": a.reason, "ts": time.time()}
+        print(f"🔔 Máy {dev.id}: {a.reason}")
+        if a.kind == "alert":
+            threading.Thread(target=_log_alert, args=(dev.id, a.alerts, score, a.reason), daemon=True).start()
+
+
+def _uses_browser(dev: Device) -> bool:
+    """Máy đã có trình duyệt đăng nhập giữ camera → dùng camera trình duyệt; chưa có → PC Mini (cách cũ)."""
+    return dev.cam_owner is not None or not dev.online()
+
+
 def _timer_loop():
     while True:
         now = datetime.now()
@@ -250,8 +309,11 @@ def _timer_loop():
                     dev.timer = None
                     expired.append(dev)
         for dev in expired:
-            print(f"[Timer] ⏰ Máy {dev.id}: hết giờ → báo PC Mini kiểm tra còn người không")
-            _queue(dev, "timer_expired")
+            print(f"[Timer] ⏰ Máy {dev.id}: hết giờ → bật camera kiểm tra còn người không")
+            if _uses_browser(dev):
+                _handle_actions(dev, dev.engine.on_timer_expired())
+            else:
+                _queue(dev, "timer_expired")
         time.sleep(1.0)
 
 
@@ -261,33 +323,25 @@ def _startup():
     threading.Thread(target=_timer_loop, daemon=True, name="timer").start()
     threading.Thread(target=arduino.run_forever, daemon=True, name="arduino-cloud").start()
     if not DEVICE_TOKEN:
-        print("⚠️  Chưa đặt DEVICE_TOKEN — PC Mini và ESP32 sẽ bị từ chối.")
+        print("⚠️  Chưa đặt DEVICE_TOKEN — ESP32 (và PC Mini nếu dùng) sẽ bị từ chối.")
     print("☁️  PostureGuard CLOUD SERVER đã khởi động")
 
 
 # ── Trạng thái của một máy ───────────────────────────────────────────────────
-DEFAULT_STATS = {
-    "total_frames": 0, "total_bad_postures": 0, "total_alerts": 0,
-    "last_status": "WAITING", "last_reason": "PC Mini đang tắt — camera chờ",
-    "bad_duration_sec": 0.0, "camera_active": False, "manual_mode": False,
-    "last_metrics": {"posture_score": 100, "head_tilt_deg": 0.0, "neck_angle_deg": 0.0,
-                     "shoulder_tilt_deg": 0.0, "trunk_lean_deg": 0.0, "hip_tilt_deg": 0.0,
-                     "elbow_angle_l_deg": 0.0, "elbow_angle_r_deg": 0.0},
-    "settings": {}, "cooldown_remaining": 0.0,
-    "camera_state": {"state": "IDLE", "since": 0, "reason": "PC Mini đang tắt", "manual": False,
-                     "camera_active": False},
-    "calibration": {"calibrated": False},
-}
-
-
 def snapshot(dev: Device) -> dict:
     now = time.time()
+    browser = _uses_browser(dev)
+    if browser:
+        s = dev.engine.snapshot()
     with lock:
         online = dev.online(now)
-        s = dict(dev.stats) if (online and dev.stats) else dict(DEFAULT_STATS)
-        if not online:
-            s["settings"] = dict(dev.settings)
+        if not browser:
+            s = dict(dev.stats or {})
         s["edge_online"] = online
+        s["camera_source"] = "browser" if browser else "pc-mini"
+        s["camera_owner"] = dev.cam_owner
+        s["camera_owner_live"] = now - dev.last_pose_post < 6.0
+        s["alert"] = dev.last_alert
         s["timer_active"] = dev.timer is not None
         s["timer_remaining"] = max(0, int((dev.timer - datetime.now()).total_seconds())) if dev.timer else 0
         s["voice_enabled"] = dev.voice_on
@@ -298,7 +352,7 @@ def snapshot(dev: Device) -> dict:
                        "distance_cm": int(sd.get("distance_cm", -1)), "score": int(sd.get("score", 100)),
                        "ir_left": int(sd.get("ir_left", 0)), "ir_right": int(sd.get("ir_right", 0)),
                        "stale": False}
-    elif not (online and s.get("sensor", {}).get("connected")):
+    elif not (not browser and online and s.get("sensor", {}).get("connected")):
         s["sensor"] = {"connected": False, "port": None, "status": "DISCONNECTED", "distance_cm": -1,
                        "score": 100, "ir_left": 0, "ir_right": 0, "stale": True}
     return s
@@ -321,12 +375,29 @@ def _start_timer(dev: Device, minutes: int) -> datetime:
         return dev.timer
 
 
+def _camera_cmd(dev: Device, cmd: str):
+    """Bật/tắt cam, đổi chế độ: camera trình duyệt → FSM trên Render; PC Mini (cách cũ) → hàng lệnh."""
+    if not _uses_browser(dev):
+        _queue(dev, cmd)
+        return
+    eng = dev.engine
+    if cmd == "camera_on":
+        _handle_actions(dev, eng.camera_on())
+    elif cmd == "camera_off":
+        _handle_actions(dev, eng.camera_off())
+    elif cmd in ("set_manual", "set_auto"):
+        eng.set_manual(cmd == "set_manual")
+
+
 def _apply_voice_action(req: Request, action: str, data: dict):
     dev = _dev(req)
-    if action in ("camera_on", "camera_off", "set_manual", "set_auto", "reset_arduino"):
+    if action in ("camera_on", "camera_off", "set_manual", "set_auto"):
+        if action == "camera_on" and _uses_browser(dev):
+            dev.cam_owner = getattr(req.state, "client_id", None) or dev.cam_owner   # nói ở máy nào, bật cam máy đó
+        _camera_cmd(dev, action)
+    elif action == "reset_arduino":
         _queue(dev, action)
-        if action == "reset_arduino":
-            dev.reset_pending = True
+        dev.reset_pending = True
     elif action == "start_timer":
         _start_timer(dev, int(data.get("minutes", 30)))
     elif action == "stop_timer":
@@ -395,10 +466,27 @@ async def sensor_push(req: Request, dev: Device = Depends(device_auth)):
     data = await req.json()
     with lock:
         dev.sensor, dev.sensor_seen, dev.sensor_source = data, time.time(), "ESP32-WiFi"
-        manual = bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
+    _feed_sensor(dev, data)
+    manual = _is_manual(dev)
+    with lock:
         buzz, dev.buzz_pending = dev.buzz_pending, False
         reset, dev.reset_pending = dev.reset_pending, False
     return {"ok": True, "mode": "manual" if manual else "auto", "buzz": buzz, "reset": reset}
+
+
+def _is_manual(dev: Device) -> bool:
+    if _uses_browser(dev):
+        return dev.engine.fsm.manual
+    return bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
+
+
+def _feed_sensor(dev: Device, data: dict):
+    """Cảm biến báo sai ≥ 3 giây → FSM của máy bật camera trình duyệt đang giữ camera."""
+    if _uses_browser(dev) and data.get("score") is not None:
+        try:
+            _handle_actions(dev, dev.engine.on_sensor(float(data["score"])))
+        except (TypeError, ValueError):
+            pass
 
 
 # ── ESP32 qua ARDUINO CLOUD ──────────────────────────────────────────────────
@@ -408,12 +496,13 @@ def _arduino_sensor(did: str, sensor: dict):
         merged = dict(dev.sensor or {}) if dev.sensor_source == "Arduino Cloud" else {}
         merged.update(sensor)
         dev.sensor, dev.sensor_seen, dev.sensor_source = merged, time.time(), "Arduino Cloud"
+    _feed_sensor(dev, merged)
 
 
 def _arduino_desired(did: str):
     dev = get_device(did)
+    manual = _is_manual(dev)
     with lock:
-        manual = bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
         return manual, dev.buzz_pending, dev.reset_pending
 
 
@@ -462,12 +551,20 @@ def login_page():
 
 @app.post("/api/login")
 async def login(req: Request):
+    """
+    {"machine": tên máy, "pin": PIN, "create": true/false, "client_id": id ngẫu nhiên của trình duyệt}
+    • Tên đã có → kiểm tra PIN.   • Tên chưa có → cần create=true (bấm "Tạo máy mới") để tạo.
+    Trình duyệt vừa đăng nhập trở thành MÁY GIỮ CAMERA của tên máy đó.
+    """
     try:
         data = await req.json()
     except Exception:
         data = {}
     machine = str(data.get("machine", ""))[:64]
     pin = str(data.get("pin", ""))[:32]
+    create = bool(data.get("create"))
+    cid = str(data.get("client_id") or "")
+    cid = cid if re.fullmatch(r"[A-Za-z0-9_-]{8,40}", cid) else new_client_id()
     ip = _client_ip(req)
     with lock:
         ip_fails = _recent(_fails_ip, ip)
@@ -475,33 +572,43 @@ async def login(req: Request):
             wait = int(LOGIN_WINDOW - (time.time() - ip_fails[0]))
             return JSONResponse({"success": False, "error": f"Sai quá nhiều lần. Thử lại sau {wait // 60 + 1} phút."},
                                 status_code=429)
+    if not machine.strip():
+        return JSONResponse({"success": False, "error": "Bạn nhập tên máy nhé."}, status_code=400)
+    if len(pin) < 4 or len(pin) > 32:
+        return JSONResponse({"success": False, "error": "PIN cần từ 4 ký tự trở lên."}, status_code=400)
+
     dev = find_device(machine)
-    if dev is not None:
+    if dev is None or dev.effective_pin_hash is None:
+        if not create:
+            return JSONResponse({"success": False, "need_create": True,
+                                 "error": f"Chưa có máy tên \"{norm_id(machine)}\". Bấm \"Tạo máy mới\" "
+                                          "để tạo với PIN vừa nhập."}, status_code=404)
+        dev = get_device(machine)
+        with lock:
+            if dev.effective_pin_hash is None:
+                dev.pin_hash = pin_hash(dev.id, pin)
+        print(f"[Login] 🆕 Tạo máy {dev.id} từ {ip}")
+    else:
         with lock:
             dev_fails = _recent(_fails_dev, dev.id)
             if len(dev_fails) >= MAX_FAIL_PER_DEVICE:
                 return JSONResponse({"success": False, "error": "Máy này đang tạm khoá vì bị nhập sai quá nhiều. "
                                                                 "Thử lại sau ít phút."}, status_code=429)
-    ok = (dev is not None and dev.effective_pin_hash is not None and len(pin) >= 4
-          and hmac.compare_digest(pin_hash(dev.id, pin), dev.effective_pin_hash))
-    if not ok:
+    if not hmac.compare_digest(pin_hash(dev.id, pin), dev.effective_pin_hash):
         with lock:
             _recent(_fails_ip, ip).append(time.time())
-            if dev is not None:
-                _recent(_fails_dev, dev.id).append(time.time())
+            _recent(_fails_dev, dev.id).append(time.time())
         await asyncio.sleep(0.4)                     # làm chậm dò PIN
-        if dev is None or dev.effective_pin_hash is None:
-            msg = "Không tìm thấy máy này. Kiểm tra mã máy / IP, và PC Mini đã chạy edge_client.py chưa."
-        else:
-            msg = "Sai mã PIN."
+        msg = "Tên máy này đã có người dùng — sai PIN." if create else "Sai mã PIN."
         return JSONResponse({"success": False, "error": msg}, status_code=401)
     with lock:
         _fails_ip.pop(ip, None)
-    resp = JSONResponse({"success": True, "device": {"id": dev.id, "hostname": dev.hostname}})
-    resp.set_cookie(COOKIE, make_session(dev), max_age=SESSION_SECONDS, httponly=True,
+        dev.cam_owner = cid                          # đăng nhập trên máy nào → camera của máy đó
+    resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
+    resp.set_cookie(COOKIE, make_session(dev, cid), max_age=SESSION_SECONDS, httponly=True,
                     secure=req.url.scheme == "https" or req.headers.get("x-forwarded-proto") == "https",
                     samesite="lax", path="/")
-    print(f"[Login] ✅ Đăng nhập máy {dev.id} từ {ip}")
+    print(f"[Login] ✅ Đăng nhập máy {dev.id} từ {ip} (giữ camera)")
     return resp
 
 
@@ -535,8 +642,45 @@ def health():
 
 
 @app.get("/api/me")
-def me(dev: Device = Depends(require_device)):
-    return {"id": dev.id, "hostname": dev.hostname, "lan_ip": dev.lan_ip, "online": dev.online()}
+def me(req: Request, dev: Device = Depends(require_device)):
+    cid = req.state.client_id
+    return {"id": dev.id, "client_id": cid, "camera_owner": dev.cam_owner == cid, "online": dev.online()}
+
+
+# ── CAMERA CỦA TRÌNH DUYỆT ───────────────────────────────────────────────────
+POSE_MIN_INTERVAL = 0.08      # tối đa ~12 khung/giây mỗi máy
+
+
+@app.post("/api/browser/pose")
+async def browser_pose(req: Request, dev: Device = Depends(require_device)):
+    """
+    Trình duyệt giữ camera gửi 17 điểm COCO: {"kp": [[x,y,c]×17] hoặc null, "w": rộng, "h": cao}.
+    Trả về điểm, lỗi, trạng thái hiệu chuẩn, và camera còn cần bật không (FSM có thể tự tắt).
+    """
+    cid = req.state.client_id
+    if dev.cam_owner != cid:
+        return JSONResponse({"success": False, "owner": False,
+                             "error": "Camera đang được giữ ở máy khác"}, status_code=409)
+    now = time.time()
+    if now - dev.last_pose_post < POSE_MIN_INTERVAL:
+        return JSONResponse({"success": False, "throttled": True}, status_code=429)
+    dev.last_pose_post = now
+    try:
+        body = await req.json()
+        kp, w, h = validate_keypoints(body.get("kp"), body.get("w", 640), body.get("h", 480))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise HTTPException(400, f"Dữ liệu tư thế không hợp lệ: {e}")
+    result, actions = dev.engine.process_pose(kp, w, h, now=now)
+    _handle_actions(dev, actions)
+    result.update(success=True, owner=True, camera_active=dev.engine.fsm.camera_active)
+    return result
+
+
+@app.post("/api/camera/claim")
+def camera_claim(req: Request, dev: Device = Depends(require_device)):
+    """"Dùng camera máy này": chuyển quyền giữ camera sang trình duyệt đang bấm."""
+    dev.cam_owner = req.state.client_id
+    return {"success": True, "camera_owner": True}
 
 
 @app.get("/api/stats")
@@ -590,23 +734,25 @@ def current_frame(since: int | None = None, dev: Device = Depends(require_device
 
 # ── Điều khiển (giữ đường dẫn & JSON y như bản local) ────────────────────────
 @app.post("/api/camera/on")
-def camera_on(dev: Device = Depends(require_device)):
-    _queue(dev, "camera_on")
-    return {"success": True, "camera_active": True, "manual_mode": True, "queued": True,
-            "edge_online": dev.online()}
+def camera_on(req: Request, dev: Device = Depends(require_device)):
+    if _uses_browser(dev):
+        dev.cam_owner = req.state.client_id      # bấm bật cam ở máy nào → camera máy đó
+    _camera_cmd(dev, "camera_on")
+    return {"success": True, "camera_active": True, "manual_mode": True,
+            "camera_source": "browser" if _uses_browser(dev) else "pc-mini"}
 
 
 @app.post("/api/camera/off")
 def camera_off(dev: Device = Depends(require_device)):
-    _queue(dev, "camera_off")
-    return {"success": True, "camera_active": False, "manual_mode": snapshot(dev)["manual_mode"], "queued": True}
+    _camera_cmd(dev, "camera_off")
+    return {"success": True, "camera_active": False, "manual_mode": snapshot(dev)["manual_mode"]}
 
 
 @app.post("/api/camera/manual/toggle")
 def toggle_manual(dev: Device = Depends(require_device)):
     manual = not snapshot(dev)["manual_mode"]
-    _queue(dev, "set_manual" if manual else "set_auto")
-    return {"manual_mode": manual, "camera_active": snapshot(dev)["camera_active"], "queued": True}
+    _camera_cmd(dev, "set_manual" if manual else "set_auto")
+    return {"manual_mode": manual, "camera_active": snapshot(dev)["camera_active"]}
 
 
 @app.post("/api/timer/start")
@@ -646,8 +792,9 @@ async def update_settings(req: Request, dev: Device = Depends(require_device)):
             pass
     with lock:
         dev.settings.update(clean)
+    dev.engine.update_settings(clean)
     _queue(dev, "settings", settings=clean)
-    return {"success": True, "settings": dict(dev.settings)}
+    return {"success": True, "settings": dict(dev.engine.settings if _uses_browser(dev) else dev.settings)}
 
 
 @app.post("/api/voice/toggle")
@@ -659,6 +806,7 @@ def toggle_voice(dev: Device = Depends(require_device)):
 
 @app.post("/api/calibrate")
 def calibrate(dev: Device = Depends(require_device)):
+    dev.engine.recalibrate()
     _queue(dev, "calibrate")
     return {"success": True, "message": "Hãy ngồi đúng tư thế trong 3 giây để hiệu chuẩn lại."}
 

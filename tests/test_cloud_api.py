@@ -84,12 +84,15 @@ class TestDangNhap(Base):
         self.assertEqual(r.status_code, 401)
         self.assertIn("Sai mã PIN", r.json()["error"])
         r = self.login(self.c, "khong-co", "123456")
-        self.assertEqual(r.status_code, 401)
-        self.assertIn("Không tìm thấy máy", r.json()["error"])
+        self.assertEqual(r.status_code, 404)
+        self.assertTrue(r.json()["need_create"], "tên chưa có → gợi ý Tạo máy mới, không tự tạo")
+        self.assertNotIn("khong-co", cs.devices)
 
-    def test_may_chua_dat_pin_khong_dang_nhap_duoc(self):
+    def test_may_chua_dat_pin_phai_tao_moi(self):
         push(self.app_client, "chua-pin", pin=None)
-        self.assertEqual(self.login(self.c, "chua-pin", "1234").status_code, 401)
+        self.assertEqual(self.login(self.c, "chua-pin", "1234").status_code, 404)
+        r = self.c.post("/api/login", json={"machine": "chua-pin", "pin": "1234", "create": True})
+        self.assertEqual(r.status_code, 200)
 
     def test_pin_co_dinh_tren_render(self):
         r = self.login(self.c, "may-co-dinh", "999999")
@@ -131,10 +134,8 @@ class TestTachMay(Base):
         self.login(b, "may-b", "222222")
         a.post("/api/camera/on")
         a.post("/api/timer/start", json={"minutes": 5})
-        cmds_a = [c["cmd"] for c in push(self.app_client, "may-a", pin="111111").json()["commands"]]
-        cmds_b = [c["cmd"] for c in push(self.app_client, "may-b", pin="222222").json()["commands"]]
-        self.assertEqual(cmds_a, ["camera_on"])
-        self.assertEqual(cmds_b, [], "máy B không nhận lệnh của máy A")
+        self.assertTrue(a.get("/api/stats").json()["camera_active"], "bật camera trình duyệt của máy A")
+        self.assertFalse(b.get("/api/stats").json()["camera_active"], "máy B không bị bật theo")
         self.assertTrue(a.get("/api/stats").json()["timer_active"])
         self.assertFalse(b.get("/api/stats").json()["timer_active"])
 
@@ -168,7 +169,9 @@ class TestThietBi(Base):
         self.c.post("/api/settings", json={"head_tilt": 20, "voice_enabled": False})
         self.c.post("/api/calibrate")
         cmds = [c["cmd"] for c in push(self.app_client, "phong-khach").json()["commands"]]
-        self.assertEqual(cmds, ["camera_on", "settings", "calibrate"])
+        self.assertEqual(cmds, ["settings", "calibrate"], "bật cam giờ là camera trình duyệt, không gửi PC Mini")
+        self.assertTrue(self.c.get("/api/stats").json()["camera_active"])
+        self.assertEqual(cs.devices["phong-khach"].engine.settings["head_tilt"], 20.0)
         self.assertEqual(push(self.app_client, "phong-khach").json()["commands"], [], "lệnh chỉ giao một lần")
 
     def test_pc_mini_tat_van_vao_duoc(self):
