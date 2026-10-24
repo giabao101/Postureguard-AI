@@ -23,14 +23,7 @@ services:
         value: auto
       - key: STREAM_FPS
         value: "10"
-      # Tuỳ chọn: khai báo sẵn PIN từng máy ("ma-may:PIN,ma-may-2:PIN") để vẫn đăng nhập được
-      # khi Render vừa khởi động lại mà PC Mini đang tắt. Bỏ trống = dùng PIN do PC Mini gửi lên.
+      # Tuỳ chọn: khai báo cố định tên máy + PIN ("ten-may:PIN,ten-may-2:PIN") để luôn đăng nhập
+      # được ở /login, kể cả khi Render vừa khởi động lại. Bỏ trống = dùng PIN đặt trong bảng 🖥️.
       - key: DEVICE_PINS
-        sync: false
-      # ESP32 qua Arduino Cloud (xem HUONG_DAN_TRIEN_KHAI.md mục 5b)
-      - key: ARDUINO_THINGS          # "thing_id:ma-may,thing_id_2:ma-may-2"
-        sync: false
-      - key: ARDUINO_CLIENT_ID       # API key Arduino Cloud (để gửi lệnh bíp/chế độ xuống ESP32)
-        sync: false
-      - key: ARDUINO_CLIENT_SECRET
         sync: false

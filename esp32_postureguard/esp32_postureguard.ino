@@ -3,7 +3,7 @@
 // ==============================================================================
 //  Gửi dữ liệu cảm biến lên cloud (Render) qua HTTPS mỗi giây, không cần PC Mini.
 //
-//  Đấu nối (xem HUONG_DAN_TRIEN_KHAI.md mục 5):
+//  Đấu nối (xem HUONG_DAN.md phần 5):
 //    HC-SR04 VCC → VIN (5V) | GND → GND | TRIG → GPIO 5
 //    HC-SR04 ECHO → [1kΩ] → GPIO 18, và GPIO 18 → [2kΩ] → GND   (BẮT BUỘC chia áp 5V → 3,3V)
 //    IR trái OUT → GPIO 34 | IR phải OUT → GPIO 35 (chỉ đọc, cần trở kéo lên 10kΩ → 3,3V)

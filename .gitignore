@@ -2,7 +2,6 @@
 .env
 .env.*
 !.env.example
-arduino_secrets.h
 secrets.h
 
 # Dữ liệu cục bộ

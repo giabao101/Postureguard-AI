@@ -55,7 +55,6 @@ except ImportError:
 
 import posture_memory
 from api_common import create_common_router, sse_response
-from arduino_cloud import ArduinoBridge
 from browser_engine import BrowserEngine, validate_keypoints
 from dashboard_html import DASHBOARD_HTML, LOGIN_HTML
 
@@ -68,8 +67,6 @@ COOKIE = "pg_session"
 SESSION_SECONDS = 30 * 86400
 EDGE_TIMEOUT = 8.0
 SENSOR_TIMEOUT = 10.0
-ARDUINO_SENSOR_TIMEOUT = 30.0   # Arduino Cloud chỉ gửi khi giá trị đổi → cho phép "im lặng" lâu hơn
-ARDUINO_WEBHOOK_TOKEN = os.getenv("ARDUINO_WEBHOOK_TOKEN", "").strip()
 FRAME_TIMEOUT = 3.0
 STREAM_FPS = float(os.getenv("STREAM_FPS", "10"))
 LOGIN_WINDOW = 600.0
@@ -112,7 +109,7 @@ class Device:
         self.last_seen = 0.0
         self.sensor = None
         self.sensor_seen = 0.0
-        self.sensor_source = "ESP32-WiFi"   # hoặc "Arduino Cloud"
+        self.sensor_source = "ESP32-WiFi"
         self.frame = STANDBY_JPEG
         self.frame_ts = 0.0
         self.frame_id = 0
@@ -146,8 +143,7 @@ class Device:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
 
     def sensor_fresh(self, now=None) -> bool:
-        limit = ARDUINO_SENSOR_TIMEOUT if self.sensor_source == "Arduino Cloud" else SENSOR_TIMEOUT
-        return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < limit
+        return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < SENSOR_TIMEOUT
 
     def watch(self, cid):
         """Ghi nhận một trình duyệt đang xem video (gọi khi nó lấy ảnh / giữ luồng MJPEG)."""
@@ -386,7 +382,6 @@ def _purge_idle_auto(now: float | None = None):
 def _startup():
     posture_memory.init_db()
     threading.Thread(target=_timer_loop, daemon=True, name="timer").start()
-    threading.Thread(target=arduino.run_forever, daemon=True, name="arduino-cloud").start()
     if not DEVICE_TOKEN:
         print("⚠️  Chưa đặt DEVICE_TOKEN — ESP32 (và PC Mini nếu dùng) sẽ bị từ chối.")
     print("☁️  PostureGuard CLOUD SERVER đã khởi động")
@@ -552,58 +547,6 @@ def _feed_sensor(dev: Device, data: dict):
             _handle_actions(dev, dev.engine.on_sensor(float(data["score"])))
         except (TypeError, ValueError):
             pass
-
-
-# ── ESP32 qua ARDUINO CLOUD ──────────────────────────────────────────────────
-def _arduino_sensor(did: str, sensor: dict):
-    dev = get_device(did)
-    with lock:
-        merged = dict(dev.sensor or {}) if dev.sensor_source == "Arduino Cloud" else {}
-        merged.update(sensor)
-        dev.sensor, dev.sensor_seen, dev.sensor_source = merged, time.time(), "Arduino Cloud"
-    _feed_sensor(dev, merged)
-
-
-def _arduino_desired(did: str):
-    dev = get_device(did)
-    manual = _is_manual(dev)
-    with lock:
-        return manual, dev.buzz_pending, dev.reset_pending
-
-
-def _arduino_ack(did: str, buzz: bool, reset: bool):
-    dev = get_device(did)
-    with lock:
-        if buzz:
-            dev.buzz_pending = False
-        if reset:
-            dev.reset_pending = False
-
-
-arduino = ArduinoBridge(_arduino_sensor, _arduino_desired, _arduino_ack)
-
-
-@app.post("/api/arduino/webhook")
-async def arduino_webhook(req: Request, token: str = ""):
-    """
-    Webhook của Thing trên Arduino Cloud. Đặt URL:
-      https://<render>/api/arduino/webhook?token=<ARDUINO_WEBHOOK_TOKEN hoặc DEVICE_TOKEN>
-    (Arduino không ký webhook → bí mật nằm trong URL, được TLS bảo vệ.)
-    """
-    expected = ARDUINO_WEBHOOK_TOKEN or DEVICE_TOKEN
-    if not expected:
-        raise HTTPException(503, "Server chưa cấu hình DEVICE_TOKEN")
-    if not hmac.compare_digest(token.encode(), expected.encode()):
-        raise HTTPException(401, "Sai token webhook")
-    try:
-        body = await req.json()
-    except Exception:
-        raise HTTPException(400, "Payload không phải JSON")
-    thing_id = str(body.get("thing_id") or "")
-    did = arduino.handle_values(thing_id, body.get("values") or [], str(body.get("event_id") or ""))
-    if did and thing_id not in arduino.thing_map:
-        print(f"[Arduino Cloud] ⚠️ Thing {thing_id} chưa khai báo trong ARDUINO_THINGS → tạm gán máy '{did}'")
-    return {"ok": True, "device_id": did or arduino.device_for(thing_id) if thing_id else None}
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -815,7 +758,7 @@ def health():
         online = sum(d.online(now) for d in devices.values())
         sensors = sum(d.sensor_fresh(now) for d in devices.values())
     return {"status": "ok", "edge_online": online > 0, "sensor_online": sensors > 0,
-            "devices_online": online, "arduino_cloud": arduino.status(),
+            "devices_online": online,
             "time": datetime.now().isoformat(timespec="seconds")}
 
 

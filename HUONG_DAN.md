@@ -1,0 +1,219 @@
+# 📘 HƯỚNG DẪN SỬ DỤNG POSTUREGUARD AI (bản mới nhất)
+
+Link web: **https://postureguard-fnyi.onrender.com**
+
+| Phần | Nội dung | Bắt buộc? |
+|---|---|---|
+| [1](#1-dùng-ngay-trên-web--không-cần-cài-gì) | Dùng ngay trên web | ✅ |
+| [2](#2-thêm-điện-thoại--máy-khác-xem-cùng) | Thêm điện thoại / máy khác xem cùng | Khi cần |
+| [3](#3-đặt-tên-máy--pin-dự-phòng) | Đặt tên máy & PIN dự phòng | Nên làm |
+| [4](#4-kiểm-tra-cấu-hình-render) | Kiểm tra cấu hình Render | Một lần |
+| [5](#5-lắp-và-nạp-esp32) | Lắp và nạp ESP32 (cảm biến) | Khi có ESP32 |
+| [6](#6-trình-chiếu-cho-khách-hàng) | Trình chiếu cho khách hàng | Khi demo |
+| [7](#7-cập-nhật-code-lên-render) | Cập nhật code lên Render | Khi sửa code |
+| [8](#8-tuỳ-chọn-pc-mini-chạy-nền--chạy-offline) | PC Mini chạy nền / chạy offline | Tuỳ chọn |
+| [9](#9-xử-lý-sự-cố) | Xử lý sự cố | — |
+
+---
+
+## 1. Dùng ngay trên web — không cần cài gì
+
+1. Mở **https://postureguard-fnyi.onrender.com** trên laptop / PC / điện thoại có webcam
+   (Chrome, Edge hoặc Safari mới).
+   > Lần đầu sau lúc web "ngủ", trang có thể mất ~50 giây để mở. Đợi một chút là được.
+2. **Không cần đăng nhập.** Trang tự cấp cho máy này một mã, ví dụ `may-7k3q`
+   (xem ở nhãn **🖥️** trên thanh trên cùng). Trình duyệt nhớ mã này 1 năm.
+3. Ở ô video, chọn **Thủ công** → bấm **Bật Camera** → bấm **Cho phép** khi trình duyệt hỏi quyền camera.
+4. Lần đầu trang tải bộ nhận dạng tư thế (~15 MB). Sau đó **ngồi thẳng 3 giây** để hệ thống hiệu chuẩn.
+5. Xong! Skeleton hiện trên video:
+   - **Xanh** = ngồi tốt · **Đỏ** = sai tư thế.
+   - Ngồi sai liên tục khoảng 5 giây → trang **nhắc bằng giọng nói**.
+6. Muốn trò chuyện với AI: bấm nút 🤖 góc dưới phải, gõ hoặc bấm 🎤 để nói.
+   Bấm nhãn 🎙️ trên thanh trên cùng để bật chế độ rảnh tay (nói "Xin chào" / "Trợ lý ơi").
+
+> 🔒 Video **không rời khỏi máy** khi không ai xem — trình duyệt chỉ gửi 17 điểm khớp lên máy chủ.
+
+---
+
+## 2. Thêm điện thoại / máy khác xem cùng
+
+1. Trên máy đang dùng camera, bấm nhãn **🖥️** → **Tạo mã liên kết**.
+2. Trên điện thoại: **quét mã QR** bằng camera điện thoại → mở link → vào thẳng cùng máy.
+   Hoặc mở `…onrender.com/login` → gõ **mã 6 số** → **Vào bằng mã liên kết**.
+3. Điện thoại sẽ **xem video trực tiếp** từ máy giữ camera, cùng điểm số và lời nhắc.
+4. Muốn dùng camera của điện thoại thay cho laptop: trên điện thoại bấm **Dùng camera máy này**.
+   Laptop tự tắt webcam và chuyển sang xem video từ điện thoại.
+
+> Mã liên kết chỉ dùng **1 lần** và hết hạn sau **5 phút**. Cần thêm máy nữa thì tạo mã mới.
+
+---
+
+## 3. Đặt tên máy & PIN (dự phòng)
+
+Nên làm một lần để không mất máy khi trình duyệt bị xoá dữ liệu, và để ESP32 dùng một tên cố định.
+
+1. Bấm nhãn **🖥️** → mục **Đặt tên & PIN**.
+2. **Tên máy:** gõ tên dễ nhớ — chữ thường không dấu, số, dấu `-` (ví dụ `pg-demo-s5suc`).
+   **PIN:** ít nhất 4 ký tự (nên 6 số).
+3. Bấm **Lưu tên & PIN**.
+4. Sau này đăng nhập lại ở máy bất kỳ: mở `/login` → gõ **tên + PIN** → **Đăng nhập**.
+   Máy vừa đăng nhập sẽ giữ camera.
+5. *(Khuyến nghị)* Để luôn đăng nhập được kể cả khi Render vừa khởi động lại: vào Render →
+   service **postureguard** → **Environment** → thêm `DEVICE_PINS` = `pg-demo-s5suc:PIN_CỦA_BẠN`
+   → **Save Changes**.
+
+> ⚠️ Đổi tên máy thì ESP32 phải nạp lại với `DEVICE_ID` mới. Đổi PIN thì các máy khác đang mở
+> cùng tên sẽ phải đăng nhập lại.
+
+---
+
+## 4. Kiểm tra cấu hình Render
+
+Vào **dashboard.render.com** → service **postureguard** → **Environment**. Cần có:
+
+| Biến | Giá trị | Ghi chú |
+|---|---|---|
+| `GROQ_API_KEY` | key Groq | Cho chatbot & giọng nói |
+| `DEVICE_TOKEN` | chuỗi bí mật tự đặt | Phải **giống hệt** trong `secrets.h` của ESP32 |
+| `PYTHON_VERSION` | `3.11.9` | |
+| `DEVICE_PINS` | `ten-may:PIN` | Tuỳ chọn (xem phần 3) |
+
+Tạo `DEVICE_TOKEN` ngẫu nhiên (chạy trên máy tính, rồi dán vào Render):
+
+```bash
+python -c "import secrets; print('pg_' + secrets.token_urlsafe(24))"
+```
+
+Kiểm tra web còn sống: mở `https://postureguard-fnyi.onrender.com/api/health` → thấy `"status":"ok"`.
+
+---
+
+## 5. Lắp và nạp ESP32
+
+### 5.1 Đấu dây
+
+| Linh kiện | Chân ESP32 | Ghi chú |
+|---|---|---|
+| HC-SR04 VCC / GND | VIN (5V) / GND | |
+| HC-SR04 TRIG | GPIO 5 | nối thẳng |
+| HC-SR04 ECHO | GPIO 18 | ⚠️ **qua cầu chia áp**: ECHO →1kΩ→ GPIO18 →2kΩ→ GND |
+| IR trái OUT | GPIO 34 | thêm trở 10kΩ nối lên 3,3V |
+| IR phải OUT | GPIO 35 | thêm trở 10kΩ nối lên 3,3V |
+| IR VCC / GND | 3,3V / GND | |
+| Buzzer + / − | GPIO 19 / GND | |
+
+> 🔴 **Không** nối ECHO thẳng vào ESP32 — chân ECHO ra 5V sẽ làm hỏng GPIO.
+
+### 5.2 Cài phần mềm (một lần)
+
+1. Cài **Arduino IDE 2** (arduino.cc/en/software).
+2. **File → Preferences → Additional boards manager URLs**, dán:
+   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
+3. **Tools → Board → Boards Manager** → tìm `esp32` (Espressif Systems) → **Install**.
+4. **Tools → Manage Libraries** → tìm `ArduinoJson` (Benoit Blanchon) → **Install**.
+
+### 5.3 Điền thông tin
+
+1. Trong thư mục `esp32_postureguard`, copy `secrets.h.example` thành **`secrets.h`** rồi điền:
+   ```cpp
+   #define SECRET_WIFI_SSID      "tên WiFi 2,4 GHz"
+   #define SECRET_WIFI_PASSWORD  "mật khẩu WiFi"
+   #define SECRET_DEVICE_TOKEN   "giống hệt DEVICE_TOKEN trên Render"
+   ```
+2. Mở `esp32_postureguard.ino`, kiểm tra dòng:
+   ```cpp
+   const char* DEVICE_ID = "pg-demo-s5suc";   // = tên máy trên web (phần 3)
+   ```
+
+### 5.4 Nạp code
+
+1. Cắm ESP32 bằng cáp USB **có truyền dữ liệu**.
+2. **Tools → Board → esp32 → ESP32 Dev Module**; **Tools → Port** → chọn cổng COM mới hiện ra
+   (không thấy → cài driver CP210x hoặc CH340/CH343).
+3. Mở `esp32_postureguard.ino` → bấm **Upload (→)**.
+   Báo lỗi `Connecting…` → **giữ nút BOOT** trên ESP32 tới khi hiện `Writing…`.
+4. **Tools → Serial Monitor**, tốc độ **115200**. Đúng thì thấy:
+   ```
+   [WiFi] ✅ Da ket noi! IP: 192.168.1.xx
+   [Cloud] OK | CHUAN | 22.0cm | 100%
+   ```
+5. Mở web trên máy có tên `pg-demo-s5suc` → ô **cảm biến** hiện **ESP32-WiFi** và số cm.
+
+### 5.5 Hoạt động tự động
+
+Ở chế độ **Tự động**: cảm biến báo sai ≥ 3 giây → camera trên trình duyệt (đang mở) **tự bật** →
+AI xác nhận → nhắc nhở + ESP32 bíp → ngồi thẳng 3 giây → camera **tự tắt**.
+Trang web phải đang mở trên máy giữ camera.
+
+---
+
+## 6. Trình chiếu cho khách hàng
+
+1. Trên laptop trình chiếu: mở `/login` → **tên + PIN** → laptop giữ camera → **Thủ công → Bật Camera**.
+2. Bật ESP32 (nếu có). ESP32 cần bắt được WiFi tại chỗ — nếu khác WiFi đã nạp, dùng điểm phát
+   từ điện thoại với đúng tên/mật khẩu trong `secrets.h`.
+3. Bấm **🖥️ → Tạo mã liên kết** → khách **quét QR** → khách xem video, điểm số, mô hình 3D.
+4. Khách muốn thử bằng điện thoại/iPad của mình: khách bấm **Dùng camera máy này**.
+   Lấy lại: trên laptop bấm **Dùng camera máy này**.
+
+> Khách tự mở link (không quét QR) sẽ nhận một **máy mới trống**, không thấy laptop của bạn.
+> Mỗi mạng WiFi chỉ tạo tối đa 30 máy mới/giờ — quét QR không bị tính.
+
+---
+
+## 7. Cập nhật code lên Render
+
+1. Sửa code trên máy → mở terminal trong thư mục dự án:
+   ```bash
+   git add -A
+   ```
+   ```bash
+   git commit -m "Mô tả thay đổi"
+   ```
+   ```bash
+   git push
+   ```
+2. Render tự build lại sau 2–5 phút. Nếu không thấy: Render → **postureguard** →
+   **Manual Deploy → Deploy latest commit**.
+3. Trước khi đẩy, nên chạy kiểm thử (phải thấy `OK`):
+   ```bash
+   python -m unittest discover -s tests
+   ```
+
+---
+
+## 8. (Tuỳ chọn) PC Mini chạy nền / chạy offline
+
+Chỉ cần nếu muốn **không mở trình duyệt** hoặc **không có Internet**.
+
+| Muốn | Chạy | Cần |
+|---|---|---|
+| PC Mini đẩy kết quả YOLO lên web, chạy nền 24/7 | `run_edge.bat` (edge_client.py) | `.env` có `CLOUD_URL`, `DEVICE_TOKEN`, `DEVICE_ID`, `DEVICE_PIN` |
+| Chạy hoàn toàn trên 1 máy, không Internet | `run.bat` (app_hybrid.py) → mở `http://localhost:8080` | Webcam; Arduino Uno qua USB (tuỳ chọn) |
+
+Cài thư viện (lần đầu ~2 GB):
+```bash
+python -m pip install -r requirements_edge.txt
+```
+
+> Edge client chỉ được dùng khi **chưa có trình duyệt nào giữ camera** của máy đó.
+> Cách đơn giản hơn cho PC Mini: mở web ngay trên PC Mini (phần 1).
+
+---
+
+## 9. Xử lý sự cố
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Trang mở rất chậm lần đầu | Render gói Free đang "ngủ", đợi ~50 giây |
+| Video đen | Mở nắp che webcam / bật phím camera (Fn) / Windows **Settings → Privacy & security → Camera** cho phép trình duyệt |
+| "Bạn chưa cho phép camera" | Bấm biểu tượng ổ khoá cạnh thanh địa chỉ → **Camera: Cho phép** → bật lại |
+| "Webcam đang bị ứng dụng khác dùng" | Tắt Zoom / Teams / Camera app rồi bấm Bật Camera lại |
+| "Đang xem camera của thiết bị khác" | Máy khác đang giữ camera → bấm **Dùng camera máy này** nếu muốn dùng máy này |
+| Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → tên + PIN (phần 3), hoặc quét mã liên kết từ máy khác đang mở |
+| "Mã liên kết sai hoặc đã hết hạn" | Tạo mã mới (mã sống 5 phút, dùng 1 lần) |
+| ESP32 `SAI DEVICE_TOKEN` | Sửa `secrets.h` cho giống hệt Render, nạp lại |
+| ESP32 `[WiFi] ❌` | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) |
+| ESP32 `Loi -1` / `-11` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |
+| Ô cảm biến "No Arduino" | `DEVICE_ID` trong firmware chưa giống tên máy trên web |
+| Chatbot báo lỗi | Kiểm tra `GROQ_API_KEY` trên Render → **Manual Deploy** |
