@@ -424,6 +424,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="mpill"><span>🔹</span><span id="mpt">Auto</span></div>
     <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span>🎙️</span><span id="wpt">Mic tắt — chạm để bật trợ lý giọng nói</span></div>
     <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span>∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
+    <div class="pill" id="devpill" role="button" tabindex="0" onclick="logoutDevice()" title="Đang điều khiển máy này — bấm để đăng xuất" style="display:none"><span>🖥️</span><span id="devpt">--</span></div>
     <div id="voice-badge" onclick="toggleVoiceBadge()">🔊 <span id="vbadge-t">Voice ON</span></div>
     <div id="ard-reset" onclick="resetArduino()">🔄 Reset Arduino</div>
     <div id="clk">--:--:--</div>
@@ -758,6 +759,13 @@ function toggleReadMath(){
   window._readMathEnabled = !window._readMathEnabled;
   try{ localStorage.setItem('pg_read_math', window._readMathEnabled ? '1' : '0'); }catch(e){}
   _syncReadMath();
+}
+
+/* ── ĐĂNG XUẤT (bản cloud nhiều máy) ─────────────────────────────────────── */
+function logoutDevice(){
+  if(!confirm('Đăng xuất khỏi máy này?')) return;
+  fetch('/api/logout',{method:'POST',credentials:'same-origin'})
+    .finally(function(){ location.replace('/login'); });
 }
 
 /* ── THREE.JS: chỉ tải khi khung 3D sắp vào màn hình ─────────────────────── */
@@ -2099,7 +2107,13 @@ function startPolling(){
   var synced=false, pending=null, rafId=0, fallbackTimer=null;
   // Gộp mọi cập nhật DOM vào một requestAnimationFrame
   function schedule(d){ pending=d; if(!rafId) rafId=requestAnimationFrame(function(){ rafId=0; var x=pending; pending=null; if(x) apply(x); }); }
-  function pollOnce(){ if(document.hidden) return; fetch('/api/stats').then(function(r){return r.json();}).then(schedule).catch(function(){}); }
+  function pollOnce(){
+    if(document.hidden) return;
+    fetch('/api/stats',{credentials:'same-origin'}).then(function(r){
+      if(r.status===401){ location.replace('/login'); throw new Error('401'); }   // bản cloud: phiên hết hạn
+      return r.json();
+    }).then(schedule).catch(function(){});
+  }
   function startFallback(){ if(!fallbackTimer) fallbackTimer=setInterval(pollOnce,1000); }
   function stopFallback(){ if(fallbackTimer){ clearInterval(fallbackTimer); fallbackTimer=null; } }
   if(window.EventSource){
@@ -2117,6 +2131,12 @@ function startPolling(){
       var bad=(d.last_status==='BAD_POSTURE'), camOn=d.camera_active;
       var manual=d.manual_mode;
       
+      if(d.device){
+        // Bản cloud: hiện máy đang điều khiển (mã máy · IP) + bấm để đăng xuất
+        var dp=document.getElementById('devpill');
+        if(dp && dp.style.display==='none') dp.style.display='';
+        sv('devpt', d.device.id + (d.device.lan_ip ? ' · ' + d.device.lan_ip : '') + ' · Đăng xuất');
+      }
       if(d.edge_online===false){
         // Bản cloud: PC Mini tắt → không phải lỗi, chỉ là camera chờ
         setPill('cpill','pill','PC Mini đang tắt');
@@ -2157,7 +2177,7 @@ function startPolling(){
       setMet('m-hp','mb-hp',m.hip_tilt_deg,15); setMet('m-el','mb-el',m.elbow_angle_l_deg,160);
       setMet('m-er','mb-er',m.elbow_angle_r_deg,160);
       sv('ov-sc','SCORE: '+(m.posture_score!=null?m.posture_score:'--'));
-      sv('ov-dur','DUR: '+d.bad_duration_sec+'s');
+      sv('ov-dur','DUR: '+(d.bad_duration_sec||0)+'s');
       sv('st-fr',d.total_frames||0); sv('st-bd',d.total_bad_postures||0);
       sv('st-al',d.total_alerts||0); sv('st-du',(d.bad_duration_sec||0)+'s');
       sv('h-fr',d.total_frames||0); sv('h-al',d.total_alerts||0);
@@ -2246,6 +2266,82 @@ function startPolling(){
     });
   }
 }
+</script>
+</body>
+</html>"""
+
+
+LOGIN_HTML = r"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Đăng nhập PostureGuard</title>
+<style>
+:root{--bg:#040c18;--bg2:#071122;--bd:#172840;--bd2:#1e3350;--c1:#00e5ff;--c2:#00ff88;--c3:#ff4d6d;
+  --tx:#e4f2ff;--txm:#7aa3c0;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--sans);
+  color:var(--tx);background:radial-gradient(120% 90% at 50% 0%,rgba(0,229,255,.10),transparent 60%),var(--bg)}
+.box{width:100%;max-width:380px;background:var(--bg2);border:1px solid var(--bd);border-radius:16px;padding:28px 24px}
+.logo{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.logo-ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;
+  background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(0,255,136,.25));border:1px solid rgba(0,229,255,.5)}
+h1{font-size:18px;font-weight:700}
+.sub{font-size:13px;color:var(--txm);margin-top:2px}
+label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px}
+input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--bd2);background:#0a1830;color:var(--tx);
+  font-size:16px;outline:none}
+input:focus{border-color:var(--c1);box-shadow:0 0 0 3px rgba(0,229,255,.15)}
+.hint{font-size:12px;color:var(--txm);margin-top:6px;line-height:1.45}
+button{width:100%;margin-top:22px;padding:13px;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;
+  color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
+button:disabled{opacity:.6;cursor:wait}
+.err{display:none;margin-top:14px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.4;
+  border:1px solid rgba(255,77,109,.45);background:rgba(255,77,109,.1);color:#ffb3c0}
+.foot{margin-top:18px;font-size:12px;color:var(--txm);line-height:1.5}
+code{background:#0a1830;border:1px solid var(--bd2);border-radius:5px;padding:1px 5px;font-size:12px}
+</style>
+</head>
+<body>
+<form class="box" id="f" autocomplete="on">
+  <div class="logo"><div class="logo-ic">🛡️</div><div><h1>PostureGuard AI</h1><div class="sub">Đăng nhập vào máy của bạn</div></div></div>
+  <label for="machine">Mã máy hoặc địa chỉ IP</label>
+  <input id="machine" name="machine" placeholder="vd: phong-khach hoặc 192.168.1.20" autocapitalize="off"
+         autocorrect="off" spellcheck="false" required>
+  <div class="hint">Xem ở cửa sổ <code>edge_client.py</code> trên PC Mini, dòng "Mã máy".</div>
+  <label for="pin">Mã PIN</label>
+  <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password"
+         placeholder="PIN đặt trong .env của PC Mini" minlength="4" required>
+  <button id="btn" type="submit">Đăng nhập</button>
+  <div class="err" id="err" role="alert"></div>
+  <div class="foot">Sau khi đăng nhập, bật/tắt camera, xem video, cảm biến và trò chuyện với AI đều áp dụng
+    cho đúng máy này. Phiên đăng nhập được nhớ 30 ngày.</div>
+</form>
+<script>
+(function(){
+  var f=document.getElementById('f'), m=document.getElementById('machine'), p=document.getElementById('pin'),
+      b=document.getElementById('btn'), e=document.getElementById('err');
+  try{ m.value = localStorage.getItem('pg_machine') || ''; }catch(x){}
+  (m.value ? p : m).focus();
+  f.addEventListener('submit', function(ev){
+    ev.preventDefault();
+    e.style.display='none'; b.disabled=true; b.textContent='Đang kiểm tra…';
+    fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      body:JSON.stringify({machine:m.value.trim(), pin:p.value})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(res.ok && res.d.success){
+          try{ localStorage.setItem('pg_machine', m.value.trim()); }catch(x){}
+          location.replace('/');
+        }else{ throw new Error(res.d.error || 'Đăng nhập không thành công.'); }
+      })
+      .catch(function(err){
+        e.textContent = err.message === 'Failed to fetch' ? 'Không kết nối được máy chủ, bạn thử lại nhé.' : err.message;
+        e.style.display='block'; b.disabled=false; b.textContent='Đăng nhập'; p.value=''; p.focus();
+      });
+  });
+})();
 </script>
 </body>
 </html>"""

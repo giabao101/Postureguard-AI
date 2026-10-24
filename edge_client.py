@@ -12,8 +12,11 @@ Mất mạng: tiếp tục giám sát + nhắc bằng loa PC Mini, tự kết n�
 Cấu hình .env: CLOUD_URL, DEVICE_TOKEN, CAMERA_INDEX, EDGE_FPS, JPEG_QUALITY, ARDUINO_PORT
 """
 
+import hashlib
 import os
 import queue
+import re
+import socket
 import threading
 import time
 
@@ -28,6 +31,28 @@ from pose_detector import PostureDetector  # noqa: E402
 
 CLOUD_URL = os.getenv("CLOUD_URL", "").rstrip("/")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "").strip()
+HOSTNAME = socket.gethostname()
+DEVICE_ID = re.sub(r"[^a-z0-9._-]", "", (os.getenv("DEVICE_ID") or HOSTNAME).strip().lower().replace(" ", "-"))[:40] or "default"
+DEVICE_PIN = os.getenv("DEVICE_PIN", "").strip()
+
+
+def pin_hash(device_id: str, pin: str) -> str:
+    """PHẢI giống hệt hàm cùng tên trong cloud_server.py — cloud chỉ nhận bản băm, không nhận PIN gốc."""
+    return hashlib.sha256(f"postureguard:{device_id}:{pin}".encode()).hexdigest()
+
+
+def lan_ip() -> str:
+    """IP của PC Mini trong mạng nhà (không gửi gói tin nào, chỉ hỏi hệ điều hành chọn card mạng)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except OSError:
+        return ""
+
+
+DEVICE_INFO = {"hostname": HOSTNAME, "lan_ip": lan_ip(),
+               "pin_hash": pin_hash(DEVICE_ID, DEVICE_PIN) if len(DEVICE_PIN) >= 4 else None}
 EDGE_FPS = float(os.getenv("EDGE_FPS", "8"))
 JPEG_QUALITY = int(os.getenv("JPEG_QUALITY", "70"))
 STATE_INTERVAL = 0.5
@@ -78,7 +103,8 @@ viewers = {"n": 0}
 frame_slot: "queue.Queue[bytes]" = queue.Queue(maxsize=1)
 voice_q: "queue.Queue[str]" = queue.Queue(maxsize=3)
 http = requests.Session()
-http.headers.update({"X-Device-Token": DEVICE_TOKEN, "User-Agent": "PostureGuard-Edge/15"})
+http.headers.update({"X-Device-Token": DEVICE_TOKEN, "X-Device-Id": DEVICE_ID,
+                     "User-Agent": "PostureGuard-Edge/15.1"})
 
 
 # ── Giọng nói tại chỗ ────────────────────────────────────────────────────────
@@ -262,7 +288,10 @@ def sync_loop():
         with lock:
             alerts = list(pending_alerts)
         try:
-            r = http.post(f"{CLOUD_URL}/api/edge/state", json={"stats": snapshot(), "alerts": alerts}, timeout=6)
+            if online is not True:
+                DEVICE_INFO["lan_ip"] = lan_ip() or DEVICE_INFO["lan_ip"]   # đổi mạng/Wi-Fi → cập nhật IP
+            r = http.post(f"{CLOUD_URL}/api/edge/state",
+                          json={"stats": snapshot(), "alerts": alerts, "device": DEVICE_INFO}, timeout=6)
             if r.status_code == 401:
                 print("[Cloud] ❌ SAI DEVICE_TOKEN — kiểm tra .env cho khớp với Render")
                 time.sleep(15)
@@ -298,6 +327,9 @@ def main():
     print("🖥️  PostureGuard EDGE CLIENT (PC Mini)")
     print(f"☁️  Cloud     : {CLOUD_URL or '(chưa đặt CLOUD_URL!)'}")
     print(f"🔐 Token     : {'đã đặt ✅' if DEVICE_TOKEN else 'CHƯA ĐẶT ❌'}")
+    print(f"🖥️  Mã máy    : {DEVICE_ID}   (IP mạng nhà: {DEVICE_INFO['lan_ip'] or 'không rõ'})")
+    print(f"🔑 PIN web   : {'đã đặt ✅' if DEVICE_INFO['pin_hash'] else 'CHƯA ĐẶT ❌ — thêm DEVICE_PIN (≥ 4 ký tự) vào .env'}")
+    print("   → Mở link web, đăng nhập bằng 'Mã máy' (hoặc IP ở trên) + PIN để điều khiển máy này.")
     print(f"🎥 Camera    : index {os.getenv('CAMERA_INDEX', '0')} @ {EDGE_FPS:g} FPS, JPEG {JPEG_QUALITY}")
     print("═" * 60)
     if not CLOUD_URL or not DEVICE_TOKEN:

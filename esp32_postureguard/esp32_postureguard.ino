@@ -18,11 +18,13 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// ── SỬA 4 DÒNG NÀY ────────────────────────────────────────────────────────────
+// ── SỬA 5 DÒNG NÀY ────────────────────────────────────────────────────────────
 const char* WIFI_SSID     = "TEN_WIFI_NHA_BAN";
 const char* WIFI_PASSWORD = "MAT_KHAU_WIFI";
 const char* CLOUD_URL     = "https://postureguard-xxxx.onrender.com";  // KHÔNG có "/" ở cuối
 const char* DEVICE_TOKEN  = "dat_chuoi_bi_mat_giong_tren_render";
+// Mã máy của PC Mini cùng bàn (dòng "Mã máy" khi chạy edge_client.py) — chữ thường, không dấu cách
+const char* DEVICE_ID     = "ten-may-pc-mini";
 
 // ── Chân ──────────────────────────────────────────────────────────────────────
 #define TRIG_PIN      5
@@ -142,6 +144,7 @@ void sendToCloud() {
   if (!http.begin(client, String(CLOUD_URL) + "/api/sensor")) return;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Token", DEVICE_TOKEN);
+  http.addHeader("X-Device-Id", DEVICE_ID);
 
   JsonDocument doc;
   doc["status"] = lastStatus;

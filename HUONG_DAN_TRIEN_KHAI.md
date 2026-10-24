@@ -153,6 +153,28 @@ Tự chạy khi bật máy: `Win + R` → `shell:startup` → dán shortcut củ
 
 ---
 
+## 6b. ĐĂNG NHẬP WEB THEO MÁY (nhiều PC Mini dùng chung một link)
+
+Mỗi PC Mini có **mã máy** và **PIN** riêng, đặt trong `.env` của chính PC đó:
+
+```ini
+DEVICE_ID=phong-khach      # để trống = tên máy tính
+DEVICE_PIN=246810          # ≥ 4 ký tự, nên 6 số
+```
+
+Chạy `edge_client.py`, cửa sổ sẽ in `Mã máy: phong-khach (IP mạng nhà: 192.168.1.20)`.
+Mở link web → màn hình đăng nhập → nhập **mã máy** (hoặc **IP** / **tên máy** ở trên) + **PIN**.
+Từ đó bật/tắt camera, video, cảm biến, hẹn giờ, chat AI… chỉ áp dụng cho đúng máy đó.
+Bấm nhãn `🖥️ phong-khach · Đăng xuất` trên thanh trên cùng để đổi sang máy khác.
+
+- ESP32 cùng bàn: sửa `DEVICE_ID` trong `esp32_postureguard.ino` cho **giống** mã máy của PC Mini.
+- PIN chỉ được gửi lên cloud dưới dạng băm. Đổi PIN → mọi trình duyệt đã đăng nhập phải đăng nhập lại.
+- Sai PIN quá 8 lần / 10 phút từ một IP → khoá tạm 10 phút.
+- Render vừa khởi động lại mà PC Mini đang tắt thì chưa đăng nhập được (cloud chưa biết PIN). Muốn luôn
+  đăng nhập được: thêm biến `DEVICE_PINS=phong-khach:246810` trên Render.
+
+---
+
 ## 7. GIỮ SERVER KHÔNG NGỦ
 
 Render Free ngủ sau 15 phút không có request. ESP32 gửi mỗi giây nên thường không ngủ; nếu tắt ESP32,

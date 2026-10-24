@@ -23,3 +23,7 @@ services:
         value: auto
       - key: STREAM_FPS
         value: "10"
+      # Tuỳ chọn: khai báo sẵn PIN từng máy ("ma-may:PIN,ma-may-2:PIN") để vẫn đăng nhập được
+      # khi Render vừa khởi động lại mà PC Mini đang tắt. Bỏ trống = dùng PIN do PC Mini gửi lên.
+      - key: DEVICE_PINS
+        sync: false

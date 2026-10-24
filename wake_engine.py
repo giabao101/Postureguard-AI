@@ -290,7 +290,7 @@ def _ms(a, b):
 
 def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: str = "voice-turn",
                  followup: bool = False, read_math: bool = False, client_vad_ms=None,
-                 require_wake: bool = True) -> dict:
+                 require_wake: bool = True, memory_user: str = "default") -> dict:
     """
     followup=True: đang trong cửa sổ hỏi tiếp sau câu trả lời trước → không cần wake word.
     require_wake=False: chế độ cũ (/api/voice/command) — mọi câu nói đều được xử lý.
@@ -337,7 +337,7 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
     else:
         t_llm = time.perf_counter()
         display, speech = get_chat_response(query, context=context, session_id=session_id,
-                                            memory_context=posture_memory.get_sessions_for_prompt(5),
+                                            memory_context=posture_memory.get_sessions_for_prompt(5, user_id=memory_user),
                                             read_math=read_math, voice=True)
         timings["llm_ms"] = _ms(t_llm, time.perf_counter())
         res.update(action="chat_reply", intent="question" if intent == "question" else "chit_chat",

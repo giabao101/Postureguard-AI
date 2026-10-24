@@ -489,7 +489,8 @@ def _apply_voice_action(action: str, data: dict):
         _stop_timer()
 
 
-app.include_router(create_common_router(_chat_context, _apply_voice_action))
+app.include_router(create_common_router(lambda req: _chat_context(),
+                                        lambda req, action, data: _apply_voice_action(action, data)))
 
 
 # ═════════════════════════════════════════════════════════════════════════════

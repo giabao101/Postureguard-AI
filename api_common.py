@@ -6,6 +6,9 @@ wearable, và SSE đẩy trạng thái realtime cho dashboard.
 
 Module này KHÔNG import cv2/ultralytics/torch/pyserial → chạy được trên Render.
 Mọi lệnh gọi Groq (chậm, chặn) đều chạy qua asyncio.to_thread để không treo event loop.
+
+Nhiều máy (cloud): mỗi request thuộc về một "máy" (user_of(request) → mã máy). Lịch sử chat,
+bộ nhớ tư thế, dữ liệu wearable đều tách riêng theo máy.
 """
 
 import asyncio
@@ -22,24 +25,26 @@ import voice_command
 import wake_engine
 from groq_chatbot import get_chat_response, reset_history, transcribe_audio
 
-# ── Wearable (smartwatch đẩy dữ liệu) ────────────────────────────────────────
+# ── Wearable (smartwatch đẩy dữ liệu), tách theo máy ─────────────────────────
 _wearable_lock = threading.Lock()
-_wearable = {"heart_rate": None, "calories": None, "spo2": None, "last_update": 0.0}
+_wearables: dict[str, dict] = {}
 
 
-def update_wearable_snapshot(d: dict):
+def update_wearable_snapshot(d: dict, user: str = "default"):
     with _wearable_lock:
+        w = _wearables.setdefault(user, {"heart_rate": None, "calories": None, "spo2": None, "last_update": 0.0})
         for k in ("heart_rate", "calories", "spo2"):
             if d.get(k) is not None:
-                _wearable[k] = d[k]
-        _wearable["last_update"] = time.time()
+                w[k] = d[k]
+        w["last_update"] = time.time()
 
 
-def get_wearable_snapshot() -> dict:
+def get_wearable_snapshot(user: str = "default") -> dict:
     with _wearable_lock:
-        if not _wearable["last_update"] or time.time() - _wearable["last_update"] > 300:
+        w = _wearables.get(user)
+        if not w or time.time() - w["last_update"] > 300:
             return {}  # cũ hơn 5 phút → coi như không có
-        return {k: _wearable[k] for k in ("heart_rate", "calories", "spo2") if _wearable[k] is not None}
+        return {k: w[k] for k in ("heart_rate", "calories", "spo2") if w[k] is not None}
 
 
 def audio_ext(content_type: str) -> str:
@@ -57,21 +62,28 @@ def _truthy(v) -> bool:
     return str(v).strip().lower() in ("1", "true", "yes", "on")
 
 
-def create_common_router(get_context: Callable[[], dict],
-                         apply_action: Callable[[str, dict], None]) -> APIRouter:
+def create_common_router(get_context: Callable[[Request], dict],
+                         apply_action: Callable[[Request, str, dict], None],
+                         user_of: Callable[[Request], str] = lambda req: "default",
+                         dependencies=None) -> APIRouter:
     """
-    get_context()          → dict ngữ cảnh tư thế hiện tại cho prompt AI.
-    apply_action(a, data)  → thực thi lệnh hệ thống từ giọng nói (bật cam, hẹn giờ...).
+    get_context(req)            → dict ngữ cảnh tư thế hiện tại cho prompt AI.
+    apply_action(req, a, data)  → thực thi lệnh hệ thống từ giọng nói (bật cam, hẹn giờ...).
+    user_of(req)                → mã máy của request (tách lịch sử/bộ nhớ theo máy).
+    dependencies                → ví dụ [Depends(yêu_cầu_đăng_nhập)] cho bản cloud.
     """
-    router = APIRouter()
+    router = APIRouter(dependencies=dependencies or [])
 
-    def _apply(res: dict):
+    def _apply(req: Request, res: dict):
         action = res.get("action")
         if action and action not in ("greeting", "chat_reply", "question", "chit_chat", "wake_only", "none"):
             try:
-                apply_action(action, res.get("action_data") or {})
+                apply_action(req, action, res.get("action_data") or {})
             except Exception as e:
                 print(f"[Voice] ⚠️ Không thực thi được lệnh '{action}': {e}")
+
+    def _sid(req: Request, raw: str) -> str:
+        return f"{user_of(req)}:{(raw or 'default').strip()[:64]}"
 
     @router.post("/api/chat")
     async def chat_endpoint(req: Request):
@@ -81,16 +93,15 @@ def create_common_router(get_context: Callable[[], dict],
         except Exception:
             return {"success": False, "error": "Payload không hợp lệ"}
         user_msg = (data.get("message") or "").strip()
-        session_id = (data.get("session_id") or "default").strip()
         image = data.get("image") or None
         if not user_msg and not image:
             return {"success": False, "error": "Tin nhắn trống"}
-        read_math = _truthy(data.get("read_math", False))
+        user = user_of(req)
         reply, speech = await asyncio.to_thread(
-            get_chat_response, user_msg, get_context(),
-            session_id=session_id, image_data_url=image,
-            memory_context=posture_memory.get_sessions_for_prompt(5),
-            wearable=get_wearable_snapshot(), read_math=read_math)
+            get_chat_response, user_msg, get_context(req),
+            session_id=_sid(req, data.get("session_id")), image_data_url=image,
+            memory_context=posture_memory.get_sessions_for_prompt(5, user_id=user),
+            wearable=get_wearable_snapshot(user), read_math=_truthy(data.get("read_math", False)))
         return {"success": True, "reply": reply, "reply_speech": speech}
 
     @router.post("/api/chat/reset")
@@ -99,7 +110,7 @@ def create_common_router(get_context: Callable[[], dict],
             data = await req.json()
         except Exception:
             data = {}
-        reset_history((data.get("session_id") or "default").strip())
+        reset_history(_sid(req, data.get("session_id")))
         return {"success": True}
 
     @router.post("/api/transcribe")
@@ -121,12 +132,12 @@ def create_common_router(get_context: Callable[[], dict],
         ext = audio_ext(req.headers.get("content-type"))
         try:
             res = await asyncio.to_thread(
-                voice_command.process_voice_command, audio, get_context(),
-                "voice-handsfree", f"voice_command.{ext}")
+                voice_command.process_voice_command, audio, get_context(req),
+                _sid(req, "voice-handsfree"), f"voice_command.{ext}")
         except Exception as e:
             print(f"[VoiceCommand] ❌ {e}")
             return {"success": False, "error": "Không xử lý được lệnh giọng nói"}
-        _apply(res)
+        _apply(req, res)
         return res
 
     @router.post("/api/voice/turn")
@@ -141,12 +152,13 @@ def create_common_router(get_context: Callable[[], dict],
             return {"success": False, "error": "Không có dữ liệu âm thanh"}
         ext = audio_ext(req.headers.get("content-type"))
         res = await asyncio.to_thread(
-            wake_engine.process_turn, audio, f"turn.{ext}", get_context(),
-            session_id=(req.headers.get("x-session-id") or "voice-turn")[:64],
+            wake_engine.process_turn, audio, f"turn.{ext}", get_context(req),
+            session_id=_sid(req, req.headers.get("x-session-id") or "voice-turn"),
             followup=_truthy(req.headers.get("x-followup", "0")),
             read_math=_truthy(req.headers.get("x-read-math", "0")),
-            client_vad_ms=req.headers.get("x-client-timing"))
-        _apply(res)
+            client_vad_ms=req.headers.get("x-client-timing"),
+            memory_user=user_of(req))
+        _apply(req, res)
         return res
 
     @router.post("/api/feedback")
@@ -155,11 +167,11 @@ def create_common_router(get_context: Callable[[], dict],
             data = await req.json()
         except Exception:
             data = {}
-        return {"success": posture_memory.set_feedback(bool(data.get("useful")))}
+        return {"success": posture_memory.set_feedback(bool(data.get("useful")), user_id=user_of(req))}
 
     @router.get("/api/health/report")
-    async def health_report_endpoint():
-        wk = posture_memory.get_weekly_stats(days=7)
+    async def health_report_endpoint(req: Request):
+        wk = posture_memory.get_weekly_stats(days=7, user_id=user_of(req))
         if not wk.get("total_logs"):
             return {"success": False, "error": "Chưa đủ dữ liệu 7 ngày", "stats": wk, "report": ""}
         from groq_chatbot import generate_health_report
@@ -172,12 +184,13 @@ def create_common_router(get_context: Callable[[], dict],
             data = await req.json()
         except Exception:
             return {"success": False, "error": "Payload không hợp lệ"}
-        update_wearable_snapshot(data)
-        return {"success": True, "wearable": get_wearable_snapshot()}
+        user = user_of(req)
+        update_wearable_snapshot(data, user)
+        return {"success": True, "wearable": get_wearable_snapshot(user)}
 
     @router.get("/api/wearable")
-    async def wearable_get():
-        return {"wearable": get_wearable_snapshot()}
+    async def wearable_get(req: Request):
+        return {"wearable": get_wearable_snapshot(user_of(req))}
 
     return router
 
