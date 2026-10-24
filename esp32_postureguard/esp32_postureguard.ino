@@ -18,13 +18,16 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// ── SỬA 5 DÒNG NÀY ────────────────────────────────────────────────────────────
-const char* WIFI_SSID     = "TEN_WIFI_NHA_BAN";
-const char* WIFI_PASSWORD = "MAT_KHAU_WIFI";
-const char* CLOUD_URL     = "https://postureguard-xxxx.onrender.com";  // KHÔNG có "/" ở cuối
-const char* DEVICE_TOKEN  = "dat_chuoi_bi_mat_giong_tren_render";
+// ── CẤU HÌNH ──────────────────────────────────────────────────────────────────
+// Bí mật (WiFi, token) nằm trong secrets.h — copy secrets.h.example → secrets.h rồi điền.
+// secrets.h đã được .gitignore chặn, không bao giờ lên GitHub.
+#include "secrets.h"
+const char* WIFI_SSID     = SECRET_WIFI_SSID;
+const char* WIFI_PASSWORD = SECRET_WIFI_PASSWORD;
+const char* DEVICE_TOKEN  = SECRET_DEVICE_TOKEN;
+const char* CLOUD_URL     = "https://postureguard-fnyi.onrender.com";  // KHÔNG có "/" ở cuối
 // Mã máy của PC Mini cùng bàn (dòng "Mã máy" khi chạy edge_client.py) — chữ thường, không dấu cách
-const char* DEVICE_ID     = "ten-may-pc-mini";
+const char* DEVICE_ID     = "phong-khach";
 
 // ── Chân ──────────────────────────────────────────────────────────────────────
 #define TRIG_PIN      5
