@@ -1,0 +1,2 @@
+# Giữ lại cho tương thích: bản local app_hybrid.py dùng đủ bộ thư viện như PC Mini.
+-r requirements_edge.txt

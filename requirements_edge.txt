@@ -1,0 +1,14 @@
+# Thư viện cho PC Mini: edge_client.py (đẩy lên cloud) hoặc app_hybrid.py (chạy local)
+# Cài: python -m pip install -r requirements_edge.txt   (lần đầu tải ultralytics + torch ~2 GB)
+ultralytics>=8.0
+opencv-python>=4.8
+numpy>=1.24
+requests>=2.31
+pyserial>=3.5
+pyttsx3>=2.90
+python-dotenv>=1.0.1
+# app_hybrid.py (bản local) cần thêm phần web + chatbot:
+fastapi>=0.110
+uvicorn[standard]>=0.29
+groq>=0.11.0
+langdetect>=1.0.9

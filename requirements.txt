@@ -1,0 +1,6 @@
+# Thư viện cho cloud_server.py (Render) — KHÔNG có opencv/ultralytics/torch/pyserial
+fastapi>=0.110
+uvicorn[standard]>=0.29
+groq>=0.11.0
+python-dotenv>=1.0.1
+langdetect>=1.0.9

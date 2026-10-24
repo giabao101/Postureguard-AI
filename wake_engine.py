@@ -1,0 +1,357 @@
+"""
+wake_engine.py — Wake word + hội thoại rảnh tay kiểu Siri (phía server)
+═══════════════════════════════════════════════════════════════════════════
+Một lượt nói (process_turn):
+  audio → Whisper (STT) → tìm wake word → phân loại ý định
+        {wake_only | command | question | chit_chat | none}
+        → thực thi lệnh / trả lời nhanh / gọi LLM (chế độ giọng nói) → kết quả + độ trễ từng chặng
+
+So khớp wake word:
+  • Chuẩn hoá: bỏ dấu, chữ thường, bỏ dấu câu, tách TỪ (giữ vị trí ký tự trong câu gốc
+    → cắt phần câu hỏi phía sau chính xác, không lệch như bản cũ).
+  • So theo RANH GIỚI TỪ, không dùng tìm chuỗi con trần → "thích", "hình", "chị" không kích hoạt.
+  • Cụm dài (≥ 6 ký tự) so mờ Jaro-Winkler ≥ 0,82 → "trợ lí ơi", "posture gard", "hê lô" vẫn nhận.
+  • Từ ngắn dễ nhầm ("hi", "hai", "alo", "chào") chỉ nhận khi đứng ĐẦU câu, viết không dấu đúng
+    như vậy (loại "hại", "hài"), và theo sau là từ ngữ cảnh ("ai", "bạn", "trợ lý"...) hoặc đứng một mình.
+"""
+
+from __future__ import annotations
+
+import random
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  CHUẨN HOÁ & ĐỘ TƯƠNG ĐỒNG
+# ═════════════════════════════════════════════════════════════════════════════
+def strip_diacritics(s: str) -> str:
+    if not s:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", s)
+    out = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return out.replace("đ", "d").replace("Đ", "D").lower()
+
+
+def words_with_spans(text: str):
+    """[(từ_đã_chuẩn_hoá, từ_gốc, start, end)] theo thứ tự trong câu gốc."""
+    return [(strip_diacritics(m.group(0)), m.group(0), m.start(), m.end())
+            for m in re.finditer(r"[^\W_]+", text or "")]
+
+
+def jaro_winkler(a: str, b: str, p: float = 0.1) -> float:
+    if a == b:
+        return 1.0
+    la, lb = len(a), len(b)
+    if not la or not lb:
+        return 0.0
+    rng = max(0, max(la, lb) // 2 - 1)
+    ma, mb = [False] * la, [False] * lb
+    matches = 0
+    for i in range(la):
+        for j in range(max(0, i - rng), min(lb, i + rng + 1)):
+            if not mb[j] and a[i] == b[j]:
+                ma[i] = mb[j] = True
+                matches += 1
+                break
+    if not matches:
+        return 0.0
+    t, k = 0, 0
+    for i in range(la):
+        if ma[i]:
+            while not mb[k]:
+                k += 1
+            if a[i] != b[k]:
+                t += 1
+            k += 1
+    t /= 2
+    jaro = (matches / la + matches / lb + (matches - t) / matches) / 3
+    prefix = 0
+    for x, y in zip(a[:4], b[:4]):
+        if x != y:
+            break
+        prefix += 1
+    return jaro + prefix * p * (1 - jaro)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  WAKE WORD
+# ═════════════════════════════════════════════════════════════════════════════
+WAKE_PHRASES = [
+    "xin chao", "chao ban", "chao tro ly", "chao em", "chao bot", "chao ai",
+    "tro ly oi", "ai oi", "bot oi", "em oi", "ban oi", "oi ai",
+    "hey ai", "hey assistant", "hey posture", "ok ai", "okay ai",
+    "posture guard", "postureguard", "hello", "hello ai", "he lo", "alo ai",
+]
+SHORT_WAKE = {"hi", "hai", "alo", "chao", "hey", "helo", "hello"}
+CONTEXT_WORDS = {"ai", "ban", "tro", "ly", "bot", "em", "posture", "guard", "assistant", "oi", "there"}
+FILLERS = {"oi", "a", "nhe", "nha", "hay", "cho", "minh", "toi", "hoi", "giup", "voi", "ah", "um", "uh", "please"}
+FUZZY_THRESHOLD = 0.82
+
+
+@dataclass
+class WakeMatch:
+    found: bool
+    phrase: str = ""
+    score: float = 0.0
+    remainder: str = ""
+
+
+def _strip_leading_fillers(text: str) -> str:
+    """Bỏ từ đệm đầu câu: "ơi, cho mình hỏi, ..." → phần câu hỏi thật."""
+    ws = words_with_spans(text)
+    cut = 0
+    i = 0
+    while i < len(ws):
+        w = ws[i][0]
+        two = " ".join(x[0] for x in ws[i:i + 2])
+        three = " ".join(x[0] for x in ws[i:i + 3])
+        if three in ("cho minh hoi", "cho toi hoi", "cho em hoi"):
+            i += 3
+        elif two in ("giup minh", "giup toi", "lam on"):
+            # "giúp mình bật camera" → bỏ "giúp mình"; nhưng giữ khi đứng cuối câu
+            if i + 2 >= len(ws):
+                break
+            i += 2
+        elif w in ("oi", "a", "nhe", "nha", "ah", "um", "uh", "hay"):
+            i += 1
+        else:
+            break
+        cut = ws[i - 1][3]
+    return text[cut:].lstrip(" ,.!?;:-–—").strip()
+
+
+def detect_wake_word(text: str) -> WakeMatch:
+    ws = words_with_spans(text)
+    if not ws:
+        return WakeMatch(False)
+    norm = [w[0] for w in ws]
+
+    best = WakeMatch(False)
+    best_end = -1
+    best_key = None   # (điểm, −vị trí bắt đầu, độ dài) → ưu tiên khớp đúng, sớm nhất, dài nhất
+    for phrase in WAKE_PHRASES:
+        ptoks = phrase.split()
+        n = len(ptoks)
+        for start in range(0, len(norm) - n + 1):
+            window = " ".join(norm[start:start + n])
+            if window == phrase:
+                score = 1.0
+            elif len(phrase) >= 6 and n >= 1:
+                score = jaro_winkler(window, phrase)
+                # mờ chỉ cho phép khi từ đầu tiên gần giống (tránh "chào mừng" ≈ "chào bạn")
+                if score < FUZZY_THRESHOLD or jaro_winkler(norm[start], ptoks[0]) < 0.85 \
+                        or jaro_winkler(norm[start + n - 1], ptoks[-1]) < 0.8:
+                    continue
+            else:
+                continue
+            # cụm ngắn một từ ("hello") cũng phải đứng đầu câu
+            if n == 1 and start != 0:
+                continue
+            key = (score, -start, n)
+            if best_key is None or key > best_key:
+                best_key = key
+                best = WakeMatch(True, phrase, score)
+                best_end = start + n
+
+    if not best.found:
+        # Từ ngắn: chỉ ở đầu câu, viết đúng không dấu, kèm ngữ cảnh hoặc đứng một mình
+        first_norm, first_raw = ws[0][0], ws[0][1]
+        if first_norm in SHORT_WAKE and first_raw.lower() == first_norm:
+            if len(ws) == 1 or ws[1][0] in CONTEXT_WORDS:
+                end = 2 if len(ws) > 1 and ws[1][0] in CONTEXT_WORDS else 1
+                best = WakeMatch(True, " ".join(norm[:end]), 1.0)
+                best_end = end
+
+    if not best.found:
+        return WakeMatch(False, remainder=text.strip())
+
+    # Nuốt luôn từ ngữ cảnh kề sau ("xin chào bạn", "hello ai ơi")
+    while best_end < len(ws) and ws[best_end][0] in ("ai", "ban", "oi", "nhe", "a") and best_end - 1 < len(ws):
+        best_end += 1
+    best.remainder = _strip_leading_fillers(text[ws[best_end - 1][3]:])
+    return best
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  Ý ĐỊNH
+# ═════════════════════════════════════════════════════════════════════════════
+_NUM_WORDS = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "tu": 4, "nam": 5, "lam": 5, "sau": 6,
+              "bay": 7, "tam": 8, "chin": 9, "muoi": 10, "nua": 0.5}
+
+
+def _vi_number(tokens: list[str]) -> float | None:
+    """'ba muoi' → 30, 'muoi lam' → 15, 'bon lam' → 45, '45' → 45."""
+    if not tokens:
+        return None
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", tokens[0]):
+        return float(tokens[0].replace(",", "."))
+    vals = [_NUM_WORDS.get(t) for t in tokens[:3]]
+    if vals[0] is None:
+        return None
+    if tokens[0] == "muoi":
+        return 10 + (vals[1] if len(vals) > 1 and vals[1] and vals[1] < 10 else 0)
+    if len(tokens) > 1 and tokens[1] == "muoi":
+        return vals[0] * 10 + (vals[2] if len(vals) > 2 and vals[2] and vals[2] < 10 else 0)
+    if len(tokens) > 1 and tokens[1] in ("lam", "tu", "mot") and vals[0] >= 2:
+        return vals[0] * 10 + _NUM_WORDS[tokens[1]]
+    return vals[0]
+
+
+def _has(norm: str, *phrases) -> bool:
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", norm) for p in phrases)
+
+
+def parse_command(text: str) -> dict | None:
+    """Lệnh điều khiển hệ thống (so theo ranh giới từ trên câu đã bỏ dấu)."""
+    if not text:
+        return None
+    norm = " ".join(w[0] for w in words_with_spans(text))
+
+    m = re.search(r"(?<!\w)(?:hen gio|dat gio|nhac minh sau|nhac toi sau|timer|bao thuc)\s+(.+)", norm)
+    if m:
+        toks = m.group(1).split()
+        num_tokens = []
+        for t in toks:
+            if t in ("phut", "tieng", "gio", "minute", "minutes", "hour", "hours", "m", "h"):
+                break
+            num_tokens.append(t)
+        val = _vi_number(num_tokens)
+        unit = toks[len(num_tokens)] if len(num_tokens) < len(toks) else "phut"
+        if val:
+            minutes = int(round(val * 60 if unit in ("tieng", "gio", "hour", "hours", "h") else val))
+            minutes = max(1, min(1440, minutes))
+            msg = f"Ok, mình hẹn giờ {minutes} phút cho bạn nhé."
+            return {"action": "start_timer", "minutes": minutes, "reply": msg, "reply_speech": msg}
+
+    table = [
+        ("stop_timer", ("tat hen gio", "dung hen gio", "huy hen gio", "stop timer", "cancel timer"),
+         "Mình đã tắt hẹn giờ rồi nhé."),
+        ("camera_on", ("bat camera", "mo camera", "bat cam", "mo cam", "turn on camera", "open camera",
+                       "start camera", "bat webcam"), "Mình bật camera rồi, bạn ngồi thẳng nhé."),
+        ("camera_off", ("tat camera", "dong camera", "tat cam", "dong cam", "turn off camera",
+                        "close camera", "stop camera", "tat webcam"), "Mình tắt camera rồi nhé."),
+        ("set_manual", ("che do thu cong", "sang thu cong", "bat manual", "manual mode"),
+         "Mình chuyển sang chế độ thủ công rồi."),
+        ("set_auto", ("che do tu dong", "sang tu dong", "bat auto", "auto mode"),
+         "Mình chuyển về chế độ tự động, Arduino sẽ canh tư thế cho bạn."),
+        ("reset_arduino", ("reset arduino", "khoi dong lai arduino", "ket noi lai arduino",
+                           "reset cam bien"), "Mình đang khởi động lại cảm biến."),
+    ]
+    for action, phrases, reply in table:
+        if _has(norm, *phrases):
+            return {"action": action, "reply": reply, "reply_speech": reply}
+    return None
+
+
+_CHIT_CHAT = {
+    "thanks": (("cam on", "thank you", "thanks", "cam on ban", "cam on nhe"),
+               ["Không có gì đâu bạn!", "Có gì cứ gọi mình nhé.", "Rất vui được giúp bạn."]),
+    "bye": (("tam biet", "bye", "goodbye", "hen gap lai", "thoi nhe", "dung lai", "thoi"),
+            ["Tạm biệt bạn, nhớ giữ lưng thẳng nhé!", "Hẹn gặp lại bạn nhé."]),
+    "ok": (("ok", "oke", "okay", "duoc roi", "tot", "hay qua", "tuyet", "uh", "u", "vang", "da"),
+           ["Ok bạn!", "Tuyệt, mình ở đây nếu bạn cần nhé."]),
+}
+_QUESTION_MARKERS = ("khong", "sao", "gi", "nao", "bao nhieu", "the nao", "tai sao", "vi sao",
+                     "la gi", "o dau", "khi nao", "lam sao", "co nen", "how", "what", "why", "when",
+                     "where", "which", "who", "can", "should", "giai", "tinh", "huong dan", "giup")
+
+
+def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
+    q = (query or "").strip()
+    norm_tokens = [w[0] for w in words_with_spans(q)]
+    if not norm_tokens:
+        return ("wake_only" if is_wake else "none"), None
+    cmd = parse_command(q)
+    if cmd:
+        return "command", cmd
+    joined = " ".join(norm_tokens)
+    for kind, (phrases, _) in _CHIT_CHAT.items():
+        if joined in phrases:
+            return "chit_chat", {"kind": kind}
+    if "?" in q or len(norm_tokens) >= 3 or any(_has(joined, m) for m in _QUESTION_MARKERS):
+        return "question", None
+    return "chit_chat", {"kind": "unknown"}
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  MỘT LƯỢT HỘI THOẠI
+# ═════════════════════════════════════════════════════════════════════════════
+_GREETINGS_VI = ["Mình đây, bạn cần gì nào?", "Có mình đây! Bạn muốn hỏi gì?",
+                 "Mình nghe nè, bạn nói đi."]
+_GREETINGS_EN = ["I'm here, what do you need?", "Yes? I'm listening."]
+FOLLOWUP_WINDOW_SEC = 6
+
+
+def _ms(a, b):
+    return int(round((b - a) * 1000))
+
+
+def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: str = "voice-turn",
+                 followup: bool = False, read_math: bool = False, client_vad_ms=None,
+                 require_wake: bool = True) -> dict:
+    """
+    followup=True: đang trong cửa sổ hỏi tiếp sau câu trả lời trước → không cần wake word.
+    require_wake=False: chế độ cũ (/api/voice/command) — mọi câu nói đều được xử lý.
+    """
+    from groq_chatbot import get_chat_response, transcribe_audio_ex  # import muộn để test offline
+    import posture_memory
+
+    t0 = time.perf_counter()
+    text, lang = transcribe_audio_ex(audio_bytes, filename)
+    t_stt = time.perf_counter()
+    timings = {"vad_ms": _safe_int(client_vad_ms), "stt_ms": _ms(t0, t_stt), "llm_ms": 0, "total_ms": 0}
+
+    if not text:
+        timings["total_ms"] = _ms(t0, time.perf_counter())
+        return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.",
+                "intent": "none", "text": "", "timings": timings}
+
+    wake = detect_wake_word(text)
+    if not wake.found and require_wake and not followup:
+        timings["total_ms"] = _ms(t0, time.perf_counter())
+        return {"success": True, "intent": "none", "text": text, "is_wake_word": False,
+                "action": None, "reply": "", "reply_speech": "", "followup_window_sec": 0,
+                "timings": timings}
+
+    query = wake.remainder if wake.found else text
+    intent, data = classify_intent(query, wake.found)
+    english = lang == "en"
+    res = {"success": True, "text": text, "query": query, "intent": intent,
+           "is_wake_word": wake.found, "wake_phrase": wake.phrase, "language": lang or "vi",
+           "action": None, "action_data": None, "followup_window_sec": FOLLOWUP_WINDOW_SEC}
+
+    if intent == "command":
+        res.update(action=data["action"], action_data=data, reply=data["reply"], reply_speech=data["reply_speech"])
+    elif intent == "wake_only":
+        g = random.choice(_GREETINGS_EN if english else _GREETINGS_VI)
+        res.update(action="greeting", reply=g, reply_speech=g)
+    elif intent == "chit_chat" and data and data.get("kind") in _CHIT_CHAT:
+        reply = random.choice(_CHIT_CHAT[data["kind"]][1])
+        res.update(action="chit_chat", reply=reply, reply_speech=reply)
+        if data["kind"] == "bye":
+            res["followup_window_sec"] = 0
+    elif intent == "none":
+        res.update(reply="", reply_speech="", followup_window_sec=0)
+    else:
+        t_llm = time.perf_counter()
+        display, speech = get_chat_response(query, context=context, session_id=session_id,
+                                            memory_context=posture_memory.get_sessions_for_prompt(5),
+                                            read_math=read_math, voice=True)
+        timings["llm_ms"] = _ms(t_llm, time.perf_counter())
+        res.update(action="chat_reply", intent="question" if intent == "question" else "chit_chat",
+                   reply=display, reply_speech=speech)
+
+    timings["total_ms"] = _ms(t0, time.perf_counter())
+    res["timings"] = timings
+    print(f"[Voice] {res['intent']:<9} vad={timings['vad_ms']}ms stt={timings['stt_ms']}ms "
+          f"llm={timings['llm_ms']}ms tổng={timings['total_ms']}ms")
+    return res
+
+
+def _safe_int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None

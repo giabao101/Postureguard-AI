@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: postureguard
+    runtime: python
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn cloud_server:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: GROQ_API_KEY
+        sync: false          # điền tay trên Render (bí mật)
+      - key: DEVICE_TOKEN
+        sync: false          # điền tay trên Render (bí mật)
+      - key: GROQ_MODEL
+        value: groq/compound-mini
+      - key: GROQ_VISION_MODEL
+        value: meta-llama/llama-4-scout-17b-16e-instruct
+      - key: STT_LANGUAGE
+        value: auto
+      - key: STREAM_FPS
+        value: "10"

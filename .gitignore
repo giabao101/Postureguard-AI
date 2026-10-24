@@ -1,0 +1,25 @@
+# Bí mật — tuyệt đối không đẩy lên GitHub
+.env
+.env.*
+!.env.example
+
+# Dữ liệu cục bộ
+*.db
+*.db-journal
+backup/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Model YOLO: exp.pt hiện ~7,5 MB nên có thể commit; bỏ dấu # dòng dưới nếu model > 100 MB
+# exp.pt
+yolov8n-pose.pt
+
+# IDE / hệ điều hành
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

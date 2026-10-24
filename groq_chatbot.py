@@ -1,0 +1,580 @@
+"""
+groq_chatbot.py — Trợ lý AI (Groq) cho PostureGuard
+────────────────────────────────────────────────────────────────
+- Trả lời về tư thế hiện tại (dữ liệu realtime) và mọi chủ đề khác
+- Phân tích ảnh người dùng gửi (model vision)
+- Nhận giọng nói bằng Whisper: STT_LANGUAGE=auto (tự nhận tiếng Việt/Anh) hoặc vi (cố định)
+- Giữ ngữ cảnh ngắn hạn theo session: LRU tối đa 200 session, mỗi session hết hạn sau 30 phút
+- Mỗi câu trả lời có 2 bản:
+    * display: giữ LaTeX/mhchem cho KaTeX, giữ danh sách cho dễ đọc trên màn hình
+    * speech : câu nói tự nhiên — danh sách thành câu nối, công thức đọc bằng math_speech
+
+Cấu hình (.env, KHÔNG commit): GROQ_API_KEY, GROQ_MODEL, GROQ_VISION_MODEL, STT_LANGUAGE
+"""
+
+import os
+import re
+import threading
+import time
+import traceback
+from collections import OrderedDict
+
+from dotenv import load_dotenv
+
+import math_speech
+
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
+try:
+    from langdetect import detect as _langdetect_detect
+    _LANGDETECT_OK = True
+except ImportError:
+    _langdetect_detect = None
+    _LANGDETECT_OK = False
+
+try:
+    from groq import Groq
+    _GROQ_SDK_OK = True
+except ImportError:
+    _GROQ_SDK_OK = False
+    print("[WARN] Chưa cài thư viện groq. Chạy: pip install groq")
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "groq/compound-mini").strip()
+FALLBACK_MODELS = ["groq/compound-mini", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
+VISION_FALLBACKS = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]
+STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
+STT_LANGUAGE = os.getenv("STT_LANGUAGE", "auto").strip().lower()
+STT_PROMPT = ("Trò chuyện với trợ lý PostureGuard về tư thế ngồi, đau lưng, mỏi cổ vai gáy, "
+              "bài tập giãn cơ, hẹn giờ nghỉ, bật tắt camera.")
+
+_client = None
+
+
+def _get_client():
+    global _client
+    if not _GROQ_SDK_OK:
+        raise RuntimeError("Thư viện 'groq' chưa được cài đặt. Chạy: pip install groq")
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY chưa được thiết lập (file .env hoặc biến môi trường).")
+    if _client is None:
+        _client = Groq(api_key=GROQ_API_KEY)
+    return _client
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  NHẬN GIỌNG NÓI (Whisper)
+# ═════════════════════════════════════════════════════════════════════════════
+_WHISPER_LANG_CODES = {"vietnamese": "vi", "english": "en", "chinese": "zh", "japanese": "ja",
+                       "korean": "ko", "french": "fr", "german": "de", "spanish": "es", "thai": "th"}
+
+
+def transcribe_audio_ex(file_bytes: bytes, filename: str = "audio.webm") -> tuple[str, str]:
+    """Âm thanh → (văn bản, mã ngôn ngữ). Chế độ auto: Whisper tự nhận ngôn ngữ."""
+    if not file_bytes or len(file_bytes) < 100:
+        return "", ""
+    try:
+        client = _get_client()
+        kwargs = {"file": (filename, file_bytes), "model": STT_MODEL, "prompt": STT_PROMPT}
+        if STT_LANGUAGE == "auto":
+            kwargs["response_format"] = "verbose_json"
+        else:
+            kwargs["language"] = STT_LANGUAGE or "vi"
+            kwargs["response_format"] = "text"
+        res = client.audio.transcriptions.create(**kwargs)
+        if isinstance(res, str):
+            return res.strip(), STT_LANGUAGE or "vi"
+        text = getattr(res, "text", None) or (res.get("text") if isinstance(res, dict) else "") or ""
+        lang = getattr(res, "language", None) or (res.get("language") if isinstance(res, dict) else "") or ""
+        lang = _WHISPER_LANG_CODES.get(str(lang).lower(), str(lang).lower()[:2])
+        return text.strip(), lang or detect_user_language(text)
+    except Exception as e:
+        print(f"[Whisper] ❌ Lỗi nhận giọng nói: {type(e).__name__}")
+        return "", ""
+
+
+def transcribe_audio(file_bytes: bytes, filename: str = "audio.webm") -> str:
+    """Giữ tương thích bản cũ: chỉ trả về văn bản."""
+    return transcribe_audio_ex(file_bytes, filename)[0]
+
+
+def _friendly_error(e: Exception, failed_model: str = None) -> str:
+    msg = str(e)
+    low = msg.lower()
+    model_name = failed_model or GROQ_MODEL
+    if "401" in msg or "invalid api key" in low or "authentication" in low:
+        return "API key Groq không hợp lệ hoặc đã bị thu hồi, bạn kiểm tra lại GROQ_API_KEY nhé."
+    if "404" in msg or "does not exist" in low or "model_not_found" in low or "decommissioned" in low:
+        return f"Model {model_name} không còn dùng được, bạn đổi GROQ_MODEL trong cấu hình nhé."
+    if "429" in msg or "rate limit" in low:
+        return "Mình đang bị giới hạn số lần gọi, bạn đợi chút rồi hỏi lại nhé."
+    if "413" in msg or "too large" in low:
+        return "Ảnh lớn quá, bạn gửi ảnh nhỏ hơn giúp mình nhé."
+    if "timeout" in low or "connection" in low:
+        return "Mình chưa kết nối được tới máy chủ AI, bạn kiểm tra mạng giúp mình nhé."
+    if "groq_api_key" in low or "chưa được thiết lập" in low:
+        return "Mình chưa được cấu hình API key nên chưa trả lời được."
+    return "Có lỗi khi gọi AI, bạn thử lại sau ít phút nhé."
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  HẬU XỬ LÝ: BẢN HIỂN THỊ & BẢN NÓI
+# ═════════════════════════════════════════════════════════════════════════════
+_BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_ORDINALS = ["thứ nhất", "thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy",
+             "thứ tám", "thứ chín", "thứ mười"]
+
+
+def _strip_markdown(t: str) -> str:
+    t = re.sub(r"\*\*([^*]+)\*\*", r"\1", t)
+    t = re.sub(r"__([^_]+)__", r"\1", t)
+    t = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?!\*)", r"\1", t)
+    t = re.sub(r"^#{1,6}\s*", "", t, flags=re.MULTILINE)
+    t = re.sub(r"`([^`]+)`", r"\1", t)
+    return t
+
+
+def _normalize_display(text: str) -> str:
+    """Bỏ Markdown thừa, GIỮ LaTeX và GIỮ danh sách (gạch đầu dòng → •) để màn hình dễ đọc."""
+    if not text:
+        return text
+    t = _strip_markdown(text)
+    t = re.sub(r"^\s*[-*]\s+", "• ", t, flags=re.MULTILINE)
+    t = re.sub(r"(?<!^)(?<!\n)(\s*)(Bước\s*\d+\s*[:.])", r"\n\n\2", t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t.strip()
+
+
+def _join_vi(items: list[str]) -> str:
+    items = [i.strip().rstrip(".;,") for i in items if i.strip()]
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    return ", ".join(items[:-1]) + " và " + items[-1]
+
+
+def _lower_first(s: str) -> str:
+    """Hạ chữ hoa đầu mục ("Ngồi thẳng" → "ngồi thẳng") nhưng giữ từ viết tắt ("PC", "USB")."""
+    if len(s) >= 2 and s[0].isupper() and not s[1].isupper():
+        return s[0].lower() + s[1:]
+    return s
+
+
+def list_to_speech(text: str) -> str:
+    """
+    Danh sách → câu nói tự nhiên:
+      "Bạn nên:\\n- ngồi thẳng\\n- thả lỏng vai\\n- nghỉ mắt"
+        → "Bạn nên ngồi thẳng, thả lỏng vai và nghỉ mắt."
+      danh sách đánh số ≥ 3 mục → "thứ nhất, …; thứ hai, …; và cuối cùng, …"
+    Không đụng dòng "Bước N:" (giải toán) — chỉ thêm ngắt câu.
+    """
+    if not text:
+        return text
+    lines = text.split("\n")
+    out, buf, numbered = [], [], False
+
+    def flush():
+        nonlocal buf, numbered
+        if not buf:
+            return
+        items = [_BULLET_RE.sub("", b).strip() for b in buf]
+        merge = bool(out) and out[-1].rstrip().endswith(":")   # "Bạn nên:" + danh sách → một câu
+        if numbered and len(items) >= 3:
+            parts = [f"{_ORDINALS[i] if i < len(_ORDINALS) else 'tiếp theo'}, {_lower_first(it).rstrip('.;')}"
+                     for i, it in enumerate(items[:-1])]
+            spoken = "; ".join(parts) + f"; và cuối cùng, {_lower_first(items[-1]).rstrip('.;')}."
+            if not merge:
+                spoken = spoken[0].upper() + spoken[1:]
+        else:
+            joined = _join_vi([_lower_first(it) for it in items])
+            spoken = (joined if merge else joined[:1].upper() + joined[1:]) + "."
+        if merge:
+            out[-1] = out[-1].rstrip()[:-1].rstrip() + (", " if numbered and len(items) >= 3 else " ") + spoken
+        else:
+            out.append(spoken)
+        buf, numbered = [], False
+
+    for line in lines:
+        s = line.strip()
+        if re.match(r"^Bước\s*\d+\s*[:.]", s, flags=re.IGNORECASE):
+            flush()
+            out.append(s if s.endswith((".", "!", "?")) else s + ".")
+        elif _BULLET_RE.match(s):
+            if not buf:
+                numbered = bool(re.match(r"^\s*\d+[.)]", s))
+            buf.append(s)
+        else:
+            flush()
+            if s:
+                out.append(s)
+    flush()
+    return " ".join(out)
+
+
+def to_speech(text: str, read_math: bool = False) -> str:
+    t = _strip_markdown(text or "")
+    t = list_to_speech(t)
+    t = math_speech.to_speech(t, read_math=read_math)
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
+def _strip_think_tags(text: str) -> str:
+    if not text:
+        return text
+    t = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    t = re.sub(r"<think>.*", "", t, flags=re.DOTALL | re.IGNORECASE)
+    t = re.sub(r"</?think>", "", t, flags=re.IGNORECASE)
+    return t.strip()
+
+
+# Giữ tên cũ cho module khác đang import
+def _latex_to_speech(text: str) -> str:
+    return to_speech(text, read_math=True)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  NGÔN NGỮ
+# ═════════════════════════════════════════════════════════════════════════════
+_VN_DIACRITIC_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.IGNORECASE)
+_EN_STOPWORDS = {"the", "is", "are", "and", "of", "to", "you", "your", "it", "this", "that", "in",
+                 "for", "with", "can", "be", "a", "an", "on", "or", "as", "should", "will", "have"}
+# Từ tiếng Việt hay gặp khi gõ/nhận giọng KHÔNG DẤU ("ngoi thang lung the nao")
+_VI_ASCII_WORDS = {"khong", "ngoi", "lung", "minh", "ban", "nao", "sao", "gi", "cua", "cho", "voi",
+                   "duoc", "nhe", "oi", "toi", "dau", "vay", "lam", "thang", "nhu", "nay", "roi",
+                   "bao", "nhieu", "tai", "vi", "giup", "hoi", "co", "phai", "biet"}
+_LANGUAGE_NAMES = {
+    "vi": "tiếng Việt", "en": "English", "zh": "中文 (tiếng Trung)", "ko": "한국어 (tiếng Hàn)",
+    "ja": "日本語 (tiếng Nhật)", "fr": "français (tiếng Pháp)", "de": "Deutsch (tiếng Đức)",
+    "es": "español (tiếng Tây Ban Nha)", "th": "ไทย (tiếng Thái)",
+}
+
+
+def detect_user_language(text: str) -> str:
+    if not text or not text.strip():
+        return "vi"
+    if _VN_DIACRITIC_RE.search(text):
+        return "vi"
+    if re.search(r"[\u3040-\u30ff]", text):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", text):
+        return "ko"
+    if re.search(r"[\u4e00-\u9fff]", text):
+        return "zh"
+    if re.search(r"[\u0e00-\u0e7f]", text):
+        return "th"
+    words = re.findall(r"[A-Za-z]+", text.lower())
+    en_hits = sum(w in _EN_STOPWORDS for w in words)
+    vi_hits = sum(w in _VI_ASCII_WORDS for w in words)
+    if en_hits >= 2 and en_hits > vi_hits and en_hits / max(1, len(words)) >= 0.2:
+        return "en"
+    if vi_hits >= 2:
+        return "vi"
+    try:
+        if _LANGDETECT_OK and len(text) >= 12:
+            lang = _langdetect_detect(text)
+            return "zh" if lang.startswith("zh") else lang
+    except Exception:
+        pass
+    # Tiếng Việt không dấu ("ngoi thang lung") vẫn coi là tiếng Việt
+    return "vi"
+
+
+def _looks_non_vietnamese(text: str) -> bool:
+    """
+    True nếu câu trả lời dài (> 60 ký tự chữ, đã bỏ công thức) mà gần như không có dấu
+    tiếng Việt, HOẶC mang nhiều từ nối tiếng Anh (trả lời lẫn nửa Anh nửa Việt).
+    """
+    if not text:
+        return False
+    s = re.sub(r"\$\$.*?\$\$|\$.*?\$|\\\[.*?\\\]|\\\(.*?\\\)|\\ce\{[^}]*\}", " ", text, flags=re.DOTALL)
+    letters = re.sub(r"[^A-Za-zÀ-ỹ]", "", s)
+    if len(letters) <= 60:
+        return False
+    words = re.findall(r"[A-Za-zÀ-ỹ]+", s)
+    if not words:
+        return False
+    vi_ratio = sum(bool(_VN_DIACRITIC_RE.search(w)) for w in words) / len(words)
+    en_ratio = sum(w.lower() in _EN_STOPWORDS for w in words) / len(words)
+    return vi_ratio < 0.15 or en_ratio > 0.18
+
+
+def _is_english_requested(user_msg: str) -> bool:
+    if not user_msg:
+        return False
+    low = user_msg.lower()
+    return any(t in low for t in ("tiếng anh", "bằng english", "in english", "speak english",
+                                  "answer in english", "reply in english", "translate to english",
+                                  "english please"))
+
+
+def _translate_to_vietnamese(text: str) -> str:
+    """Dịch lại sang tiếng Việt, giữ nguyên công thức/số liệu. Lỗi → trả bản gốc."""
+    try:
+        resp = _get_client().chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[
+                {"role": "system", "content": (
+                    "Dịch đoạn sau sang tiếng Việt tự nhiên như người Việt nói, có dấu đầy đủ. "
+                    "Giữ nguyên mọi công thức LaTeX ($...$, $$...$$, \\(...\\), \\[...\\]), \\ce{...}, "
+                    "số liệu và tên riêng. Không thêm lời dẫn, chỉ xuất bản dịch.")},
+                {"role": "user", "content": text},
+            ],
+            temperature=0.2,
+            max_tokens=800,
+        )
+        return (resp.choices[0].message.content or "").strip() or text
+    except Exception as e:
+        print(f"[GroqChat] ⚠️ Dịch lại thất bại, giữ bản gốc: {type(e).__name__}")
+        return text
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  PROMPT
+# ═════════════════════════════════════════════════════════════════════════════
+SYSTEM_PROMPT_TEMPLATE = """Bạn là trợ lý sức khỏe ngồi làm việc của PostureGuard. Bạn nói chuyện như một người \
+bạn hiểu biết về công thái học và vận động: ấm áp, gọn gàng, thực tế.
+
+CÁCH NÓI:
+- Xưng "mình", gọi người dùng là "bạn".
+- {length_rule}
+- Viết như người Việt nói hằng ngày, câu ngắn, rõ ý. Không dùng văn phong dịch máy, không mở đầu \
+bằng "Là một AI", "Với tư cách là trợ lý", "Chắc chắn rồi!".
+- {language_rule}
+- Không viết thẻ <think> hay suy nghĩ nháp; chỉ đưa câu trả lời cuối cùng.
+- Không dùng Markdown (**, #, bảng). {list_rule}
+- Câu hỏi mơ hồ, thiếu thông tin → hỏi lại đúng MỘT câu ngắn thay vì đoán.
+- Toán viết bằng LaTeX $...$ hoặc $$...$$; phương trình hoá học viết $\\ce{{2H2 + O2 -> 2H2O}}$.
+  Bài nhiều bước thì viết "Bước 1: ...", "Bước 2: ...".
+{posture_rule}
+DỮ LIỆU TƯ THẾ HIỆN TẠI (chỉ nhắc tới khi liên quan):
+- Điểm tư thế: {posture_score}/100 — trạng thái: {status}
+- Lý do (nếu đang sai): {reason}
+- Camera: {camera_state} — chế độ: {mode}
+
+LỊCH SỬ CÁC BUỔI GẦN NHẤT:
+{memory_context}
+
+THIẾT BỊ ĐEO:
+{wearable_context}
+
+CÁ NHÂN HOÁ:
+- Hỏi về tình trạng ngồi: so với các buổi trước là tiến bộ hay chưa; lỗi cũ lặp lại thì nhắc nhẹ; \
+đã làm tốt thì gợi ý bài tập nâng cao hơn.
+- Nhịp tim > 140 bpm hoặc SpO2 < 90%: khuyên giảm cường độ ngay và gợi ý hít thở chậm.
+- Một lỗi lặp lại nhiều ngày: nói ngắn gọn nguy cơ lâu dài (cổ, vai gáy, thắt lưng) và bài giãn cơ phù hợp.
+"""
+
+
+def _build_system_prompt(context: dict, language: str = "vi", memory_context: str = None,
+                         wearable_context: str = None, voice: bool = False) -> str:
+    lang_name = _LANGUAGE_NAMES.get(language, f"ngôn ngữ mã '{language}'")
+    if language == "vi":
+        language_rule = ("Trả lời hoàn toàn bằng tiếng Việt CÓ DẤU ĐẦY ĐỦ; chỉ giữ tiếng Anh cho "
+                         "tên riêng và thuật ngữ không có từ Việt tương đương.")
+    else:
+        language_rule = f"Người dùng đang dùng {lang_name}: trả lời hoàn toàn bằng {lang_name}."
+    if voice:
+        length_rule = "Đây là hội thoại GIỌNG NÓI: trả lời 1–3 câu ngắn, như đang nói chuyện trực tiếp."
+        list_rule = "Tuyệt đối không liệt kê gạch đầu dòng hay đánh số; nối các ý bằng dấu phẩy và chữ \"và\"."
+    else:
+        length_rule = "Chat thường trả lời 1–3 câu; khi cần giải thích thì 4–6 câu, đừng dài hơn nếu không được yêu cầu."
+        list_rule = "Hạn chế liệt kê; nếu thật cần thì tối đa 4 ý, mỗi ý một dòng bắt đầu bằng \"- \"."
+    posture_rule = ""
+    if str(context.get("status")) == "BAD_POSTURE":
+        posture_rule = (f"\nLƯU Ý: người dùng ĐANG ngồi sai ({context.get('reason') or 'tư thế chưa chuẩn'}). "
+                        "Mở đầu bằng MỘT câu nhắc thật ngắn, thân thiện (ví dụ \"Bạn thẳng lưng lên chút nhé.\"), "
+                        "rồi mới trả lời câu hỏi.\n")
+    return SYSTEM_PROMPT_TEMPLATE.format(
+        length_rule=length_rule, language_rule=language_rule, list_rule=list_rule,
+        posture_rule=posture_rule,
+        posture_score=context.get("posture_score", 100),
+        status=context.get("status", "UNKNOWN"),
+        reason=context.get("reason") or "Không có",
+        camera_state="đang bật" if context.get("camera_active") else "đang tắt",
+        mode="thủ công" if context.get("manual_mode") else "tự động",
+        memory_context=memory_context or "Chưa có dữ liệu buổi trước.",
+        wearable_context=wearable_context or "Không có dữ liệu.",
+    )
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  LỊCH SỬ HỘI THOẠI: LRU 200 session × TTL 30 phút
+# ═════════════════════════════════════════════════════════════════════════════
+class ChatHistory:
+    def __init__(self, max_sessions: int = 200, ttl_sec: float = 1800.0, max_turns: int = 6,
+                 clock=time.time):
+        self.max_sessions = max_sessions
+        self.ttl = ttl_sec
+        self.max_turns = max_turns
+        self._clock = clock
+        self._data: OrderedDict[str, tuple[float, list]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _evict(self, now):
+        for sid in [s for s, (ts, _) in self._data.items() if now - ts > self.ttl]:
+            del self._data[sid]
+        while len(self._data) > self.max_sessions:
+            self._data.popitem(last=False)
+
+    def get(self, sid: str) -> list:
+        now = self._clock()
+        with self._lock:
+            self._evict(now)
+            item = self._data.get(sid)
+            if not item:
+                return []
+            self._data.move_to_end(sid)
+            return list(item[1])
+
+    def append(self, sid: str, user: str, assistant: str):
+        now = self._clock()
+        with self._lock:
+            hist = list(self._data.get(sid, (now, []))[1])
+            hist += [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]
+            self._data[sid] = (now, hist[-self.max_turns * 2:])
+            self._data.move_to_end(sid)
+            self._evict(now)
+
+    def reset(self, sid: str):
+        with self._lock:
+            self._data.pop(sid, None)
+
+    def __len__(self):
+        with self._lock:
+            return len(self._data)
+
+
+_history = ChatHistory()
+MAX_HISTORY_TURNS = _history.max_turns
+
+
+def _chat_once(model: str, messages: list, temperature: float, max_tokens: int) -> str:
+    resp = _get_client().chat.completions.create(model=model, messages=messages,
+                                                 temperature=temperature, max_tokens=max_tokens)
+    return (resp.choices[0].message.content or "").strip()
+
+
+def get_chat_response(user_message: str, context: dict, session_id: str = "default",
+                      image_data_url: str = None, memory_context: str = None,
+                      wearable: dict = None, read_math: bool = False, voice: bool = False):
+    """Trả về (reply_display, reply_speech)."""
+    is_image_only = False
+    if not user_message or not user_message.strip():
+        if not image_data_url:
+            msg = "Bạn muốn hỏi gì nào?"
+            return msg, msg
+        user_message = "Bạn xem giúp mình ảnh này và nhận xét ngắn gọn nhé."
+        is_image_only = True
+
+    wants_english = _is_english_requested(user_message)
+    user_lang = "en" if wants_english else detect_user_language(user_message)
+
+    wearable_text = None
+    if wearable:
+        parts = []
+        if wearable.get("heart_rate"):
+            parts.append(f"nhịp tim {wearable['heart_rate']} bpm")
+        if wearable.get("calories") is not None:
+            parts.append(f"calo tiêu thụ {wearable['calories']} kcal")
+        if wearable.get("spo2"):
+            parts.append(f"SpO2 {wearable['spo2']}%")
+        wearable_text = ", ".join(parts) or None
+
+    system_prompt = _build_system_prompt(context, language=user_lang, memory_context=memory_context,
+                                         wearable_context=wearable_text, voice=voice)
+    reply_raw, last_err, last_model = None, None, None
+    max_tokens = 350 if voice else 700
+
+    if image_data_url:
+        messages = [{"role": "system", "content": system_prompt},
+                    {"role": "user", "content": [{"type": "text", "text": user_message},
+                                                 {"type": "image_url", "image_url": {"url": image_data_url}}]}]
+        for model in [VISION_MODEL] + [m for m in VISION_FALLBACKS if m != VISION_MODEL]:
+            try:
+                reply_raw = _chat_once(model, messages, 0.4, 600)
+                break
+            except Exception as e:
+                last_err, last_model = e, model
+                print(f"[GroqChat] ❌ Model ảnh '{model}' lỗi: {type(e).__name__}")
+    else:
+        messages = [{"role": "system", "content": system_prompt}]
+        messages += _history.get(session_id)
+        messages.append({"role": "user", "content": user_message})
+        for model in [GROQ_MODEL] + [m for m in FALLBACK_MODELS if m != GROQ_MODEL]:
+            try:
+                reply_raw = _chat_once(model, messages, 0.6, max_tokens)
+                if model != GROQ_MODEL:
+                    print(f"[GroqChat] ⚠️ Model chính lỗi, đã dùng model dự phòng '{model}'.")
+                break
+            except Exception as e:
+                last_err, last_model = e, model
+                print(f"[GroqChat] ❌ Model '{model}' lỗi: {type(e).__name__}")
+                if "401" in str(e):
+                    break
+
+    if not reply_raw:
+        if last_err:
+            traceback.print_exception(type(last_err), last_err, last_err.__traceback__, limit=2)
+        err = _friendly_error(last_err, last_model) if last_err else (
+            "I couldn't come up with an answer. Could you ask again?" if wants_english
+            else "Mình chưa nghĩ ra câu trả lời phù hợp, bạn hỏi lại giúp mình nhé?")
+        reply_display = reply_speech = err
+    else:
+        reply_raw = _strip_think_tags(reply_raw)
+        if user_lang == "vi" and _looks_non_vietnamese(reply_raw):
+            print("[GroqChat] ⚠️ Câu trả lời không phải tiếng Việt → dịch lại")
+            reply_raw = _strip_think_tags(_translate_to_vietnamese(reply_raw))
+        reply_display = _normalize_display(reply_raw)
+        reply_speech = to_speech(reply_raw, read_math=read_math)
+
+    if is_image_only:
+        hist_prompt = "[Đã gửi ảnh]"
+    elif image_data_url:
+        hist_prompt = f"[Đã gửi ảnh] {user_message}"
+    else:
+        hist_prompt = user_message
+    _history.append(session_id, hist_prompt, reply_display)
+    return reply_display, reply_speech
+
+
+def generate_health_report(week_stats: dict) -> str:
+    """Báo cáo sức khỏe 7 ngày (văn xuôi, ≤ 8 câu). Lỗi API → báo cáo dự phòng từ số liệu."""
+    if not week_stats.get("total_logs"):
+        return ""
+    from posture_memory import VIETNAMESE_ERROR_NAMES
+    err_lines = "\n".join(f"- {VIETNAMESE_ERROR_NAMES.get(k, k)}: {v} lần"
+                          for k, v in week_stats.get("error_counts", {}).items())
+    improv = week_stats.get("improvement_pct")
+    improv_txt = f"{improv:+.1f}%" if improv is not None else "chưa đủ dữ liệu so sánh"
+    prompt = (
+        "Thống kê tư thế 7 ngày qua của người dùng:\n"
+        f"- Số lần bị nhắc: {week_stats.get('total_logs')}\n"
+        f"- Điểm trung bình: {week_stats.get('avg_score')}/100 "
+        f"(cao nhất {week_stats.get('best_score')}, thấp nhất {week_stats.get('worst_score')})\n"
+        f"- Cải thiện so với nửa đầu tuần: {improv_txt}\n"
+        f"- Lỗi thường gặp:\n{err_lines}\n\n"
+        "Viết báo cáo sức khỏe tuần bằng tiếng Việt tự nhiên, xưng 'mình' gọi 'bạn', văn xuôi, "
+        "tối đa 8 câu, không Markdown, đủ 4 ý: lỗi sai nhiều nhất, mức cải thiện cụ thể, nguy cơ lâu dài "
+        "nếu lặp lại, và lịch tập/bài tập cụ thể cho tuần tới."
+    )
+    try:
+        return _strip_think_tags(_chat_once(GROQ_MODEL, [{"role": "user", "content": prompt}], 0.4, 700))
+    except Exception as e:
+        print(f"[HealthReport] ⚠️ Lỗi gọi Groq, dùng báo cáo dự phòng: {type(e).__name__}")
+        lines = [f"Điểm tư thế trung bình tuần này của bạn là {week_stats.get('avg_score')}/100 "
+                 f"(cao nhất {week_stats.get('best_score')}, thấp nhất {week_stats.get('worst_score')}).",
+                 f"Mức cải thiện: {improv_txt}."]
+        if week_stats.get("error_counts"):
+            top3 = ", ".join(f"{VIETNAMESE_ERROR_NAMES.get(k, k)} ({v} lần)"
+                             for k, v in list(week_stats["error_counts"].items())[:3])
+            lines.append(f"Lỗi bạn hay gặp nhất là {top3}.")
+        lines.append("Mỗi 30 phút bạn đứng dậy giãn cơ 2 phút, tập plank và kéo giãn cột sống mỗi ngày nhé.")
+        return " ".join(lines)
+
+
+def reset_history(session_id: str = "default"):
+    _history.reset(session_id)
