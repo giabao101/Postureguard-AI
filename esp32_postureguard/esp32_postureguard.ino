@@ -27,7 +27,7 @@ const char* WIFI_PASSWORD = SECRET_WIFI_PASSWORD;
 const char* DEVICE_TOKEN  = SECRET_DEVICE_TOKEN;
 const char* CLOUD_URL     = "https://postureguard-fnyi.onrender.com";  // KHÔNG có "/" ở cuối
 // Mã máy của PC Mini cùng bàn (dòng "Mã máy" khi chạy edge_client.py) — chữ thường, không dấu cách
-const char* DEVICE_ID     = "phong-khach";
+const char* DEVICE_ID     = "pg-demo-s5suc";
 
 // ── Chân ──────────────────────────────────────────────────────────────────────
 #define TRIG_PIN      5

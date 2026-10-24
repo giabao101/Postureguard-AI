@@ -123,8 +123,8 @@ class Device:
         self.timer = None
         self.settings: dict = {}
         self.voice_on = True
-        self.mjpeg_viewers = 0
-        self.snapshot_at = 0.0
+        self.watchers: dict[str, float] = {}   # client_id → lần cuối lấy video
+        self.frame_from = None                 # "browser" | "pc-mini"
         self.engine = BrowserEngine()     # chấm điểm cho camera của trình duyệt
         self.cam_owner = None             # client_id của trình duyệt đang giữ camera
         self.last_pose_post = 0.0
@@ -149,8 +149,19 @@ class Device:
         limit = ARDUINO_SENSOR_TIMEOUT if self.sensor_source == "Arduino Cloud" else SENSOR_TIMEOUT
         return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < limit
 
+    def watch(self, cid):
+        """Ghi nhận một trình duyệt đang xem video (gọi khi nó lấy ảnh / giữ luồng MJPEG)."""
+        self.watchers[cid or "?"] = time.time()
+
     def viewers(self) -> int:
-        return self.mjpeg_viewers + (1 if time.time() - self.snapshot_at < 3.0 else 0)
+        """
+        Số trình duyệt KHÁC máy giữ camera đang xem video trong 4 giây gần nhất.
+        Máy giữ camera tự thấy video của nó nên không tính → không ai xem thì không gửi ảnh.
+        """
+        now = time.time()
+        for c in [c for c, t in self.watchers.items() if now - t > 4.0]:
+            del self.watchers[c]
+        return sum(1 for c in self.watchers if c != self.cam_owner)
 
 
 lock = threading.Lock()
@@ -510,7 +521,7 @@ async def edge_frame(req: Request, dev: Device = Depends(device_auth)):
     if len(jpeg) > 600_000:
         raise HTTPException(413, "Ảnh quá lớn")
     with lock:
-        dev.frame, dev.frame_ts, dev.frame_id = jpeg, time.time(), dev.frame_id + 1
+        dev.frame, dev.frame_ts, dev.frame_id, dev.frame_from = jpeg, time.time(), dev.frame_id + 1, "pc-mini"
     return {"ok": True, "viewers": dev.viewers()}
 
 
@@ -840,7 +851,7 @@ async def browser_pose(req: Request, dev: Device = Depends(require_device)):
         raise HTTPException(400, f"Dữ liệu tư thế không hợp lệ: {e}")
     result, actions = dev.engine.process_pose(kp, w, h, now=now)
     _handle_actions(dev, actions)
-    result.update(success=True, owner=True, camera_active=dev.engine.fsm.camera_active)
+    result.update(success=True, owner=True, camera_active=dev.engine.fsm.camera_active, viewers=dev.viewers())
     return result
 
 
@@ -862,37 +873,61 @@ async def events(request: Request, dev: Device = Depends(require_device)):
 
 
 def _current_jpeg(dev: Device) -> tuple[bytes, int]:
+    """Ảnh mới nhất từ máy giữ camera (trình duyệt) hoặc PC Mini; quá 3 giây không có ảnh → standby."""
     with lock:
-        fresh = time.time() - dev.frame_ts < FRAME_TIMEOUT and dev.online()
+        fresh = time.time() - dev.frame_ts < FRAME_TIMEOUT
         return (dev.frame, dev.frame_id) if fresh else (STANDBY_JPEG, -1)
 
 
-async def _mjpeg(request: Request, dev: Device):
-    dev.mjpeg_viewers += 1
+BROWSER_FRAME_MAX = 300_000      # ảnh nhỏ (~480px, JPEG 0,6) thường 20–40 KB
+BROWSER_FRAME_MIN_INTERVAL = 0.12
+
+
+@app.post("/api/browser/frame")
+async def browser_frame(req: Request, dev: Device = Depends(require_device)):
+    """
+    Máy giữ camera gửi ảnh JPEG (đã vẽ skeleton) cho các thiết bị khác đang xem.
+    Trình duyệt CHỈ gửi khi phản hồi báo viewers > 0 → không ai xem thì video không rời máy.
+    """
+    if dev.cam_owner != req.state.client_id:
+        return JSONResponse({"success": False, "owner": False}, status_code=409)
+    now = time.time()
+    if now - dev.frame_ts < BROWSER_FRAME_MIN_INTERVAL and dev.frame_from == "browser":
+        return JSONResponse({"success": False, "throttled": True, "viewers": dev.viewers()}, status_code=429)
+    jpeg = await req.body()
+    if not jpeg.startswith(b"\xff\xd8"):
+        raise HTTPException(400, "Không phải ảnh JPEG")
+    if len(jpeg) > BROWSER_FRAME_MAX:
+        raise HTTPException(413, "Ảnh quá lớn")
+    with lock:
+        dev.frame, dev.frame_ts, dev.frame_id, dev.frame_from = jpeg, now, dev.frame_id + 1, "browser"
+    return {"success": True, "viewers": dev.viewers()}
+
+
+async def _mjpeg(request: Request, dev: Device, cid):
     last = None
-    try:
-        while not await request.is_disconnected():
-            jpeg, fid = _current_jpeg(dev)
-            key = (fid, len(jpeg))
-            if key != last:
-                last = key
-                yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpeg)).encode()
-                       + b"\r\n\r\n" + jpeg + b"\r\n")
-            await asyncio.sleep(1.0 / STREAM_FPS)
-    finally:
-        dev.mjpeg_viewers -= 1
+    while not await request.is_disconnected():
+        dev.watch(cid)
+        jpeg, fid = _current_jpeg(dev)
+        key = (fid, len(jpeg))
+        if key != last:
+            last = key
+            yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpeg)).encode()
+                   + b"\r\n\r\n" + jpeg + b"\r\n")
+        await asyncio.sleep(1.0 / STREAM_FPS)
 
 
 @app.get("/video_feed")
 async def video_feed(request: Request, dev: Device = Depends(require_device)):
-    return StreamingResponse(_mjpeg(request, dev), media_type="multipart/x-mixed-replace; boundary=frame",
+    return StreamingResponse(_mjpeg(request, dev, request.state.client_id),
+                             media_type="multipart/x-mixed-replace; boundary=frame",
                              headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"})
 
 
 @app.get("/api/current_frame")
-def current_frame(since: int | None = None, dev: Device = Depends(require_device)):
+def current_frame(req: Request, since: int | None = None, dev: Device = Depends(require_device)):
     """?since=<id khung trước>: khung chưa đổi → 204 (standby luôn có id −1)."""
-    dev.snapshot_at = time.time()
+    dev.watch(req.state.client_id)
     jpeg, fid = _current_jpeg(dev)
     headers = {"Cache-Control": "no-store", "X-Frame-Id": str(fid)}
     if since is not None and since == fid:

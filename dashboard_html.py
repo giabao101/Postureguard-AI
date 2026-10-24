@@ -2257,7 +2257,7 @@ function startPolling(){
     var snapMode = false, snapBusy = false, snapId = null, snapUrl = null, snapDelay = 200;
     function snapLoop(){
       if(!snapMode) return;
-      if(!document.hidden && !snapBusy){
+      if(!document.hidden && !snapBusy && !window._pgLocalVideo){
         snapBusy = true;
         fetch('/api/current_frame' + (snapId !== null ? '?since=' + snapId : ''), {cache: 'no-store'})
           .then(function(r){
@@ -2297,6 +2297,15 @@ function startPolling(){
       }
     }, 3000);
     reconnectVideoStream();   // gắn luồng video SAU khi trang đã hiển thị
+    // Máy này đang tự hiển thị webcam (giữ camera) → ngắt luồng từ server; trả camera → nối lại để xem
+    window.addEventListener('pg-local-video', function(e){
+      if(snapMode) return;                       // chế độ ảnh tĩnh tự kiểm tra cờ _pgLocalVideo
+      if(e.detail){ vf.onerror = null; vf.src = 'data:,'; }
+      else{
+        vf.onerror = function(){ if(vfReconnectTimer) clearTimeout(vfReconnectTimer); vfReconnectTimer = setTimeout(reconnectVideoStream, 1000); };
+        reconnectVideoStream();
+      }
+    });
     vf.onerror = function(){
       if(vfReconnectTimer) clearTimeout(vfReconnectTimer);
       vfReconnectTimer = setTimeout(reconnectVideoStream, 1000);

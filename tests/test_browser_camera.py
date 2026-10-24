@@ -179,6 +179,39 @@ class TestLuongWeb(unittest.TestCase):
         h = {"X-Device-Token": "token-test-123", "X-Device-Id": "cam-test"}
         self.assertTrue(c.post("/api/sensor", json={"score": 100}, headers=h).json()["buzz"])
 
+    def test_khach_xem_video_tu_may_giu_camera(self):
+        laptop = TestClient(cs.app)
+        self.login(laptop)
+        code = laptop.post("/api/link/create").json()["code"]
+        phone = TestClient(cs.app)
+        self.assertEqual(phone.post("/api/link/use", json={"code": code}).status_code, 200)
+        dev = cs.devices["cam-test"]
+        laptop.get("/api/current_frame")                      # máy giữ cam tự xem → không tính
+        self.assertEqual(dev.viewers(), 0, "không ai khác xem → laptop không phải gửi ảnh")
+        self.assertEqual(phone.get("/api/current_frame").content, cs.STANDBY_JPEG)
+        self.assertEqual(dev.viewers(), 1)
+        jpeg = b"\xff\xd8" + b"L" * 200
+        r = laptop.post("/api/browser/frame", content=jpeg, headers={"Content-Type": "image/jpeg"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["viewers"], 1)
+        self.assertEqual(phone.get("/api/current_frame").content, jpeg, "khách thấy hình từ laptop")
+        self.assertEqual(phone.post("/api/browser/frame", content=jpeg).status_code, 409,
+                         "máy chỉ xem không gửi ảnh được")
+        # Khách bấm "Dùng camera máy này" → camera chuyển sang điện thoại, laptop thành máy xem
+        phone.post("/api/camera/claim")
+        self.assertEqual(laptop.post("/api/browser/frame", content=jpeg).status_code, 409)
+        laptop.get("/api/current_frame")
+        dev.frame_ts = 0
+        self.assertEqual(phone.post("/api/browser/frame", content=jpeg,
+                                    headers={"Content-Type": "image/jpeg"}).json()["viewers"], 1)
+
+    def test_anh_khong_hop_le(self):
+        c = TestClient(cs.app)
+        self.login(c)
+        self.assertEqual(c.post("/api/browser/frame", content=b"khong-phai-jpeg").status_code, 400)
+        big = b"\xff\xd8" + b"0" * (cs.BROWSER_FRAME_MAX + 1)
+        self.assertEqual(c.post("/api/browser/frame", content=big).status_code, 413)
+
     def test_render_khoi_dong_lai_van_giu_dang_nhap(self):
         c = TestClient(cs.app)
         self.login(c)
