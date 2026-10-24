@@ -140,6 +140,8 @@ class TestLuongWeb(unittest.TestCase):
         self.assertTrue(d["person"])
         self.assertTrue(d["camera_active"])
         self.assertEqual(len(d["keypoints"]), 17)
+        import time as _t
+        cs.devices["cam-test"].last_pose_post = _t.time()          # vừa gửi xong (không phụ thuộc tốc độ máy test)
         self.assertEqual(c.post("/api/browser/pose", json={"kp": [[1, 2]], "w": W, "h": H}).status_code, 429,
                          "gửi dồn dập → bị giới hạn trước cả khi kiểm tra dữ liệu")
         cs.devices["cam-test"].last_pose_post = 0

@@ -69,7 +69,9 @@ class TestTuNhanMay(Base):
         c = TestClient(cs.app)
         did, cid, exp = "may-gia1", "x" * 20, int(time.time()) + 999
         fake = "0" * 64
-        c.cookies.set(cs.COOKIE, f"{did}|{cid}|{exp}|{fake}|{cs._sign(did, cid, exp, fake)[:-1]}0")
+        real = cs._sign(did, cid, exp, fake)
+        wrong = real[:-1] + ("1" if real[-1] != "1" else "2")     # chắc chắn khác chữ ký thật
+        c.cookies.set(cs.COOKIE, f"{did}|{cid}|{exp}|{fake}|{wrong}")
         self.assertEqual(c.get("/api/stats").status_code, 401)
 
     def test_may_tu_nhan_khong_dang_nhap_bang_pin(self):
