@@ -76,7 +76,8 @@ def create_common_router(get_context: Callable[[Request], dict],
 
     def _apply(req: Request, res: dict):
         action = res.get("action")
-        if action and action not in ("greeting", "chat_reply", "question", "chit_chat", "wake_only", "none"):
+        if action and action not in ("greeting", "chat_reply", "question", "chit_chat", "wake_only", "none",
+                                     "stop_speaking"):   # dừng đọc do trình duyệt tự xử lý
             try:
                 apply_action(req, action, res.get("action_data") or {})
             except Exception as e:
@@ -143,8 +144,9 @@ def create_common_router(get_context: Callable[[Request], dict],
     @router.post("/api/voice/turn")
     async def voice_turn_endpoint(req: Request):
         """
-        Một lượt hội thoại rảnh tay kiểu Siri.
+        Một lượt hội thoại rảnh tay kiểu Siri, gửi bằng ÂM THANH (đường dự phòng / câu ngắn).
         Header: X-Followup: 1 (đang trong cửa sổ hỏi tiếp → không cần wake word),
+                X-Skip-Wake: 1 (trình duyệt đã nghe thấy wake word cục bộ → không đòi lại),
                 X-Session-Id, X-Read-Math: 1, X-Client-Timing: ms VAD phía client.
         """
         audio = await req.body()
@@ -157,7 +159,35 @@ def create_common_router(get_context: Callable[[Request], dict],
             followup=_truthy(req.headers.get("x-followup", "0")),
             read_math=_truthy(req.headers.get("x-read-math", "0")),
             client_vad_ms=req.headers.get("x-client-timing"),
+            require_wake=not _truthy(req.headers.get("x-skip-wake", "0")),
             memory_user=user_of(req))
+        _apply(req, res)
+        return res
+
+    @router.post("/api/voice/ask")
+    async def voice_ask_endpoint(req: Request):
+        """
+        Một lượt hội thoại bằng VĂN BẢN — trình duyệt đã tự nhận dạng giọng nói (SpeechRecognition)
+        nên bỏ hẳn Whisper, nhanh hơn 0,5–1,5 giây. Trả về CÙNG cấu trúc với /api/voice/turn.
+        JSON: {"text", "followup", "session_id", "read_math", "skip_wake" (mặc định true), "language",
+               "wait_ms"}.
+        """
+        try:
+            data = await req.json()
+        except Exception:
+            return {"success": False, "error": "Payload không hợp lệ"}
+        text = str(data.get("text") or "").strip()
+        if not text:
+            return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé."}
+        res = await asyncio.to_thread(
+            wake_engine.process_text_turn, text, get_context(req),
+            session_id=_sid(req, data.get("session_id") or "voice-turn"),
+            followup=_truthy(data.get("followup", False)),
+            read_math=_truthy(data.get("read_math", False)),
+            memory_user=user_of(req),
+            skip_wake=_truthy(data.get("skip_wake", True)),
+            language=(str(data["language"]) if data.get("language") else None),
+            client_wait_ms=data.get("wait_ms"))
         _apply(req, res)
         return res
 

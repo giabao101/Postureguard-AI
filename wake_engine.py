@@ -258,7 +258,29 @@ _QUESTION_MARKERS = ("khong", "sao", "gi", "nao", "bao nhieu", "the nao", "tai s
                      "where", "which", "who", "can", "should", "giai", "tinh", "huong dan", "giup")
 
 
+# Lệnh "im đi": dừng đọc ngay, không trả lời gì thêm (khớp theo ranh giới từ trên câu đã bỏ dấu).
+# PHẢI giống STOP_PHRASES trong static/js/wake.js (có test đồng bộ).
+STOP_PHRASES = ("dung lai", "im di", "dung doc", "stop", "shut up", "tat giong", "im lang",
+                "thoi dung", "dung noi", "ngung lai", "ngung doc")
+
+
+def is_stop_command(text: str) -> bool:
+    """Câu ngắn (≤ 6 từ) chứa cụm dừng → yêu cầu dừng đọc."""
+    norm_tokens = [w[0] for w in words_with_spans(text)]
+    if not norm_tokens or len(norm_tokens) > 6:
+        return False
+    joined = " ".join(norm_tokens)
+    return any(_has(joined, p) for p in STOP_PHRASES)
+
+
 def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
+    """
+    Ý định của câu (đã bỏ wake word):
+      wake_only (chỉ gọi tên) · command (bật cam, hẹn giờ…) · stop (im đi, dừng lại…)
+      · chit_chat (cảm ơn, tạm biệt…) · question (gọi AI) · none (không có gì).
+    Thứ tự: command trước stop ("dừng hẹn giờ", "stop camera" là lệnh), stop trước chit_chat
+    ("dừng lại" là dừng đọc chứ không phải tạm biệt).
+    """
     q = (query or "").strip()
     norm_tokens = [w[0] for w in words_with_spans(q)]
     if not norm_tokens:
@@ -266,6 +288,8 @@ def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
     cmd = parse_command(q)
     if cmd:
         return "command", cmd
+    if is_stop_command(q):
+        return "stop", None
     joined = " ".join(norm_tokens)
     for kind, (phrases, _) in _CHIT_CHAT.items():
         if joined in phrases:
@@ -282,41 +306,34 @@ _GREETINGS_VI = ["Mình đây, bạn cần gì nào?", "Có mình đây! Bạn m
                  "Mình nghe nè, bạn nói đi."]
 _GREETINGS_EN = ["I'm here, what do you need?", "Yes? I'm listening."]
 FOLLOWUP_WINDOW_SEC = 6
+MAX_TEXT_CHARS = 500
 
 
 def _ms(a, b):
     return int(round((b - a) * 1000))
 
 
-def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: str = "voice-turn",
-                 followup: bool = False, read_math: bool = False, client_vad_ms=None,
-                 require_wake: bool = True, memory_user: str = "default") -> dict:
+def _no_wake_result(text: str, timings: dict, t0: float) -> dict:
+    """Câu không có wake word (và không trong cửa sổ hỏi tiếp) → im lặng, không gọi AI."""
+    timings["total_ms"] = _ms(t0, time.perf_counter())
+    return {"success": True, "intent": "none", "text": text, "is_wake_word": False,
+            "action": None, "reply": "", "reply_speech": "", "followup_window_sec": 0,
+            "timings": timings}
+
+
+def _respond(text: str, lang: str, context: dict, session_id: str, followup: bool, read_math: bool,
+             memory_user: str, require_wake: bool, timings: dict, t0: float) -> dict:
     """
-    followup=True: đang trong cửa sổ hỏi tiếp sau câu trả lời trước → không cần wake word.
-    require_wake=False: chế độ cũ (/api/voice/command) — mọi câu nói đều được xử lý.
+    Phần dùng chung của process_turn (từ âm thanh) và process_text_turn (từ văn bản):
+    tìm wake word → ý định → thực hiện / gọi AI → kết quả + độ trễ.
+    require_wake=False: đã có bên khác xác nhận wake word (trình duyệt) hoặc chế độ cũ.
     """
-    from groq_chatbot import get_chat_response, transcribe_audio_ex  # import muộn để test offline
-    import posture_memory
-
-    t0 = time.perf_counter()
-    text, lang = transcribe_audio_ex(audio_bytes, filename)
-    t_stt = time.perf_counter()
-    timings = {"vad_ms": _safe_int(client_vad_ms), "stt_ms": _ms(t0, t_stt), "llm_ms": 0, "total_ms": 0}
-
-    if not text:
-        timings["total_ms"] = _ms(t0, time.perf_counter())
-        return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.",
-                "intent": "none", "text": "", "timings": timings}
-
     wake = detect_wake_word(text)
     if not wake.found and require_wake and not followup:
-        timings["total_ms"] = _ms(t0, time.perf_counter())
-        return {"success": True, "intent": "none", "text": text, "is_wake_word": False,
-                "action": None, "reply": "", "reply_speech": "", "followup_window_sec": 0,
-                "timings": timings}
+        return _no_wake_result(text, timings, t0)
 
     query = wake.remainder if wake.found else text
-    intent, data = classify_intent(query, wake.found)
+    intent, data = classify_intent(query, wake.found or not require_wake)
     english = lang == "en"
     res = {"success": True, "text": text, "query": query, "intent": intent,
            "is_wake_word": wake.found, "wake_phrase": wake.phrase, "language": lang or "vi",
@@ -324,6 +341,9 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
 
     if intent == "command":
         res.update(action=data["action"], action_data=data, reply=data["reply"], reply_speech=data["reply_speech"])
+    elif intent == "stop":
+        # Trình duyệt huỷ TTS và không đọc gì thêm; đóng cửa sổ hỏi tiếp
+        res.update(action="stop_speaking", reply="", reply_speech="", followup_window_sec=0)
     elif intent == "wake_only":
         g = random.choice(_GREETINGS_EN if english else _GREETINGS_VI)
         res.update(action="greeting", reply=g, reply_speech=g)
@@ -335,6 +355,8 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
     elif intent == "none":
         res.update(reply="", reply_speech="", followup_window_sec=0)
     else:
+        from groq_chatbot import get_chat_response  # import muộn để test offline
+        import posture_memory
         t_llm = time.perf_counter()
         display, speech = get_chat_response(query, context=context, session_id=session_id,
                                             memory_context=posture_memory.get_sessions_for_prompt(5, user_id=memory_user),
@@ -345,9 +367,63 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
 
     timings["total_ms"] = _ms(t0, time.perf_counter())
     res["timings"] = timings
+    # Chỉ log ý định + độ trễ, KHÔNG log nội dung lời nói
     print(f"[Voice] {res['intent']:<9} vad={timings['vad_ms']}ms stt={timings['stt_ms']}ms "
-          f"llm={timings['llm_ms']}ms tổng={timings['total_ms']}ms")
+          f"llm={timings['llm_ms']}ms total={timings['total_ms']}ms")
     return res
+
+
+def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: str = "voice-turn",
+                 followup: bool = False, read_math: bool = False, client_vad_ms=None,
+                 require_wake: bool = True, memory_user: str = "default") -> dict:
+    """
+    Một lượt từ ÂM THANH: Whisper → _respond().
+    followup=True: đang trong cửa sổ hỏi tiếp sau câu trả lời trước → không cần wake word.
+    require_wake=False: trình duyệt đã nghe thấy wake word (header X-Skip-Wake) hoặc chế độ cũ
+    (/api/voice/command) — mọi câu nói đều được xử lý.
+    """
+    from groq_chatbot import transcribe_audio_ex  # import muộn để test offline
+
+    t0 = time.perf_counter()
+    text, lang = transcribe_audio_ex(audio_bytes, filename)
+    timings = {"vad_ms": _safe_int(client_vad_ms), "stt_ms": _ms(t0, time.perf_counter()),
+               "llm_ms": 0, "total_ms": 0, "channel": "audio"}
+    if not text:
+        timings["total_ms"] = _ms(t0, time.perf_counter())
+        return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.",
+                "intent": "none", "text": "", "timings": timings}
+    return _respond(text, lang, context, session_id, followup, read_math, memory_user,
+                    require_wake, timings, t0)
+
+
+def _guess_language(text: str) -> str:
+    """Có dấu tiếng Việt → vi; nhiều từ tiếng Anh thông dụng → en (không cần thư viện ngoài)."""
+    if re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", text, re.I):
+        return "vi"
+    words = re.findall(r"[a-z]+", text.lower())
+    en = sum(w in ("the", "is", "are", "what", "how", "why", "you", "my", "please", "can") for w in words)
+    return "en" if words and en >= 1 and en / len(words) >= 0.2 else "vi"
+
+
+def process_text_turn(text: str, context: dict, session_id: str = "voice-turn", followup: bool = False,
+                      read_math: bool = False, memory_user: str = "default", skip_wake: bool = False,
+                      language: str | None = None, client_wait_ms=None) -> dict:
+    """
+    Một lượt từ VĂN BẢN (trình duyệt đã nhận dạng giọng nói bằng SpeechRecognition): bỏ hẳn Whisper.
+    skip_wake=True: trình duyệt đã nghe thấy wake word cục bộ → không đòi wake word nữa.
+    Trả về CÙNG cấu trúc với process_turn().
+    """
+    t0 = time.perf_counter()
+    text = (text or "").strip()[:MAX_TEXT_CHARS]
+    timings = {"vad_ms": _safe_int(client_wait_ms), "stt_ms": 0, "llm_ms": 0, "total_ms": 0,
+               "channel": "text"}
+    if not text:
+        timings["total_ms"] = _ms(t0, time.perf_counter())
+        return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.",
+                "intent": "none", "text": "", "timings": timings}
+    lang = (language or "")[:5].lower() or _guess_language(text)
+    return _respond(text, lang, context, session_id, followup, read_math, memory_user,
+                    not skip_wake, timings, t0)
 
 
 def _safe_int(v):

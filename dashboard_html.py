@@ -450,7 +450,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="spill"><div class="bk"></div><span id="spt">Đang tải...</span></div>
     <div class="pill" id="apill"><span>🔌</span><span id="apt">Arduino</span></div>
     <div class="pill" id="mpill"><span>🔹</span><span id="mpt">Auto</span></div>
-    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span>🎙️</span><span id="wpt">Mic tắt — chạm để bật trợ lý giọng nói</span></div>
+    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span>🎙️</span><span id="wpt" aria-live="polite">Mic tắt — chạm để bật trợ lý giọng nói</span></div>
     <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span>∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
     <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span>🖥️</span><span id="devpt">--</span></div>
     <div id="voice-badge" onclick="toggleVoiceBadge()">🔊 <span id="vbadge-t">Voice ON</span></div>
@@ -1398,7 +1398,8 @@ function _chatTimeNow(){
 }
 
 /* ── HỘI THOẠI RẢNH TAY KIỂU SIRI ─────────────────────────────────────────
-   Toàn bộ logic nằm trong /static/js/wake.js (VAD → /api/voice/turn → TTS hàng đợi →
+   Toàn bộ logic nằm trong /static/js/wake.js (SpeechRecognition nhận wake word trên máy → /api/voice/ask,
+   dự phòng VAD → /api/voice/turn → TTS hàng đợi →
    cửa sổ hỏi tiếp). Các tên hàm dưới đây giữ lại để toggleMic() cũ vẫn gọi được. */
 var _wakeModeEnabled = true;
 function _stopWakeListening(){ if(window.PGWake) PGWake.pause('manual-mic'); }
@@ -1424,6 +1425,8 @@ function initWakeWordSupport(){
   if(!window.PGWake){ console.warn('[Wake] Chưa tải được /static/js/wake.js'); return; }
   PGWake.init({
     pill: 'wpill', pillText: 'wpt',
+    onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" ngay trên máy
+    onStop: function(){ if(window.speechSynthesis) speechSynthesis.cancel(); },
     onUserText: function(t){ _openChatPanelWithBounce(); addChatBubble(t, 'user'); },
     onReply: function(t){
       _openChatPanelWithBounce(); addChatBubble(t, 'bot');
