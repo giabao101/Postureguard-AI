@@ -53,6 +53,9 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .nav-r::-webkit-scrollbar-thumb{background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:99px;box-shadow:0 0 6px rgba(0,229,255,.6)}
 .pill{padding:4px 9px;border-radius:99px;font:700 10px/1 var(--mono);display:flex;align-items:center;gap:5px;border:1px solid var(--bd2);color:var(--txm);background:rgba(10,24,48,.6);backdrop-filter:blur(8px);white-space:nowrap;transition:all .25s;box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .p-g{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.09);box-shadow:0 0 10px rgba(0,255,136,.2)}
+.p-conv{animation:pgConv 1.8s ease-in-out infinite}
+@keyframes pgConv{0%,100%{box-shadow:0 0 6px rgba(0,255,136,.25)}50%{box-shadow:0 0 16px rgba(0,255,136,.65)}}
+@media (prefers-reduced-motion: reduce){.p-conv{animation:none}}
 .p-r{border-color:rgba(255,77,109,.45);color:var(--c3);background:rgba(255,77,109,.1);animation:brd 1.8s ease-in-out infinite;box-shadow:0 0 12px rgba(255,77,109,.25)}
 @keyframes brd{0%,100%{border-color:rgba(255,77,109,.35);box-shadow:0 0 8px rgba(255,77,109,.2)}50%{border-color:rgba(255,77,109,.8);box-shadow:0 0 16px rgba(255,77,109,.45)}}
 .p-a{border-color:rgba(255,179,71,.4);color:var(--c4);background:rgba(255,179,71,.09);box-shadow:0 0 10px rgba(255,179,71,.2)}
@@ -1258,6 +1261,7 @@ function toggleMic(){
 
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     addChatBubble('🎤 Trình duyệt chưa hỗ trợ thu âm micro. Hãy gõ chữ hoặc dùng Chrome/Edge/Safari mới nhất.', 'bot');
+    if(_wakeModeEnabled) _startDesktopWakeListening();
     return;
   }
 
@@ -1390,6 +1394,7 @@ function toggleMic(){
     console.warn('[Microphone] Quyền micro bị từ chối hoặc lỗi:', err);
     var friendly = _MIC_ERROR_VI[err.name] || 'Vui lòng bấm "Cho phép" khi trình duyệt yêu cầu cấp quyền micro.';
     addChatBubble('🎙️ ' + friendly, 'bot');
+    if(_wakeModeEnabled) setTimeout(_startDesktopWakeListening, 300);
   });
 }
 
@@ -1398,9 +1403,8 @@ function _chatTimeNow(){
 }
 
 /* ── HỘI THOẠI RẢNH TAY KIỂU SIRI ─────────────────────────────────────────
-   Toàn bộ logic nằm trong /static/js/wake.js (SpeechRecognition nhận wake word trên máy → /api/voice/ask,
-   dự phòng VAD → /api/voice/turn → TTS hàng đợi →
-   cửa sổ hỏi tiếp). Các tên hàm dưới đây giữ lại để toggleMic() cũ vẫn gọi được. */
+   Toàn bộ logic nằm trong /static/js/wake.js: gọi tên → mở PHIÊN HỘI THOẠI (28 s im lặng mới đóng),
+   trong phiên hỏi gì cũng được; SpeechRecognition → /api/voice/ask, dự phòng VAD → /api/voice/turn. Các tên hàm dưới đây giữ lại để toggleMic() cũ vẫn gọi được. */
 var _wakeModeEnabled = true;
 function _stopWakeListening(){ if(window.PGWake) PGWake.pause('manual-mic'); }
 function _startDesktopWakeListening(){ if(window.PGWake) PGWake.resume('manual-mic'); }
@@ -1425,7 +1429,12 @@ function initWakeWordSupport(){
   if(!window.PGWake){ console.warn('[Wake] Chưa tải được /static/js/wake.js'); return; }
   PGWake.init({
     pill: 'wpill', pillText: 'wpt',
-    onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" ngay trên máy
+    onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" → mở phiên hội thoại
+    onConversation: function(open, why){
+      // Trong phiên: hỏi gì cũng được, không cần gọi tên lại
+      sv('chat-status', open ? '🎙️ Đang hội thoại — hỏi gì cũng được' :
+                        (why === 'timeout' ? 'Đã kết thúc hội thoại' : 'Sẵn sàng'));
+    },
     onStop: function(){ if(window.speechSynthesis) speechSynthesis.cancel(); },
     onUserText: function(t){ _openChatPanelWithBounce(); addChatBubble(t, 'user'); },
     onReply: function(t){

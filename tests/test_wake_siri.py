@@ -1,5 +1,6 @@
-"""Kiểm thử hội thoại kiểu Siri: wake word, ý định dừng, đường văn bản /api/voice/ask,
-X-Skip-Wake, đồng bộ danh sách wake word giữa wake_engine.py và static/js/wake.js.
+"""Kiểm thử hội thoại kiểu Siri: wake word, phiên hội thoại nhiều lượt, ý định dừng / kết thúc,
+đường văn bản /api/voice/ask, X-Skip-Wake / X-Conversation, đồng bộ danh sách từ giữa
+wake_engine.py và static/js/wake.js.
 Chạy OFFLINE: mọi lệnh gọi Groq đều bị thay bằng hàm giả."""
 
 import json
@@ -82,13 +83,30 @@ class TestIntents(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_stop(self):
-        for s in ("dừng lại", "im đi", "dừng đọc", "stop", "shut up", "tắt giọng"):
+        """"Im đi" chỉ dừng ĐỌC, phiên hội thoại vẫn mở."""
+        for s in ("im đi", "dừng đọc", "stop", "shut up", "tắt giọng"):
             with self.subTest(s=s):
                 self.assertEqual(we.classify_intent(s, True)[0], "stop")
                 r = we.process_text_turn(s, {}, skip_wake=True)
                 self.assertEqual(r["action"], "stop_speaking")
-                self.assertEqual(r["followup_window_sec"], 0)
                 self.assertEqual(r["reply"], "")
+                self.assertTrue(r["conversation"])
+
+    def test_exit(self):
+        for s in ("tạm biệt", "thôi", "thôi nhé", "dừng lại", "kết thúc", "cảm ơn hết",
+                  "cảm ơn nhé, tạm biệt", "tạm biệt bạn nhé"):
+            with self.subTest(s=s):
+                r = we.process_text_turn(s, {}, followup=True)
+                self.assertEqual((r["intent"], r["action"]), ("exit", "end_conversation"))
+                self.assertEqual(r["followup_window_sec"], 0)
+                self.assertFalse(r["conversation"])
+                self.assertTrue(r["reply"])
+
+    def test_exit_khong_nhan_nham_cau_hoi(self):
+        for s in ("tại sao phải dừng lại khi ngồi lâu", "thôi được rồi giải thích lại đi",
+                  "dừng lại có tốt không", "tạm biệt tiếng anh là gì"):
+            with self.subTest(s=s):
+                self.assertFalse(we.is_exit_command(s))
 
     def test_stop_kem_wake_word(self):
         r = we.process_text_turn("Trợ lý ơi im đi", {})
@@ -119,16 +137,71 @@ class TestIntents(unittest.TestCase):
         self.assertEqual((r["intent"], r["action"]), ("wake_only", "greeting"))
         self.assertTrue(r["reply"])
 
-    def test_followup_khong_can_wake(self):
-        with mock.patch.object(groq_chatbot, "get_chat_response", return_value=("Ngồi thẳng nhé", "Ngồi thẳng nhé")), \
+    def _with_llm(self, fn, reply="Bạn đang ngồi khá thẳng, giữ vậy nhé.", side_effect=None):
+        with mock.patch.object(groq_chatbot, "get_chat_response",
+                               return_value=(reply, reply), side_effect=side_effect) as m, \
                 mock.patch.object(posture_memory, "get_sessions_for_prompt", return_value=""):
-            r = we.process_text_turn("thế còn tư thế đứng thì sao", {}, followup=True)
+            return fn(), m
+
+    def test_hang_so_phien(self):
+        self.assertEqual(we.CONVERSATION_IDLE_SEC, 28)
+        self.assertEqual(we.FOLLOWUP_WINDOW_SEC, we.CONVERSATION_IDLE_SEC)   # tên cũ vẫn dùng được
+
+    def test_trong_phien_hoi_tu_the_text(self):
+        r, m = self._with_llm(lambda: we.process_text_turn("tư thế của tôi thế nào", {}, followup=True))
         self.assertEqual((r["intent"], r["action"]), ("question", "chat_reply"))
-        self.assertEqual(r["followup_window_sec"], we.FOLLOWUP_WINDOW_SEC)
+        self.assertTrue(r["reply"].strip())
+        self.assertTrue(r["conversation"])
+        self.assertEqual(r["conversation_idle_sec"], we.CONVERSATION_IDLE_SEC)
+        self.assertTrue(m.call_args.kwargs.get("voice"))
+
+    def test_trong_phien_hoi_tu_the_audio(self):
+        with mock.patch.object(groq_chatbot, "transcribe_audio_ex", return_value=("tư thế của tôi thế nào", "vi")):
+            r, _ = self._with_llm(lambda: we.process_turn(b"x" * 500, "turn.webm", {}, followup=True))
+        self.assertEqual((r["intent"], r["action"]), ("question", "chat_reply"))
+        self.assertTrue(r["reply"].strip())
+
+    def test_cau_noi_trong_phien_la_cau_hoi(self):
+        for s in ("còn cách khắc phục thì sao?", "giải thích kỹ hơn", "thế còn đau cổ", "mấy giờ rồi",
+                  "2+2 bằng mấy"):
+            with self.subTest(s=s):
+                r, _ = self._with_llm(lambda: we.process_text_turn(s, {}, followup=True))
+                self.assertEqual(r["intent"], "question")
+                self.assertEqual(r["action"], "chat_reply")
+
+    def test_ngoai_phien_khong_wake_thi_im_lang(self):
+        r = we.process_text_turn("tư thế của tôi thế nào", {})
+        self.assertEqual(r["intent"], "none")
+        self.assertFalse(r["conversation"])
+        self.assertEqual(r["reply"], "")
+
+    def test_trong_phien_khong_wake_van_tra_loi(self):
+        r, m = self._with_llm(lambda: we.process_text_turn("hôm nay nên tập bài gì cho lưng", {}, followup=True))
+        self.assertTrue(m.called)
+        self.assertTrue(r["reply"])
+
+    def test_hoi_ngay_trong_cau_wake(self):
+        for s in ("Xin chào, tư thế của tôi thế nào?", "Hey PostureGuard, 2+2 bằng mấy?",
+                  "Hey Posture Guard ơi 2+2 bằng mấy"):
+            with self.subTest(s=s):
+                r, m = self._with_llm(lambda: we.process_text_turn(s, {}))
+                self.assertEqual(r["intent"], "question")
+                self.assertTrue(r["is_wake_word"])
+                self.assertNotIn("guard", m.call_args.args[0].lower())
+
+    def test_llm_loi_hoac_rong_thi_xin_loi(self):
+        r, _ = self._with_llm(lambda: we.process_text_turn("tại sao bầu trời màu xanh", {}, followup=True),
+                              side_effect=RuntimeError("mất mạng"))
+        self.assertEqual(r["intent"], "question")
+        self.assertIn("chưa trả lời được", r["reply"])
+        r, _ = self._with_llm(lambda: we.process_text_turn("tại sao bầu trời màu xanh", {}, followup=True),
+                              reply="")
+        self.assertIn("chưa trả lời được", r["reply"])
 
     def test_tam_biet_dong_cua_so(self):
         r = we.process_text_turn("tạm biệt", {}, followup=True)
         self.assertEqual(r["followup_window_sec"], 0)
+        self.assertEqual(r["action"], "end_conversation")
 
     def test_van_ban_trong(self):
         self.assertFalse(we.process_text_turn("   ", {})["success"])
@@ -159,9 +232,32 @@ class TestApi(unittest.TestCase):
         self.assertEqual(self.actions, ["camera_on"])
 
     def test_ask_dung_khong_goi_apply(self):
-        r = self.client.post("/api/voice/ask", json={"text": "dừng lại"}).json()
+        r = self.client.post("/api/voice/ask", json={"text": "im đi"}).json()
         self.assertEqual(r["action"], "stop_speaking")
+        r = self.client.post("/api/voice/ask", json={"text": "tạm biệt", "conversation": True}).json()
+        self.assertEqual(r["action"], "end_conversation")
+        self.assertFalse(r["conversation"])
         self.assertEqual(self.actions, [])
+
+    def test_ask_ngoai_phien_can_wake(self):
+        r = self.client.post("/api/voice/ask", json={"text": "tư thế của tôi thế nào", "skip_wake": False}).json()
+        self.assertEqual(r["intent"], "none")
+
+    def test_turn_x_conversation(self):
+        with mock.patch.object(groq_chatbot, "transcribe_audio_ex", return_value=("tư thế của tôi thế nào", "vi")), \
+                mock.patch.object(groq_chatbot, "get_chat_response", return_value=("Ổn", "Ổn")), \
+                mock.patch.object(posture_memory, "get_sessions_for_prompt", return_value=""):
+            hdr = {"Content-Type": "audio/webm"}
+            r0 = self.client.post("/api/voice/turn", content=b"x" * 500, headers=hdr).json()
+            r1 = self.client.post("/api/voice/turn", content=b"x" * 500,
+                                  headers={**hdr, "X-Conversation": "1"}).json()
+            r2 = self.client.post("/api/voice/turn", content=b"x" * 500,
+                                  headers={**hdr, "X-Followup": "1"}).json()   # tên cũ vẫn nhận
+        self.assertEqual(r0["intent"], "none")
+        for r in (r1, r2):
+            self.assertEqual((r["intent"], r["reply"]), ("question", "Ổn"))
+            self.assertTrue(r["conversation"])
+            self.assertEqual(r["conversation_idle_sec"], we.CONVERSATION_IDLE_SEC)
 
     def test_ask_cau_hoi(self):
         with mock.patch.object(groq_chatbot, "get_chat_response", return_value=("A", "A")), \
@@ -193,13 +289,19 @@ class TestWakeJs(unittest.TestCase):
         self.assertEqual(set(_js_list(self.src, "SHORT_WAKE")), set(we.SHORT_WAKE))
         self.assertEqual(set(_js_list(self.src, "CONTEXT_WORDS")), set(we.CONTEXT_WORDS))
         self.assertEqual(_js_list(self.src, "STOP_PHRASES"), list(we.STOP_PHRASES))
+        self.assertEqual(_js_list(self.src, "EXIT_PHRASES"), list(we.EXIT_PHRASES))
+        self.assertEqual(set(_js_list(self.src, "TAIL_PARTICLES")), set(we._TAIL_PARTICLES))
+        m = re.search(r"convIdleMs:\s*(\d+)", self.src)
+        self.assertEqual(int(m.group(1)), we.CONVERSATION_IDLE_SEC * 1000)
 
     def test_thanh_phan_bat_buoc(self):
         for needle in ("webkitSpeechRecognition", "continuous = true", "interimResults = true",
                        "maxAlternatives = 1", "'vi-VN'", "AbortController", "createOscillator",
                        "navigator.vibrate", "/api/voice/ask", "/api/voice/turn", "X-Skip-Wake",
                        "X-Followup", "fallbackToVad", "not-allowed", "service-not-allowed", "'network'",
-                       "speechSynthesis.cancel", "aria-live", "p95_ms", "onWake"):
+                       "speechSynthesis.cancel", "aria-live", "p95_ms", "onWake",
+                       "X-Conversation", "openConversation", "closeConversation", "end_conversation",
+                       "onConversation", "chưa trả lời được", "debug=1"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.src)
 
@@ -208,20 +310,24 @@ class TestWakeJs(unittest.TestCase):
         """Chạy detectWake của wake.js bằng node, so với detect_wake_word của Python."""
         cases = POSITIVE + NEGATIVE + ["xin chào, bật camera giúp mình", "Hello AI what is good posture",
                                        "Xin chầu bạn", "Mình đang chill", "hi"]
+        cases += ["tạm biệt", "thôi nhé", "dừng lại", "cảm ơn nhé, tạm biệt", "tại sao phải dừng lại",
+                  "im đi", "dừng đọc đi", "thôi được rồi giải thích lại đi", "dừng lại có tốt không"]
         script = ("global.window = {}; require(process.argv[1]);"
-                  "const cases = JSON.parse(process.argv[2]);"
-                  "console.log(JSON.stringify(cases.map(c => { const m = window.PGWake._detectWake(c);"
-                  " return [m.found, m.found ? m.remainder : '']; })));")
+                  "const cases = JSON.parse(process.argv[2]), W = window.PGWake;"
+                  "console.log(JSON.stringify(cases.map(c => { const m = W._detectWake(c);"
+                  " return [m.found, m.found ? m.remainder : '', W._isStop(c), W._isExit(c)]; })));")
         out = subprocess.run(["node", "-e", script, WAKE_JS, json.dumps(cases)],
                              capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout)
-        for c, (found, rem) in zip(cases, got):
+        for c, (found, rem, stop, ext) in zip(cases, got):
             py = we.detect_wake_word(c)
             with self.subTest(c=c):
                 self.assertEqual(found, py.found)
                 if py.found:
                     self.assertEqual(rem, py.remainder)
+                self.assertEqual(stop, we.is_stop_command(c))
+                self.assertEqual(ext, we.is_exit_command(c))
 
 
 if __name__ == "__main__":

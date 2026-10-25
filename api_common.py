@@ -62,6 +62,11 @@ def _truthy(v) -> bool:
     return str(v).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _in_conversation(*flags) -> bool:
+    """X-Conversation: 1 (mới) hoặc X-Followup: 1 (cũ) → đang trong phiên hội thoại."""
+    return any(_truthy(f) for f in flags if f is not None)
+
+
 def create_common_router(get_context: Callable[[Request], dict],
                          apply_action: Callable[[Request, str, dict], None],
                          user_of: Callable[[Request], str] = lambda req: "default",
@@ -77,7 +82,7 @@ def create_common_router(get_context: Callable[[Request], dict],
     def _apply(req: Request, res: dict):
         action = res.get("action")
         if action and action not in ("greeting", "chat_reply", "question", "chit_chat", "wake_only", "none",
-                                     "stop_speaking"):   # dừng đọc do trình duyệt tự xử lý
+                                     "stop_speaking", "end_conversation"):   # trình duyệt tự xử lý
             try:
                 apply_action(req, action, res.get("action_data") or {})
             except Exception as e:
@@ -145,7 +150,8 @@ def create_common_router(get_context: Callable[[Request], dict],
     async def voice_turn_endpoint(req: Request):
         """
         Một lượt hội thoại rảnh tay kiểu Siri, gửi bằng ÂM THANH (đường dự phòng / câu ngắn).
-        Header: X-Followup: 1 (đang trong cửa sổ hỏi tiếp → không cần wake word),
+        Header: X-Conversation: 1 (đang trong phiên hội thoại → không cần wake word;
+                X-Followup: 1 là tên cũ, vẫn nhận),
                 X-Skip-Wake: 1 (trình duyệt đã nghe thấy wake word cục bộ → không đòi lại),
                 X-Session-Id, X-Read-Math: 1, X-Client-Timing: ms VAD phía client.
         """
@@ -156,7 +162,7 @@ def create_common_router(get_context: Callable[[Request], dict],
         res = await asyncio.to_thread(
             wake_engine.process_turn, audio, f"turn.{ext}", get_context(req),
             session_id=_sid(req, req.headers.get("x-session-id") or "voice-turn"),
-            followup=_truthy(req.headers.get("x-followup", "0")),
+            followup=_in_conversation(req.headers.get("x-conversation"), req.headers.get("x-followup")),
             read_math=_truthy(req.headers.get("x-read-math", "0")),
             client_vad_ms=req.headers.get("x-client-timing"),
             require_wake=not _truthy(req.headers.get("x-skip-wake", "0")),
@@ -169,8 +175,8 @@ def create_common_router(get_context: Callable[[Request], dict],
         """
         Một lượt hội thoại bằng VĂN BẢN — trình duyệt đã tự nhận dạng giọng nói (SpeechRecognition)
         nên bỏ hẳn Whisper, nhanh hơn 0,5–1,5 giây. Trả về CÙNG cấu trúc với /api/voice/turn.
-        JSON: {"text", "followup", "session_id", "read_math", "skip_wake" (mặc định true), "language",
-               "wait_ms"}.
+        JSON: {"text", "conversation" (hoặc "followup"), "session_id", "read_math",
+               "skip_wake" (mặc định true), "language", "wait_ms"}.
         """
         try:
             data = await req.json()
@@ -182,7 +188,7 @@ def create_common_router(get_context: Callable[[Request], dict],
         res = await asyncio.to_thread(
             wake_engine.process_text_turn, text, get_context(req),
             session_id=_sid(req, data.get("session_id") or "voice-turn"),
-            followup=_truthy(data.get("followup", False)),
+            followup=_in_conversation(data.get("conversation"), data.get("followup")),
             read_math=_truthy(data.get("read_math", False)),
             memory_user=user_of(req),
             skip_wake=_truthy(data.get("skip_wake", True)),

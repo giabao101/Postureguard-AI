@@ -3,7 +3,7 @@ wake_engine.py — Wake word + hội thoại rảnh tay kiểu Siri (phía serve
 ═══════════════════════════════════════════════════════════════════════════
 Một lượt nói (process_turn):
   audio → Whisper (STT) → tìm wake word → phân loại ý định
-        {wake_only | command | question | chit_chat | none}
+        {wake_only | command | stop | exit | question | chit_chat | none}
         → thực thi lệnh / trả lời nhanh / gọi LLM (chế độ giọng nói) → kết quả + độ trễ từng chặng
 
 So khớp wake word:
@@ -81,7 +81,7 @@ def jaro_winkler(a: str, b: str, p: float = 0.1) -> float:
 WAKE_PHRASES = [
     "xin chao", "chao ban", "chao tro ly", "chao em", "chao bot", "chao ai",
     "tro ly oi", "ai oi", "bot oi", "em oi", "ban oi", "oi ai",
-    "hey ai", "hey assistant", "hey posture", "ok ai", "okay ai",
+    "hey ai", "hey assistant", "hey posture", "hey posture guard", "hey postureguard", "ok ai", "okay ai",
     "posture guard", "postureguard", "hello", "hello ai", "he lo", "alo ai",
 ]
 SHORT_WAKE = {"hi", "hai", "alo", "chao", "hey", "helo", "hello"}
@@ -248,24 +248,37 @@ def parse_command(text: str) -> dict | None:
 _CHIT_CHAT = {
     "thanks": (("cam on", "thank you", "thanks", "cam on ban", "cam on nhe"),
                ["Không có gì đâu bạn!", "Có gì cứ gọi mình nhé.", "Rất vui được giúp bạn."]),
-    "bye": (("tam biet", "bye", "goodbye", "hen gap lai", "thoi nhe", "dung lai", "thoi"),
+    "bye": (("tam biet", "bye", "goodbye", "hen gap lai", "thoi nhe", "thoi"),   # thường đã bắt ở "exit"
             ["Tạm biệt bạn, nhớ giữ lưng thẳng nhé!", "Hẹn gặp lại bạn nhé."]),
     "ok": (("ok", "oke", "okay", "duoc roi", "tot", "hay qua", "tuyet", "uh", "u", "vang", "da"),
            ["Ok bạn!", "Tuyệt, mình ở đây nếu bạn cần nhé."]),
 }
 _QUESTION_MARKERS = ("khong", "sao", "gi", "nao", "bao nhieu", "the nao", "tai sao", "vi sao",
                      "la gi", "o dau", "khi nao", "lam sao", "co nen", "how", "what", "why", "when",
-                     "where", "which", "who", "can", "should", "giai", "tinh", "huong dan", "giup")
+                     "where", "which", "who", "can", "should", "giai", "tinh", "huong dan", "giup",
+                     "may", "bang may", "bao lau", "dau", "chua", "nhi", "la ai", "ai la", "nhu the nao",
+                     "giai thich", "ke", "noi ve", "con")
 
 
-# Lệnh "im đi": dừng đọc ngay, không trả lời gì thêm (khớp theo ranh giới từ trên câu đã bỏ dấu).
+# Lệnh "im đi": dừng ĐỌC ngay nhưng vẫn giữ phiên hội thoại (khớp theo ranh giới từ trên câu đã bỏ dấu).
 # PHẢI giống STOP_PHRASES trong static/js/wake.js (có test đồng bộ).
-STOP_PHRASES = ("dung lai", "im di", "dung doc", "stop", "shut up", "tat giong", "im lang",
-                "thoi dung", "dung noi", "ngung lai", "ngung doc")
+STOP_PHRASES = ("im di", "dung doc", "stop", "shut up", "tat giong", "im lang",
+                "thoi dung", "dung noi", "ngung doc", "ngung noi")
+
+# Câu kết thúc phiên hội thoại → chào ngắn rồi quay về chế độ CHỈ nghe wake word.
+# PHẢI giống EXIT_PHRASES trong static/js/wake.js (có test đồng bộ).
+EXIT_PHRASES = ("tam biet", "ket thuc", "dung lai", "cam on het", "thoat", "bye", "goodbye",
+                "hen gap lai", "thoi", "thoi nhe", "thoi nha", "thoi du roi", "khong can nua",
+                "ket thuc hoi thoai", "ngung lai", "het roi")
+_TAIL_PARTICLES = {"nhe", "nha", "a", "ban", "nhe ban", "di", "ma", "nghe", "roi"}
+_EXIT_REPLIES = ["Tạm biệt bạn, cần gì cứ gọi mình nhé!", "Ok, mình nghỉ đây. Cần thì gọi \"Xin chào\" nhé.",
+                 "Hẹn gặp lại bạn, nhớ giữ lưng thẳng nhé!"]
+_SORRY_VI = "Mình chưa trả lời được, bạn nói lại giúp mình nhé."
+_SORRY_EN = "Sorry, I couldn't answer that. Could you say it again?"
 
 
 def is_stop_command(text: str) -> bool:
-    """Câu ngắn (≤ 6 từ) chứa cụm dừng → yêu cầu dừng đọc."""
+    """Câu ngắn (≤ 6 từ) chứa cụm dừng đọc → yêu cầu dừng đọc."""
     norm_tokens = [w[0] for w in words_with_spans(text)]
     if not norm_tokens or len(norm_tokens) > 6:
         return False
@@ -273,13 +286,36 @@ def is_stop_command(text: str) -> bool:
     return any(_has(joined, p) for p in STOP_PHRASES)
 
 
+def is_exit_command(text: str) -> bool:
+    """
+    "Tạm biệt", "thôi nhé", "dừng lại", "cảm ơn, tạm biệt" → kết thúc phiên.
+    Không nhận nhầm câu hỏi có chứa các từ đó ("tại sao phải dừng lại?", "thôi việc thì sao").
+    """
+    if "?" in (text or ""):
+        return False
+    toks = [w[0] for w in words_with_spans(text)]
+    if not toks or len(toks) > 6:
+        return False
+    while len(toks) > 1 and toks[-1] in _TAIL_PARTICLES:   # bỏ "nhé", "nha", "bạn"… ở cuối
+        toks = toks[:-1]
+    joined = " ".join(toks)
+    if joined in EXIT_PHRASES:
+        return True
+    if any(_has(joined, m) for m in ("tai sao", "vi sao", "sao", "gi", "the nao", "lam sao", "khong",
+                                     "bao nhieu", "nhu the nao", "co nen")):
+        return False
+    # cụm nhiều từ ở đầu hoặc cuối câu ngắn: "cảm ơn nhé, tạm biệt", "tạm biệt bạn nhé"
+    return any(" " in p and (joined.startswith(p + " ") or joined.endswith(" " + p))
+               for p in EXIT_PHRASES)
+
+
 def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
     """
     Ý định của câu (đã bỏ wake word):
-      wake_only (chỉ gọi tên) · command (bật cam, hẹn giờ…) · stop (im đi, dừng lại…)
-      · chit_chat (cảm ơn, tạm biệt…) · question (gọi AI) · none (không có gì).
-    Thứ tự: command trước stop ("dừng hẹn giờ", "stop camera" là lệnh), stop trước chit_chat
-    ("dừng lại" là dừng đọc chứ không phải tạm biệt).
+      wake_only (chỉ gọi tên) · command (bật cam, hẹn giờ…) · stop (im đi, dừng đọc…)
+      · exit (tạm biệt, thôi, dừng lại → đóng phiên) · chit_chat (cảm ơn, ok…) · question (gọi AI)
+      · none (không có gì).
+    Thứ tự: command trước stop ("tắt hẹn giờ" là lệnh), stop/exit trước chit_chat.
     """
     q = (query or "").strip()
     norm_tokens = [w[0] for w in words_with_spans(q)]
@@ -290,6 +326,8 @@ def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
         return "command", cmd
     if is_stop_command(q):
         return "stop", None
+    if is_exit_command(q):
+        return "exit", {"kind": "bye"}
     joined = " ".join(norm_tokens)
     for kind, (phrases, _) in _CHIT_CHAT.items():
         if joined in phrases:
@@ -302,10 +340,12 @@ def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
 # ═════════════════════════════════════════════════════════════════════════════
 #  MỘT LƯỢT HỘI THOẠI
 # ═════════════════════════════════════════════════════════════════════════════
-_GREETINGS_VI = ["Mình đây, bạn cần gì nào?", "Có mình đây! Bạn muốn hỏi gì?",
+_GREETINGS_VI = ["Mình đây, bạn hỏi gì nào?", "Có mình đây! Bạn muốn hỏi gì?",
                  "Mình nghe nè, bạn nói đi."]
 _GREETINGS_EN = ["I'm here, what do you need?", "Yes? I'm listening."]
-FOLLOWUP_WINDOW_SEC = 6
+# Phiên hội thoại: sau wake word, mọi câu đều được trả lời; im lặng chừng này giây thì đóng phiên.
+CONVERSATION_IDLE_SEC = 28
+FOLLOWUP_WINDOW_SEC = CONVERSATION_IDLE_SEC   # tên cũ, giữ để không vỡ code cũ
 MAX_TEXT_CHARS = 500
 
 
@@ -314,11 +354,31 @@ def _ms(a, b):
 
 
 def _no_wake_result(text: str, timings: dict, t0: float) -> dict:
-    """Câu không có wake word (và không trong cửa sổ hỏi tiếp) → im lặng, không gọi AI."""
+    """Câu không có wake word (và không trong phiên hội thoại) → im lặng, không gọi AI."""
     timings["total_ms"] = _ms(t0, time.perf_counter())
     return {"success": True, "intent": "none", "text": text, "is_wake_word": False,
             "action": None, "reply": "", "reply_speech": "", "followup_window_sec": 0,
-            "timings": timings}
+            "conversation": False, "conversation_idle_sec": 0, "timings": timings}
+
+
+def _ask_llm(query: str, context: dict, session_id: str, read_math: bool, memory_user: str,
+             english: bool, timings: dict) -> tuple[str, str]:
+    """Gọi LLM chế độ giọng nói; lỗi hoặc rỗng → câu xin lỗi ngắn (không bao giờ im lặng)."""
+    from groq_chatbot import get_chat_response  # import muộn để test offline
+    import posture_memory
+    t_llm = time.perf_counter()
+    try:
+        display, speech = get_chat_response(
+            query, context=context, session_id=session_id,
+            memory_context=posture_memory.get_sessions_for_prompt(5, user_id=memory_user),
+            read_math=read_math, voice=True)
+    except Exception as e:
+        print(f"[Voice] LLM error: {type(e).__name__}")
+        display = speech = ""
+    timings["llm_ms"] = _ms(t_llm, time.perf_counter())
+    if not (display or "").strip():
+        display = speech = _SORRY_EN if english else _SORRY_VI
+    return display, (speech or display)
 
 
 def _respond(text: str, lang: str, context: dict, session_id: str, followup: bool, read_math: bool,
@@ -326,45 +386,46 @@ def _respond(text: str, lang: str, context: dict, session_id: str, followup: boo
     """
     Phần dùng chung của process_turn (từ âm thanh) và process_text_turn (từ văn bản):
     tìm wake word → ý định → thực hiện / gọi AI → kết quả + độ trễ.
-    require_wake=False: đã có bên khác xác nhận wake word (trình duyệt) hoặc chế độ cũ.
+    followup=True: đang trong PHIÊN HỘI THOẠI → không cần wake word, câu nào cũng được trả lời.
+    require_wake=False: trình duyệt đã nghe thấy wake word cục bộ (X-Skip-Wake) hoặc chế độ cũ.
+    Kết quả có "conversation" (phiên còn mở sau lượt này) và "conversation_idle_sec".
     """
     wake = detect_wake_word(text)
     if not wake.found and require_wake and not followup:
         return _no_wake_result(text, timings, t0)
 
     query = wake.remainder if wake.found else text
-    intent, data = classify_intent(query, wake.found or not require_wake)
+    in_session = wake.found or followup or not require_wake
+    intent, data = classify_intent(query, in_session)
     english = lang == "en"
     res = {"success": True, "text": text, "query": query, "intent": intent,
            "is_wake_word": wake.found, "wake_phrase": wake.phrase, "language": lang or "vi",
-           "action": None, "action_data": None, "followup_window_sec": FOLLOWUP_WINDOW_SEC}
+           "action": None, "action_data": None, "followup_window_sec": CONVERSATION_IDLE_SEC,
+           "conversation": True, "conversation_idle_sec": CONVERSATION_IDLE_SEC}
 
     if intent == "command":
         res.update(action=data["action"], action_data=data, reply=data["reply"], reply_speech=data["reply_speech"])
     elif intent == "stop":
-        # Trình duyệt huỷ TTS và không đọc gì thêm; đóng cửa sổ hỏi tiếp
-        res.update(action="stop_speaking", reply="", reply_speech="", followup_window_sec=0)
+        # Trình duyệt huỷ TTS, không đọc gì thêm; phiên vẫn mở để hỏi tiếp
+        res.update(action="stop_speaking", reply="", reply_speech="")
+    elif intent == "exit":
+        bye = "Bye! Call me anytime." if english else random.choice(_EXIT_REPLIES)
+        res.update(action="end_conversation", reply=bye, reply_speech=bye)
     elif intent == "wake_only":
         g = random.choice(_GREETINGS_EN if english else _GREETINGS_VI)
         res.update(action="greeting", reply=g, reply_speech=g)
     elif intent == "chit_chat" and data and data.get("kind") in _CHIT_CHAT:
         reply = random.choice(_CHIT_CHAT[data["kind"]][1])
         res.update(action="chit_chat", reply=reply, reply_speech=reply)
-        if data["kind"] == "bye":
-            res["followup_window_sec"] = 0
     elif intent == "none":
-        res.update(reply="", reply_speech="", followup_window_sec=0)
+        res.update(reply="", reply_speech="")
     else:
-        from groq_chatbot import get_chat_response  # import muộn để test offline
-        import posture_memory
-        t_llm = time.perf_counter()
-        display, speech = get_chat_response(query, context=context, session_id=session_id,
-                                            memory_context=posture_memory.get_sessions_for_prompt(5, user_id=memory_user),
-                                            read_math=read_math, voice=True)
-        timings["llm_ms"] = _ms(t_llm, time.perf_counter())
+        display, speech = _ask_llm(query, context, session_id, read_math, memory_user, english, timings)
         res.update(action="chat_reply", intent="question" if intent == "question" else "chit_chat",
                    reply=display, reply_speech=speech)
 
+    if intent in ("exit", "none"):
+        res.update(followup_window_sec=0, conversation=False, conversation_idle_sec=0)
     timings["total_ms"] = _ms(t0, time.perf_counter())
     res["timings"] = timings
     # Chỉ log ý định + độ trễ, KHÔNG log nội dung lời nói
@@ -378,7 +439,7 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
                  require_wake: bool = True, memory_user: str = "default") -> dict:
     """
     Một lượt từ ÂM THANH: Whisper → _respond().
-    followup=True: đang trong cửa sổ hỏi tiếp sau câu trả lời trước → không cần wake word.
+    followup=True: đang trong phiên hội thoại (X-Conversation / X-Followup) → không cần wake word.
     require_wake=False: trình duyệt đã nghe thấy wake word (header X-Skip-Wake) hoặc chế độ cũ
     (/api/voice/command) — mọi câu nói đều được xử lý.
     """

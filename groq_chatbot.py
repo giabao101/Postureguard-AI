@@ -337,7 +337,7 @@ def _translate_to_vietnamese(text: str) -> str:
 # ═════════════════════════════════════════════════════════════════════════════
 SYSTEM_PROMPT_TEMPLATE = """Bạn là trợ lý sức khỏe ngồi làm việc của PostureGuard. Bạn nói chuyện như một người \
 bạn hiểu biết về công thái học và vận động: ấm áp, gọn gàng, thực tế.
-
+{scope_rule}
 CÁCH NÓI:
 - Xưng "mình", gọi người dùng là "bạn".
 - {length_rule}
@@ -380,9 +380,15 @@ def _build_system_prompt(context: dict, language: str = "vi", memory_context: st
     if voice:
         length_rule = "Đây là hội thoại GIỌNG NÓI: trả lời 1–3 câu ngắn, như đang nói chuyện trực tiếp."
         list_rule = "Tuyệt đối không liệt kê gạch đầu dòng hay đánh số; nối các ý bằng dấu phẩy và chữ \"và\"."
+        scope_rule = ("\nTrong hội thoại giọng nói bạn là trợ lý ĐA NĂNG: trả lời MỌI chủ đề người dùng hỏi "
+                      "(kiến thức chung, toán, lý, hoá, sức khỏe, học tập, trò chuyện…), trả lời thẳng vào câu hỏi, "
+                      "KHÔNG lái sang chuyện tư thế nếu người dùng không hỏi. Câu nối như \"còn…thì sao\", "
+                      "\"giải thích kỹ hơn\" là nói tiếp chủ đề vừa rồi. Cần dữ liệu thời gian thực (thời tiết, "
+                      "tin tức, giá cả) thì nói ngắn là mình chưa xem được và gợi ý cách kiểm tra.\n")
     else:
         length_rule = "Chat thường trả lời 1–3 câu; khi cần giải thích thì 4–6 câu, đừng dài hơn nếu không được yêu cầu."
         list_rule = "Hạn chế liệt kê; nếu thật cần thì tối đa 4 ý, mỗi ý một dòng bắt đầu bằng \"- \"."
+        scope_rule = ""
     posture_rule = ""
     if str(context.get("status")) == "BAD_POSTURE":
         posture_rule = (f"\nLƯU Ý: người dùng ĐANG ngồi sai ({context.get('reason') or 'tư thế chưa chuẩn'}). "
@@ -390,7 +396,7 @@ def _build_system_prompt(context: dict, language: str = "vi", memory_context: st
                         "rồi mới trả lời câu hỏi.\n")
     return SYSTEM_PROMPT_TEMPLATE.format(
         length_rule=length_rule, language_rule=language_rule, list_rule=list_rule,
-        posture_rule=posture_rule,
+        posture_rule=posture_rule, scope_rule=scope_rule,
         posture_score=context.get("posture_score", 100),
         status=context.get("status", "UNKNOWN"),
         reason=context.get("reason") or "Không có",
