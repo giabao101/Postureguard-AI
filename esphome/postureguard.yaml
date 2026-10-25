@@ -1,0 +1,305 @@
+# ==============================================================================
+#  POSTURE GUARD — ESP32 WIFI SENSOR (ESPHome) — thay cho firmware Arduino v15
+# ==============================================================================
+#  Làm y hệt bản Arduino: đọc HC-SR04 + 2 cảm biến IR, tự chấm tư thế, buzzer kêu MỘT lần cho
+#  mỗi đợt ngồi sai (kể cả khi mất mạng), gửi POST /api/sensor lên Render mỗi giây, nhận lại
+#  chế độ thủ công / lệnh kêu buzzer / lệnh reset. Server KHÔNG cần sửa gì.
+#
+#  Thêm so với bản Arduino:
+#    • Đổi WiFi không cần nạp lại: không vào được WiFi → ESP32 tự phát WiFi "PostureGuard Setup",
+#      điện thoại kết nối vào là hiện trang chọn WiFi.
+#    • Nạp lại qua WiFi (OTA): esphome run postureguard.yaml --device postureguard.local
+#    • Trang xem cảm biến trong mạng nhà: http://postureguard.local
+#    • Kiểm tra chứng chỉ HTTPS của Render (bản Arduino bỏ qua kiểm tra).
+#
+#  Đấu nối (giống bản Arduino, xem HUONG_DAN.md phần 5):
+#    HC-SR04 VCC → VIN (5V) | GND → GND | TRIG → GPIO 5
+#    HC-SR04 ECHO → [1kΩ] → GPIO 18, và GPIO 18 → [2kΩ] → GND   (BẮT BUỘC chia áp 5V → 3,3V)
+#    IR trái OUT → GPIO 34 | IR phải OUT → GPIO 35 (chỉ đọc, cần trở kéo lên 10kΩ → 3,3V)
+#    Buzzer + → GPIO 19 | Buzzer − → GND
+#
+#  Bí mật (WiFi, DEVICE_TOKEN, mật khẩu OTA) nằm trong secrets.yaml — copy secrets.yaml.example
+#  → secrets.yaml rồi điền. secrets.yaml đã được .gitignore chặn, không bao giờ lên GitHub.
+#  ESP32 chỉ bắt WiFi 2,4 GHz.
+# ==============================================================================
+
+substitutions:
+  name: postureguard
+  # Mã máy trên web (chữ thường, không dấu cách) — giống DEVICE_ID của bản Arduino
+  device_id: pg-demo-s5suc
+  # KHÔNG có "/" ở cuối
+  cloud_url: https://postureguard-fnyi.onrender.com
+
+  # Ngưỡng khoảng cách (cm) — giống bản Arduino / Uno
+  dist_min_good: "18.0"
+  dist_max_good: "25.0"
+  dist_too_close: "10.0"
+  dist_too_far: "40.0"
+  dist_no_person: "80.0"
+  bad_beep_after_ms: "1200"
+
+esphome:
+  name: ${name}
+  friendly_name: PostureGuard
+  on_boot:
+    priority: -100
+    then:
+      - script.execute:
+          id: beep
+          freq: 2000
+          ms: 100
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf          # có sẵn bộ chứng chỉ gốc → kiểm tra được HTTPS của Render
+
+logger:
+  level: INFO
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "PostureGuard Setup"
+    password: !secret ap_password
+
+captive_portal:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+web_server:
+  port: 80
+
+http_request:
+  verify_ssl: true         # lỗi chứng chỉ (hiếm) → tạm đặt false để chạy giống bản Arduino
+  timeout: 8s
+  useragent: PostureGuard-ESPHome
+
+# ── Trạng thái ────────────────────────────────────────────────────────────────
+globals:
+  - id: manual_mode
+    type: bool
+    initial_value: "false"
+  - id: buzzer_beeped
+    type: bool
+    initial_value: "false"
+  - id: bad_since
+    type: uint32_t
+    initial_value: "0"
+  - id: fail_count
+    type: int
+    initial_value: "0"
+  - id: send_tick
+    type: int
+    initial_value: "0"
+  - id: posture_status
+    type: std::string
+    initial_value: '"KHOI_DONG"'
+  - id: posture_score
+    type: int
+    initial_value: "100"
+  - id: last_distance
+    type: float
+    initial_value: "0"
+
+# ── Buzzer (PWM để chọn được tần số như tone() của Arduino) ─────────────────────
+output:
+  - platform: ledc
+    pin: GPIO19
+    id: buzzer_out
+
+script:
+  - id: beep
+    mode: restart
+    parameters:
+      freq: int
+      ms: int
+    then:
+      - if:
+          condition:
+            lambda: "return !id(manual_mode);"   # chế độ thủ công → không kêu
+          then:
+            - output.ledc.set_frequency:
+                id: buzzer_out
+                frequency: !lambda "return freq;"
+            - output.set_level:
+                id: buzzer_out
+                level: 50%
+            - delay: !lambda "return ms;"
+            - output.turn_off: buzzer_out
+
+# ── Cảm biến ──────────────────────────────────────────────────────────────────
+sensor:
+  - platform: ultrasonic
+    id: distance
+    name: "Khoảng cách"
+    trigger_pin:
+      number: GPIO5
+      ignore_strapping_warning: true   # chỉ là chân ra TRIG, không ảnh hưởng lúc khởi động
+    echo_pin: GPIO18
+    timeout: 4m
+    update_interval: 250ms
+    unit_of_measurement: cm
+    accuracy_decimals: 1
+    filters:
+      - multiply: 100          # ESPHome trả mét → đổi ra cm
+      - median:                # giống bản Arduino lấy trung bình 3 lần đo
+          window_size: 3
+          send_every: 1
+
+  - platform: template
+    id: score_sensor
+    name: "Điểm tư thế"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    lambda: "return id(posture_score);"
+    update_interval: 1s
+
+  - platform: wifi_signal
+    name: "WiFi"
+    update_interval: 60s
+
+binary_sensor:
+  # Module IR ra tín hiệu SỐ: LOW = có vật → inverted.
+  # Module ra tín hiệu TƯƠNG TỰ: xoá 2 khối này, dùng khối "adc" ở cuối file.
+  - platform: gpio
+    id: ir_left
+    name: "IR trái"
+    pin:
+      number: GPIO34           # GPIO 34/35 không có trở kéo lên nội bộ
+      inverted: true
+    filters:
+      - delayed_on_off: 15ms   # chống nhiễu, thay cho đọc 3 lần của bản Arduino
+
+  - platform: gpio
+    id: ir_right
+    name: "IR phải"
+    pin:
+      number: GPIO35
+      inverted: true
+    filters:
+      - delayed_on_off: 15ms
+
+text_sensor:
+  - platform: template
+    id: status_text
+    name: "Tư thế"
+    lambda: "return id(posture_status);"
+    update_interval: 1s
+
+# ── Vòng lặp chính ───────────────────────────────────────────────────────────
+interval:
+  # Phân tích tư thế + buzzer (5 lần/giây, chạy cả khi mất mạng)
+  - interval: 200ms
+    then:
+      - lambda: |-
+          if (id(manual_mode)) return;
+          float d = id(distance).state;
+          if (std::isnan(d)) d = 400.0f;          // không có tiếng vọng → coi như rất xa
+          bool l = id(ir_left).state, r = id(ir_right).state;
+          std::string st; int sc; bool bad;
+          if (d >= ${dist_no_person} || d <= 0.5f)              { st = "KHONG_NGUOI";  sc = 100; bad = false; }
+          else if (l && r)                                     { st = "VAT_CAN";      sc = 20;  bad = true; }
+          else if (l)                                          { st = "NGHIENG_TRAI"; sc = 40;  bad = true; }
+          else if (r)                                          { st = "NGHIENG_PHAI"; sc = 40;  bad = true; }
+          else if (d < ${dist_too_close})                       { st = "CUI_GAP";      sc = 30;  bad = true; }
+          else if (d >= ${dist_too_far})                        { st = "NGOI_XA";      sc = 45;  bad = true; }
+          else if (d >= ${dist_min_good} && d <= ${dist_max_good}) { st = "CHUAN";     sc = 100; bad = false; }
+          else                                                 { st = "BINH_THUONG";  sc = 80;  bad = false; }
+          id(posture_status) = st;
+          id(posture_score) = sc;
+          id(last_distance) = d;
+
+          // Buzzer kêu MỘT lần cho mỗi đợt sai (giống bản Arduino / Uno)
+          uint32_t now = millis();
+          if (bad) {
+            if (id(bad_since) == 0) id(bad_since) = now ? now : 1;
+            if (now - id(bad_since) >= ${bad_beep_after_ms} && !id(buzzer_beeped)) {
+              id(buzzer_beeped) = true;
+              id(beep).execute(1800, 250);
+            }
+          } else {
+            id(bad_since) = 0;
+            id(buzzer_beeped) = false;
+          }
+
+  # Gửi lên Render mỗi giây; mất mạng lâu → giãn dần tới 10 giây
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: |-
+                  id(send_tick) += 1;
+                  if (id(send_tick) < std::min(10, 1 + id(fail_count))) return false;
+                  id(send_tick) = 0;
+                  return true;
+          then:
+            - http_request.post:
+                url: ${cloud_url}/api/sensor
+                request_headers:
+                  Content-Type: application/json
+                  X-Device-Token: !secret device_token
+                  X-Device-Id: ${device_id}
+                json: |-
+                  root["status"] = id(posture_status);
+                  root["score"] = id(posture_score);
+                  root["distance_cm"] = roundf(id(last_distance) * 10) / 10;
+                  root["ir_left"] = id(ir_left).state ? 1 : 0;
+                  root["ir_right"] = id(ir_right).state ? 1 : 0;
+                  root["buzzer"] = id(buzzer_beeped) ? 1 : 0;
+                capture_response: true
+                max_response_buffer_size: 512
+                on_response:
+                  then:
+                    - lambda: |-
+                        int code = response->status_code;
+                        if (code == 401) {
+                          ESP_LOGE("cloud", "SAI DEVICE_TOKEN — sửa secrets.yaml cho giống hệt biến DEVICE_TOKEN trên Render");
+                          id(fail_count) += 1;
+                          return;
+                        }
+                        if (code != 200) {
+                          id(fail_count) += 1;
+                          ESP_LOGW("cloud", "Lỗi HTTP %d — lần %d", code, id(fail_count));
+                          return;
+                        }
+                        id(fail_count) = 0;
+                        json::parse_json(body, [](JsonObject root) -> bool {
+                          const char *mode = root["mode"] | "auto";
+                          bool manual = strcmp(mode, "manual") == 0;
+                          if (manual != id(manual_mode)) {
+                            id(manual_mode) = manual;
+                            id(buzzer_out).turn_off();
+                            ESP_LOGI("cloud", manual ? "Chế độ THỦ CÔNG — tắt buzzer" : "Chế độ TỰ ĐỘNG");
+                          }
+                          if (root["buzz"] | false) id(beep).execute(2000, 180);   // AI vừa cảnh báo
+                          if (root["reset"] | false) { id(buzzer_beeped) = false; id(bad_since) = 0; }
+                          return true;
+                        });
+                        ESP_LOGI("cloud", "OK | %s | %.1fcm | %d%%", id(posture_status).c_str(),
+                                 id(last_distance), id(posture_score));
+                on_error:
+                  then:
+                    - lambda: |-
+                        id(fail_count) += 1;
+                        ESP_LOGW("cloud", "Không gửi được (mạng / Render đang khởi động) — lần %d", id(fail_count));
+
+# ── Module IR TƯƠNG TỰ (thay cho 2 binary_sensor gpio ở trên) ───────────────────
+# sensor:
+#   - platform: adc
+#     id: ir_left_raw
+#     pin: GPIO34
+#     attenuation: 12db
+#     raw: true
+#     update_interval: 50ms
+# binary_sensor:
+#   - platform: template
+#     id: ir_left
+#     name: "IR trái"
+#     lambda: "return id(ir_left_raw).state < 1800;"   # ngưỡng ADC 0–4095, chỉnh theo module
+#   (làm tương tự cho ir_right với GPIO35, ngưỡng 1600)

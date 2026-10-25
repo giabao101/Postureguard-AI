@@ -24,3 +24,7 @@ yolov8n-pose.pt
 .idea/
 Thumbs.db
 .DS_Store
+
+# ESPHome: bí mật + thư mục build
+esphome/secrets.yaml
+esphome/.esphome/

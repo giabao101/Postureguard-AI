@@ -74,7 +74,7 @@ Vào **dashboard.render.com** → service **postureguard** → **Environment**. 
 | Biến | Giá trị | Ghi chú |
 |---|---|---|
 | `GROQ_API_KEY` | key Groq | Cho chatbot & giọng nói |
-| `DEVICE_TOKEN` | chuỗi bí mật tự đặt | Phải **giống hệt** trong `secrets.h` của ESP32 |
+| `DEVICE_TOKEN` | chuỗi bí mật tự đặt | Phải **giống hệt** `device_token` trong `esphome/secrets.yaml` |
 | `PYTHON_VERSION` | `3.11.9` | |
 | `DEVICE_PINS` | `ten-may:PIN` | Tuỳ chọn (xem phần 3) |
 
@@ -104,40 +104,63 @@ Kiểm tra web còn sống: mở `https://postureguard-fnyi.onrender.com/api/hea
 
 > 🔴 **Không** nối ECHO thẳng vào ESP32 — chân ECHO ra 5V sẽ làm hỏng GPIO.
 
-### 5.2 Cài phần mềm (một lần)
+### 5.2 Cài ESPHome (một lần)
 
-1. Cài **Arduino IDE 2** (arduino.cc/en/software).
-2. **File → Preferences → Additional boards manager URLs**, dán:
-   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
-3. **Tools → Board → Boards Manager** → tìm `esp32` (Espressif Systems) → **Install**.
-4. **Tools → Manage Libraries** → tìm `ArduinoJson` (Benoit Blanchon) → **Install**.
+ESP32 chạy **ESPHome**: cấu hình bằng một file YAML (`esphome/postureguard.yaml`), không cần
+Arduino IDE hay thư viện. Mở PowerShell và chạy:
+
+```bash
+py -3.11 -m pip install esphome
+```
+
+> ESPHome cần Python 3.11–3.13 (máy đã có 3.11). Lần biên dịch đầu tiên ESPHome tự tải bộ công cụ
+> cho ESP32 (vài trăm MB, 5–10 phút); các lần sau nhanh hơn nhiều.
 
 ### 5.3 Điền thông tin
 
-1. Trong thư mục `esp32_postureguard`, copy `secrets.h.example` thành **`secrets.h`** rồi điền:
-   ```cpp
-   #define SECRET_WIFI_SSID      "tên WiFi 2,4 GHz"
-   #define SECRET_WIFI_PASSWORD  "mật khẩu WiFi"
-   #define SECRET_DEVICE_TOKEN   "giống hệt DEVICE_TOKEN trên Render"
+1. Trong thư mục `esphome`, copy `secrets.yaml.example` thành **`secrets.yaml`** rồi điền:
+   ```yaml
+   wifi_ssid: "tên WiFi 2,4 GHz"
+   wifi_password: "mật khẩu WiFi"
+   device_token: "giống hệt DEVICE_TOKEN trên Render"
+   ap_password: "mật khẩu WiFi dự phòng, ≥ 8 ký tự"
+   ota_password: "mật khẩu nạp lại qua WiFi"
    ```
-2. Mở `esp32_postureguard.ino`, kiểm tra dòng:
-   ```cpp
-   const char* DEVICE_ID = "pg-demo-s5suc";   // = tên máy trên web (phần 3)
+2. Mở `esphome/postureguard.yaml`, kiểm tra dòng:
+   ```yaml
+   device_id: pg-demo-s5suc   # = tên máy trên web (phần 3)
    ```
 
 ### 5.4 Nạp code
 
-1. Cắm ESP32 bằng cáp USB **có truyền dữ liệu**.
-2. **Tools → Board → esp32 → ESP32 Dev Module**; **Tools → Port** → chọn cổng COM mới hiện ra
-   (không thấy → cài driver CP210x hoặc CH340/CH343).
-3. Mở `esp32_postureguard.ino` → bấm **Upload (→)**.
-   Báo lỗi `Connecting…` → **giữ nút BOOT** trên ESP32 tới khi hiện `Writing…`.
-4. **Tools → Serial Monitor**, tốc độ **115200**. Đúng thì thấy:
+1. Cắm ESP32 bằng cáp USB **có truyền dữ liệu** (không thấy cổng COM → cài driver CP210x hoặc CH340/CH343).
+2. Nạp lần đầu qua USB:
+   ```bash
+   cd esphome
+   py -3.11 -m esphome run postureguard.yaml
    ```
-   [WiFi] ✅ Da ket noi! IP: 192.168.1.xx
-   [Cloud] OK | CHUAN | 22.0cm | 100%
+   Khi được hỏi, chọn cổng **COM** của ESP32. Báo lỗi `Connecting…` → **giữ nút BOOT** trên ESP32
+   tới khi hiện `Writing at…`.
+3. Nạp xong, ESPHome tự hiện log. Đúng thì thấy:
    ```
-5. Mở web trên máy có tên `pg-demo-s5suc` → ô **cảm biến** hiện **ESP32-WiFi** và số cm.
+   [wifi] WiFi Connected!
+   [cloud] OK | CHUAN | 22.0cm | 100%
+   ```
+4. Mở web trên máy có tên `pg-demo-s5suc` → ô **cảm biến** hiện **ESP32-WiFi** và số cm.
+
+**Các lần sau** (sửa YAML rồi nạp lại) không cần cắm dây, ESP32 và máy tính chỉ cần chung WiFi:
+
+```bash
+py -3.11 -m esphome run postureguard.yaml --device postureguard.local
+```
+
+| Việc | Cách làm |
+|---|---|
+| Xem log | `py -3.11 -m esphome logs postureguard.yaml` |
+| Xem cảm biến trong mạng nhà | Mở `http://postureguard.local` |
+| Đổi WiFi mà không nạp lại | ESP32 không vào được WiFi ~1 phút sẽ phát WiFi **PostureGuard Setup** → điện thoại kết nối (mật khẩu `ap_password`) → chọn WiFi mới |
+| Module IR ra tín hiệu tương tự | Làm theo khối "adc" ở cuối `postureguard.yaml` |
+| Lỗi chứng chỉ HTTPS | Tạm đặt `verify_ssl: false` trong `postureguard.yaml` |
 
 ### 5.5 Hoạt động tự động
 
@@ -150,8 +173,8 @@ Trang web phải đang mở trên máy giữ camera.
 ## 6. Trình chiếu cho khách hàng
 
 1. Trên laptop trình chiếu: mở `/login` → **tên + PIN** → laptop giữ camera → **Thủ công → Bật Camera**.
-2. Bật ESP32 (nếu có). ESP32 cần bắt được WiFi tại chỗ — nếu khác WiFi đã nạp, dùng điểm phát
-   từ điện thoại với đúng tên/mật khẩu trong `secrets.h`.
+2. Bật ESP32 (nếu có). Tại chỗ khác WiFi đã nạp: đợi ~1 phút, ESP32 phát WiFi **PostureGuard Setup**
+   → dùng điện thoại kết nối vào và chọn WiFi tại chỗ (phần 5.4).
 3. Bấm **🖥️ → Tạo mã liên kết** → khách **quét QR** → khách xem video, điểm số, mô hình 3D.
 4. Khách muốn thử bằng điện thoại/iPad của mình: khách bấm **Dùng camera máy này**.
    Lấy lại: trên laptop bấm **Dùng camera máy này**.
@@ -212,8 +235,8 @@ python -m pip install -r requirements_edge.txt
 | "Đang xem camera của thiết bị khác" | Máy khác đang giữ camera → bấm **Dùng camera máy này** nếu muốn dùng máy này |
 | Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → tên + PIN (phần 3), hoặc quét mã liên kết từ máy khác đang mở |
 | "Mã liên kết sai hoặc đã hết hạn" | Tạo mã mới (mã sống 5 phút, dùng 1 lần) |
-| ESP32 `SAI DEVICE_TOKEN` | Sửa `secrets.h` cho giống hệt Render, nạp lại |
-| ESP32 `[WiFi] ❌` | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) |
-| ESP32 `Loi -1` / `-11` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |
-| Ô cảm biến "No Arduino" | `DEVICE_ID` trong firmware chưa giống tên máy trên web |
+| ESP32 `SAI DEVICE_TOKEN` | Sửa `device_token` trong `esphome/secrets.yaml` cho giống hệt Render, nạp lại |
+| ESP32 không vào WiFi | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) → chọn lại qua WiFi **PostureGuard Setup** |
+| ESP32 `Không gửi được` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |
+| Ô cảm biến "No Arduino" | `device_id` trong `esphome/postureguard.yaml` chưa giống tên máy trên web |
 | Chatbot báo lỗi | Kiểm tra `GROQ_API_KEY` trên Render → **Manual Deploy** |
