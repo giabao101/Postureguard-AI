@@ -78,7 +78,8 @@ class TestNav(unittest.TestCase):
         self.assertNotIn("overflow-x", nav_r)
         self.assertNotIn("max-width", nav_r)
         self.assertNotRegex(HTML, r"\.nav-r\{[^}]*overflow-x")      # kể cả trong @media
-        self.assertIn("min-height:44px", _css_rule(".nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset"))
+        self.assertIn("min-height:44px",
+                      _css_rule(".nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset,.nav-menu #wakeToggle"))
 
     def test_menu_dong_bang_esc_va_bam_ngoai(self):
         start = HTML.index("function initNavMenu(")
@@ -158,10 +159,10 @@ class TestWakeJsHooks(unittest.TestCase):
                        "var suspended",                                  # tick không đứng im khi ctx suspended
                        "ttsStartMs", "synthStuck",                       # watchdog TTS kẹt
                        "srCooldownMs: 1300",                             # 1,2–1,5 s sau TTS
-                       "get talking()"):                                 # dashboard hoãn lời nhắc tư thế
+                       "priority === 'alert'"):                          # hàng đợi giọng đọc dùng chung
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.src)
-        self.assertIn("PGWake.talking", HTML)
+        self.assertIn("PGWake.speak(text, {priority:'alert'})", HTML)   # lời nhắc tư thế đi qua hàng đợi chung
 
     def test_pill_cua_dashboard(self):
         self.assertIn("pill: 'wpill', pillText: 'wpt'", HTML)

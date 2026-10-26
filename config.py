@@ -44,6 +44,13 @@ class Config:
     REQUIRED_BAD_POSTURE_DURATION_SECONDS = 5.0
     ALERT_COOLDOWN_SECONDS = 10.0
 
+    # Cảnh báo theo điểm (posture_messages.WarningTracker) — giá trị mặc định, chỉnh trên dashboard
+    ALERT_SCORE_THRESHOLD = float(os.getenv("ALERT_SCORE_THRESHOLD", "80"))         # điểm < mức này là chưa tốt
+    ALERT_HOLD_SEC = float(os.getenv("ALERT_HOLD_SEC", "3"))                       # giữ bao lâu thì nhắc
+    GOOD_CONFIRM_SEC = float(os.getenv("GOOD_CONFIRM_SEC", "3"))                   # tốt bao lâu thì động viên
+    ALERT_REPEAT_COOLDOWN_SEC = float(os.getenv("ALERT_REPEAT_COOLDOWN_SEC", "30"))  # vẫn sai → nhắc lại sau
+    ALERT_IN_MANUAL = float(os.getenv("ALERT_IN_MANUAL", "0"))                     # 1 = nhắc cả khi thủ công
+
     XIAOZHI_WEBHOOK_URL = os.getenv("XIAOZHI_WEBHOOK_URL", "")
     ENABLE_BROWSER_AUDIO_TTS = True
     DEFAULT_ALERT_MESSAGE = "Bạn đang ngồi sai tư thế, chỉnh lại dáng ngồi thẳng lưng nhé."

@@ -311,7 +311,7 @@ class TestWakeJs(unittest.TestCase):
         for needle in ("webkitSpeechRecognition", "continuous = true", "interimResults = true",
                        "maxAlternatives = 1", "'vi-VN'", "AbortController", "createOscillator",
                        "navigator.vibrate", "/api/voice/ask", "/api/voice/turn", "X-Skip-Wake",
-                       "X-Followup", "fallbackToVad", "not-allowed", "service-not-allowed", "'network'",
+                       "X-Followup", "fallbackToVad", "not-allowed", "service-not-allowed", "srBackoffMs",
                        "speechSynthesis.cancel", "aria-live", "p95_ms", "onWake",
                        "X-Conversation", "openConversation", "closeConversation", "end_conversation",
                        "onConversation", "chưa trả lời được", "debug=1", "stop_speaking", "p50_ms",

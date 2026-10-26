@@ -18,13 +18,21 @@ import numpy as np
 
 import posture_algorithms as pa
 from camera_fsm import CameraFSM
+from posture_messages import WARNING_DEFAULTS
 
 DEFAULT_SETTINGS = {
     "required_duration": 5.0, "cooldown_sec": 10.0, "good_posture_duration": 3.0,
     "head_tilt": 14.0, "hunch_angle": 25.0, "slouch_drop": 0.25, "shoulder_tilt": 12.0,
     "trunk_lean": 18.0, "hip_tilt": 10.0, "elbow_max": 145.0, "elbow_min": 60.0,
     "too_close_ratio": 0.70, "too_close_factor": 1.30, "timer_duration": 45,
+    **WARNING_DEFAULTS,
 }
+# Action được tính là MỘT lần nhắc (đếm, bíp, đọc); alert quiet = đợt đã được "warning" nhắc rồi
+ALERT_KINDS = ("alert", "timer_alert", "warning")
+
+
+def is_alert(a) -> bool:
+    return a.kind in ALERT_KINDS and not getattr(a, "quiet", False)
 ACTIVE_WINDOW = 10.0          # có pose trong 10 giây gần nhất → coi trình duyệt đang giữ camera
 _METRIC_KEYS = ["head_tilt_deg", "neck_angle_deg", "shoulder_tilt_deg", "trunk_lean_deg", "hip_tilt_deg",
                 "elbow_angle_l_deg", "elbow_angle_r_deg", "posture_score", "head_tilt_signed_deg",
@@ -115,10 +123,10 @@ class BrowserEngine:
                                       else round(float(m.get(k, 0.0)), 3 if k == "head_rise_ratio" else 1))
                                   for k in _METRIC_KEYS}
             alerts, reason = list(res.alerts), res.summary
-        actions = self.fsm.on_frame(is_bad, person, alerts, reason, now=now)
+        actions = self.fsm.on_frame(is_bad, person, alerts, reason, now=now, score=res.score, metrics=res.metrics)
         with self.lock:
             for a in actions:
-                if a.kind in ("alert", "timer_alert"):
+                if is_alert(a):
                     self.stats["total_alerts"] += 1
         return {
             "score": res.score, "is_bad": is_bad, "person": person, "alerts": alerts,
@@ -133,7 +141,7 @@ class BrowserEngine:
     def _count(self, actions):
         with self.lock:
             for a in actions:
-                if a.kind in ("alert", "timer_alert"):
+                if is_alert(a):
                     self.stats["total_alerts"] += 1
         return actions
 
@@ -175,4 +183,5 @@ class BrowserEngine:
                                              - (self._clock() - self.fsm.last_alert_time)), 0)
                 if math.isfinite(self.fsm.last_alert_time) else 0.0,
             )
+        s.update(self.fsm.warnings.snapshot())         # khoá mới: alert_text, alert_code, warning_active
         return s

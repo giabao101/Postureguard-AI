@@ -8,8 +8,16 @@
  *   followup ──"tạm biệt / thôi"──► listening (chào ngắn)
  *   followup ──im lặng CFG.convIdleMs (28 s)──► listening (tiếng "tút" nhỏ, không đọc gì)
  *   "im đi / dừng lại / stop" → chỉ dừng ĐỌC, phiên vẫn mở.
- *   Trạng thái: off · starting · listening · wake · recording · thinking · speaking · followup
- *               · paused · offline · error
+ *   Trạng thái: off · needperm · starting · listening · wake · recording · thinking · speaking
+ *               · followup · paused · offline · error
+ *
+ * TỰ BẬT KHI VÀO TRANG (không cần bấm nút mic) — autoStart():
+ *   quyền micro 'granted' → enable() ngay;  'prompt'/không rõ → dải nhắc + bật ở thao tác ĐẦU TIÊN bất kỳ
+ *   (pointerdown / touchstart / keydown / scroll, passive, một lần);  'denied' → dải nhắc cách cho phép;
+ *   người dùng đã chủ động tắt (pg_wake_on = '0') → để yên, bật lại trong menu ⚙️.
+ *   Trình duyệt chặn chuông + giọng đọc tới khi trang có một thao tác → vẫn nghe và trả lời bằng chữ,
+ *   nhắc "chạm một lần", câu bị chặn được đọc lại ngay ở lần chạm đó.
+ * Tab ẩn → pause('hidden'); mic khung chat → pause('manual-mic') (dừng recorder + huỷ lượt đang chờ).
  *   Trong phiên: KHÔNG cần lặp wake word; mỗi lượt xong và mỗi khi bắt đầu nói đều gia hạn phiên.
  *   Ngoài phiên: không có wake word → KHÔNG gửi gì lên server (trừ khi nhận dạng đang khởi động lại
  *   đúng lúc người dùng bắt đầu nói — khi đó gửi bản ghi âm để server tìm wake word, không bỏ lỡ).
@@ -18,22 +26,26 @@
  * ① "sr" — có SpeechRecognition (Chrome/Edge desktop & Android): nhận wake word ngay trên máy,
  *    câu hỏi đã thành chữ → /api/voice/ask (bỏ Whisper). Câu mà nhận dạng bị lỡ đầu (ví dụ nói
  *    ngay khi máy vừa đọc xong) → gửi bản ghi âm đầy đủ tới /api/voice/turn (X-Skip-Wake).
- * ② "vad" — dự phòng (Safari iOS, Firefox, hoặc SpeechRecognition lỗi not-allowed / network /
- *    service-not-allowed / audio-capture): VAD năng lượng → /api/voice/turn, server tìm wake word;
+ * ② "vad" — dự phòng (Safari iOS, Firefox, SpeechRecognition bị chặn not-allowed / service-not-allowed,
+ *    hoặc hỏng 5 lần liên tiếp): VAD năng lượng → /api/voice/turn, server tìm wake word;
  *    trong phiên gửi kèm "X-Conversation: 1" (quyết định lúc BẮT ĐẦU nói, không phải lúc gửi).
+ *    Nhận dạng tự dừng → bật lại ngay; lỗi liên tiếp → lùi 300 ms → 1 s → 3 s.
  *
  * Chống tự nghe: tắt nhận dạng khi TTS phát, bỏ kết quả nghe được trong lúc đó, bật lại sau ~1,3 s.
  * TTS kẹt (Chrome không gọi onstart/onend) → watchdog tự huỷ, nghe tiếp — không bao giờ treo ở "Đang trả lời".
- * Bật lại tự động khi tải trang chỉ sau thao tác chạm/bấm đầu tiên (Chrome chặn âm thanh và giọng đọc
- * trước đó → trước đây trợ lý "nghe" nhưng im lặng).
+ * HÀNG ĐỢI GIỌNG ĐỌC DÙNG CHUNG: trả lời trợ lý, trả lời chat, cảnh báo tư thế (ưu tiên: chèn sau câu
+ *   đang đọc, hoãn ≤ 2 s nếu người dùng đang nói) → không cắt lời nhau, không tự nghe chính mình.
  * Ngắt lời: to hơn nhiễu nền ×3,5 trong ≥ 250 ms → huỷ TTS + huỷ request (AbortController) → nghe.
  * Không bao giờ nuốt câu hỏi trong phiên: server không hiểu / lỗi / mạng rớt → nói câu xin lỗi ngắn.
- * Gỡ lỗi: mở trang với ?debug=1 → console in từng lượt {text, intent, action, reply, ms}.
+ * Ngoài phiên, server báo near_wake (Whisper nghe "sin chào") → "chưa nghe rõ, gọi lại nhé".
+ * Gỡ lỗi: ?debug=1 → console in từng lượt {text, intent, action, ms}, p50/p95 và mỗi lần đổi trạng thái:
+ *   quyền micro, engine (SR/VAD), lần wake gần nhất, lỗi gần nhất, số lượt (PGWake.debugInfo()).
  *
  * API: PGWake.init(hooks), toggle(), enable(), disable(), pause(lý_do), resume(lý_do),
- *      speak(text), stop(), endConversation(), state, mode, conversation, talking, metrics, _detectWake(text)
- * hooks: pill, pillText, onWake(), onConversation(open, lý_do), onState(state, text), onUserText(t),
- *        onReply(t), onAction(a, data), onStop(), pickVoice(lang), readMath(), isMuted(), lang, apiBase
+ *      speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}), stop(), endConversation(),
+ *      debugInfo(), state, mode, enabled, userOff, conversation, talking, metrics, _detectWake(text)
+ * hooks: pill, pillText, onWake(), onConversation(open, lý_do), onState(state, text, hint), onBanner(kind, text),
+ *        onUserText(t), onReply(t), onAction(a, data), onStop(), pickVoice(lang), readMath(), isMuted(), lang, apiBase
  */
 (function () {
   'use strict';
@@ -56,7 +68,11 @@
     convIdleMs: 28000,    // phiên hội thoại tự đóng sau chừng này im lặng (server có thể đổi)
     wakeLockMs: 1200,     // chống kích hoạt trùng
     graceMs: 600,         // chờ kết quả văn bản trước khi gửi âm thanh
-    srRetryMs: 60000,     // lỗi mạng của SpeechRecognition → thử lại sau 60 giây
+    srRetryMs: 60000,     // SpeechRecognition hỏng liên tục → dùng VAD, thử lại sau 60 giây
+    srBackoffMs: [300, 1000, 3000],   // bật lại nhận dạng sau khi nó dừng: lùi dần khi lỗi liên tiếp
+    srMaxFails: 5,        // lỗi liên tiếp tối đa trước khi chuyển sang VAD
+    srQuickFailMs: 1500,  // phiên nhận dạng chết sớm hơn chừng này → tính là lỗi
+    alertDeferMs: 2000,   // cảnh báo tư thế chờ tối đa chừng này nếu người dùng đang nói dở
     fuzzy: 0.82
   };
 
@@ -82,23 +98,26 @@
   var BYES = ['Tạm biệt bạn, cần gì cứ gọi mình nhé!', 'Ok, mình nghỉ đây. Cần thì gọi "Xin chào" nhé.'];
   var SORRY = 'Mình chưa trả lời được, bạn nói lại giúp mình nhé.';
   var SORRY_NET = 'Mạng đang chập chờn nên mình chưa trả lời được, bạn hỏi lại giúp mình nhé.';
+  var SORRY_WAKE = 'Mình chưa nghe rõ, bạn gọi "Xin chào" lại giúp mình nhé.';
 
-  // Chữ ngắn trên nút mic (vừa thanh điều hướng điện thoại); giải thích dài nằm trong title.
+  // Chữ trên nút mic (nút tự cắt "…" khi hẹp); giải thích dài nằm trong title.
   var STATE_TEXT = {
-    off: 'Mic tắt',
+    off: 'Trợ lý tắt',
+    needperm: 'Cần quyền micro (chạm để bật)',
     starting: 'Đang bật mic…',
-    listening: 'Chờ "Xin chào"',
+    listening: 'Đang nghe — nói Xin chào',
     wake: 'Đang nghe…',
-    followup: 'Hỏi tiếp đi',
+    followup: 'Đang hội thoại',
     recording: 'Đang nghe bạn…',
     thinking: 'Đang nghĩ…',
     speaking: 'Đang trả lời',
     paused: 'Tạm dừng',
     offline: 'Mất mạng',
-    error: 'Lỗi mic'
+    error: 'Lỗi micro'
   };
   var STATE_HINT = {
-    off: 'Mic tắt — chạm để bật trợ lý giọng nói rảnh tay',
+    off: 'Trợ lý giọng nói đang tắt — chạm để bật (hoặc bật trong menu ⚙️)',
+    needperm: 'Chạm vào bất kỳ đâu trên trang để cho phép micro và bật trợ lý giọng nói',
     starting: 'Đang xin quyền và bật micro',
     listening: 'Đang chờ — nói "Xin chào" hoặc "Trợ lý ơi" để gọi trợ lý',
     wake: 'Đã nghe thấy tên — bạn hỏi đi',
@@ -111,7 +130,7 @@
     error: 'Micro gặp lỗi'
   };
   var STATE_CLASS = {
-    off: 'pill', starting: 'pill p-a', listening: 'pill p-g', wake: 'pill p-g p-conv', followup: 'pill p-g p-conv',
+    off: 'pill', needperm: 'pill p-a', starting: 'pill p-a', listening: 'pill p-g', wake: 'pill p-g p-conv', followup: 'pill p-g p-conv',
     recording: 'pill p-a', thinking: 'pill p-a', speaking: 'pill p-a', paused: 'pill',
     offline: 'pill p-r', error: 'pill p-r'
   };
@@ -130,6 +149,12 @@
     conv: { open: false, until: 0, idleMs: 28000, turns: 0 },
     // SpeechRecognition
     sr: null, srOn: false, srReadyAt: 0, srTimer: null, srIgnoreUntil: 0, srRetryAt: 0, lastInterimAt: 0,
+    srFails: 0, srErr: '',
+    // tự bật / chẩn đoán (?debug=1)
+    userOff: false, armed: false, permState: 'chưa hỏi', audioBlocked: false, blockedText: '',
+    lastWakeAt: null, lastError: '', banner: '',
+    // hàng đợi giọng đọc dùng chung (trả lời + cảnh báo tư thế)
+    ttsGroup: 0, currentGroup: 0,
     // phối hợp văn bản ↔ âm thanh trong một câu
     vadPending: false, turnConsumed: false, pendingSrText: '', forceAudio: false,
     uttInConv: false, uttSrLate: false,
@@ -305,6 +330,53 @@
     }
     if (txt && txt.textContent !== label) txt.textContent = label;
     if (S.hooks.onState) { try { S.hooks.onState(st, label, hint); } catch (e) {} }
+    if (DEBUG && st !== 'followup') dbg('trạng thái →', st, debugInfo());
+  }
+
+  /** Thông tin chẩn đoán (?debug=1 in ra mỗi lần đổi trạng thái; PGWake.debugInfo() gọi tay). */
+  function debugInfo() {
+    var sum = metricsSummary();
+    return { quyền_micro: S.permState, engine: S.enabled ? (S.mode === 'sr' ? 'SpeechRecognition' : 'VAD') : 'tắt',
+             trạng_thái: S.state, phiên_mở: S.conv.open, số_lượt: S.metrics.length,
+             wake_gần_nhất: S.lastWakeAt, lỗi_gần_nhất: S.lastError || null, nhận_dạng_lỗi_liên_tiếp: S.srFails,
+             âm_thanh_bị_chặn: S.audioBlocked, p50_ms: sum.p50_ms, p95_ms: sum.p95_ms };
+  }
+
+  /**
+   * Dải nhắc một dòng đầu trang (dashboard vẽ qua hook onBanner). kind:
+   *   'arm'    — chưa cấp quyền: chạm bất kỳ đâu để bật
+   *   'denied' — trình duyệt chặn micro
+   *   'audio'  — đã nghe được nhưng trình duyệt chặn âm thanh tới khi có một lần chạm
+   *   ''       — ẩn
+   */
+  var BANNER_TEXT = {
+    arm: 'Chạm vào bất kỳ đâu để bật trợ lý giọng nói',
+    denied: 'Trình duyệt đang chặn micro — bấm biểu tượng ổ khoá cạnh địa chỉ trang để cho phép',
+    audio: 'Chạm vào trang một lần để nghe chuông và giọng trả lời của trợ lý'
+  };
+  function banner(kind) {
+    if (S.banner === kind) return;
+    S.banner = kind;
+    if (S.hooks.onBanner) { try { S.hooks.onBanner(kind, kind ? BANNER_TEXT[kind] : ''); } catch (e) {} }
+  }
+
+  /** Trình duyệt chặn âm thanh khi trang chưa có thao tác nào → nhắc chạm một lần, giữ câu để đọc lại. */
+  function noteAudioBlocked(text) {
+    S.audioBlocked = true;
+    if (text) S.blockedText = text;
+    S.lastError = 'Trình duyệt chặn âm thanh (chưa có thao tác trên trang)';
+    banner('audio');
+  }
+
+  /** Thao tác đầu tiên của người dùng: mở khoá AudioContext + đọc lại câu vừa bị chặn. */
+  function unlockAudio() {
+    if (S.ctx && S.ctx.state === 'suspended') { try { S.ctx.resume(); } catch (e) {} }
+    if (!S.audioBlocked) return;
+    S.audioBlocked = false;
+    if (S.banner === 'audio') banner('');
+    var t = S.blockedText;
+    S.blockedText = '';
+    if (t) say(t, touchConversation);
   }
 
   /** Trạng thái lúc rảnh: trong phiên → "Hỏi tiếp đi" + đếm ngược; ngoài phiên → chờ wake word. */
@@ -436,6 +508,10 @@
     openConversation(0);
     if (t < S.wakeLockUntil) return;
     S.wakeLockUntil = t + CFG.wakeLockMs;
+    S.lastWakeAt = new Date().toLocaleTimeString('vi-VN');
+    // Trang chưa có thao tác nào → trình duyệt chặn chuông + giọng đọc: nhắc chạm một lần
+    var ua = navigator.userActivation;
+    if ((ua && !ua.hasBeenActive) || (S.ctx && S.ctx.state === 'suspended')) noteAudioBlocked('');
     abortPending();
     if (ttsBusy()) cancelSpeech();
     chime();
@@ -523,12 +599,26 @@
       r.continuous = true;
       r.interimResults = true;
       r.maxAlternatives = 1;
+      var startedAt = now();
+      S.srErr = '';
       r.onstart = function () { S.srReadyAt = now(); };
       r.onresult = onSRResult;
       r.onerror = onSRError;
       r.onend = function () {
         S.srOn = false; S.sr = null; S.srReadyAt = 0;
-        if (S.mode === 'sr' && S.enabled) scheduleSR(250);
+        if (S.mode !== 'sr' || !S.enabled) return;
+        // Chrome tự kết thúc phiên nhận dạng định kỳ → bật lại ngay. Kết thúc vì lỗi hoặc chết sớm
+        // (< srQuickFailMs) → lùi dần 300 ms → 1 s → 3 s; 5 lần liên tiếp → dùng VAD, 60 s sau thử lại.
+        var failed = !!S.srErr || now() - startedAt < CFG.srQuickFailMs;
+        S.srFails = failed ? S.srFails + 1 : 0;
+        if (S.srFails >= CFG.srMaxFails) {
+          console.info('[Wake] SpeechRecognition hỏng ' + S.srFails + ' lần liên tiếp (' + (S.srErr || 'tự dừng') +
+                       ') → dùng đường dự phòng VAD, sẽ thử lại sau');
+          S.srFails = 0;
+          fallbackToVad(true);
+          return;
+        }
+        scheduleSR(failed ? CFG.srBackoffMs[Math.min(S.srFails - 1, CFG.srBackoffMs.length - 1)] : CFG.srBackoffMs[0]);
       };
       r.start();
       S.sr = r;
@@ -539,13 +629,20 @@
     }
   }
 
-  /** Lỗi nghiêm trọng của SpeechRecognition → chuyển sang luồng VAD (vẫn hội thoại bình thường). */
+  /**
+   * Lỗi SpeechRecognition. 'no-speech' / 'aborted' là bình thường (onend tự bật lại, không tính lỗi).
+   * CHỈ 'not-allowed' / 'service-not-allowed' dừng hẳn nhận dạng → VAD. Lỗi khác (network,
+   * audio-capture…) → onend thử lại có backoff.
+   */
   function onSRError(e) {
     var err = (e && e.error) || '';
-    if (err === 'no-speech' || err === 'aborted') return;            // bình thường, onend tự bật lại
-    if (['not-allowed', 'service-not-allowed', 'network', 'audio-capture', 'language-not-supported'].indexOf(err) >= 0) {
-      console.info('[Wake] SpeechRecognition lỗi "' + err + '" → dùng đường dự phòng (VAD + server)');
-      fallbackToVad(err === 'network');
+    if (err === 'no-speech' || err === 'aborted') return;
+    S.srErr = err || 'lỗi lạ';
+    S.lastError = 'SpeechRecognition: ' + S.srErr;
+    dbg('SpeechRecognition lỗi', S.srErr);
+    if (err === 'not-allowed' || err === 'service-not-allowed') {
+      console.info('[Wake] SpeechRecognition bị chặn ("' + err + '") → dùng đường dự phòng (VAD + server)');
+      fallbackToVad(false);
     }
   }
 
@@ -563,6 +660,7 @@
     if (!res || !res[0]) return;
     var text = res[0].transcript || '';
     if (!text.trim()) return;
+    S.srFails = 0;                                                    // nhận dạng đang chạy tốt
     if (!res.isFinal) S.lastInterimAt = now();
     handleTranscript(text, !!res.isFinal);
   }
@@ -911,6 +1009,11 @@
         var sorry = res.error || SORRY;
         if (S.hooks.onReply) { try { S.hooks.onReply(sorry); } catch (e) {} }
         say(sorry, touchConversation);
+      } else if (res.near_wake) {
+        // Ngoài phiên, Whisper nghe GẦN giống tên gọi ("sin chào") → người dùng đã gọi mà nghe sai:
+        // xin lỗi ngắn thay vì nuốt lượt (câu nói vu vơ khác vẫn im lặng)
+        if (S.hooks.onReply) { try { S.hooks.onReply(SORRY_WAKE); } catch (e) {} }
+        say(SORRY_WAKE, null);
       } else {
         setRestingState();                                            // không có wake word → im lặng
       }
@@ -966,8 +1069,19 @@
     return out;
   }
 
-  function say(text, onDone, onStart) {
-    if (!text || (S.hooks.isMuted && S.hooks.isMuted()) || !window.speechSynthesis) {
+  /**
+   * Hàng đợi giọng đọc DÙNG CHUNG cho trả lời của trợ lý, trả lời chat và cảnh báo tư thế.
+   * text: chuỗi, hoặc mảng đoạn [{text, lang:'vi'|'en'}] (đọc song ngữ).
+   * opts.priority === 'alert': chèn ngay SAU câu đang đọc dở (không cắt lời), TRƯỚC các câu chờ khác.
+   * opts.ignoreMute: bỏ qua nút tắt giọng đọc của khung chat (lời nhắc tư thế có công tắc riêng).
+   * Mọi câu đều đi qua đây nên cơ chế chống tự nghe (tắt nhận dạng khi đọc, chờ 1,3 s) áp dụng cho tất cả.
+   */
+  function say(text, onDone, onStart, opts) {
+    opts = opts || {};
+    var parts = (Array.isArray(text) ? text : [{ text: text }])
+      .filter(function (p) { return p && p.text && String(p.text).trim(); });
+    var muted = !opts.ignoreMute && S.hooks.isMuted && S.hooks.isMuted();
+    if (!parts.length || muted || !window.speechSynthesis) {
       if (onStart) onStart();
       if (onDone) onDone();
       S.ttsEndAt = now();
@@ -975,11 +1089,35 @@
       return;
     }
     stopSR();                                    // chống tự nghe: tắt nhận dạng TRƯỚC khi máy nói
-    var chunks = splitSentences(text);
-    chunks.forEach(function (c, i) {
-      S.ttsQueue.push({ text: c, onStart: i === 0 ? onStart : null, onDone: i === chunks.length - 1 ? onDone : null });
+    var group = ++S.ttsGroup, chunks = [];
+    parts.forEach(function (p) {
+      splitSentences(p.text).forEach(function (c) { chunks.push({ text: c, lang: p.lang || '' }); });
     });
+    var items = chunks.map(function (c, i) {
+      return { text: c.text, lang: c.lang, group: group, alert: opts.priority === 'alert',
+               onStart: i === 0 ? onStart : null, onDone: i === chunks.length - 1 ? onDone : null };
+    });
+    if (opts.priority === 'alert') {
+      var at = 0;                                // sau phần còn lại của câu đang đọc, trước câu khác
+      while (at < S.ttsQueue.length && S.ttsQueue[at].group === S.currentGroup) at++;
+      S.ttsQueue.splice.apply(S.ttsQueue, [at, 0].concat(items));
+    } else {
+      S.ttsQueue = S.ttsQueue.concat(items);
+    }
     if (!S.ttsActive) nextUtterance();
+  }
+
+  /**
+   * Cảnh báo tư thế: KHÔNG cắt lời người dùng — đang nói dở (VAD đang ghi / vừa có kết quả nhận dạng
+   * tạm) thì hoãn, tối đa CFG.alertDeferMs, rồi chèn vào hàng đợi với ưu tiên cao.
+   */
+  function speakAlert(text, opts) {
+    var t0 = now();
+    (function attempt() {
+      var userTalking = S.inUtter || (S.lastInterimAt && now() - S.lastInterimAt < 700);
+      if (userTalking && now() - t0 < CFG.alertDeferMs) { setTimeout(attempt, 200); return; }
+      say(text, opts && opts.onDone, null, { priority: 'alert', ignoreMute: true });
+    })();
   }
 
   /**
@@ -992,17 +1130,20 @@
     var item = retryItem || S.ttsQueue.shift();
     if (!item) {
       S.ttsActive = false;
+      S.currentGroup = 0;
       onTtsEnded();
       return;
     }
     S.ttsActive = true;
+    S.currentGroup = item.group;
     var u = new SpeechSynthesisUtterance(item.text);
-    var isVi = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(item.text) ||
-               !/\b(the|is|are|you|and)\b/i.test(item.text);
+    var isVi = item.lang ? item.lang === 'vi' :
+      (/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(item.text) ||
+       !/\b(the|is|are|you|and)\b/i.test(item.text));
     u.lang = isVi ? 'vi-VN' : 'en-US';
     var v = S.hooks.pickVoice ? S.hooks.pickVoice(isVi ? 'vi' : 'en') : null;
     if (v) u.voice = v;
-    u.rate = 1.05;
+    u.rate = item.alert ? 1.0 : 1.05;
     S.currentUtter = u;                       // giữ tham chiếu, tránh bị GC huỷ giữa chừng (Chrome)
     var finished = false, started = false, watchdog = null;
     function settle() {
@@ -1044,7 +1185,11 @@
       watchdog = setTimeout(stuck, 4000 + item.text.length * CFG.ttsMsPerChar);
     };
     u.onend = done;
-    u.onerror = done;
+    u.onerror = function (e) {
+      // Chrome chặn giọng đọc khi trang chưa có thao tác nào → giữ câu, đọc lại ở lần chạm đầu tiên
+      if (e && e.error === 'not-allowed') noteAudioBlocked(item.text);
+      done();
+    };
     watchdog = setTimeout(stuck, CFG.ttsStartMs);
     try { window.speechSynthesis.resume(); window.speechSynthesis.speak(u); } catch (e) { done(); }
   }
@@ -1052,15 +1197,18 @@
   // ═══════════════════════════════════════════════════════════════════════════
   //  BẬT / TẮT
   // ═══════════════════════════════════════════════════════════════════════════
-  /** Chỉ mở micro khi người dùng bấm bật (hoặc đã bật trước đó và quyền mic còn hiệu lực). */
   function enable() {
     if (S.enabled) return Promise.resolve(true);
     if (S.starting) return S.starting;          // đang xin quyền mic → không mở 2 luồng
+    disarm();
+    S.userOff = false;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setState('error', '', micErrorText(null));
+      S.lastError = micErrorText(null);
+      setState('error', '', S.lastError);
       return Promise.resolve(false);
     }
     if (!window.MediaRecorder) {
+      S.lastError = 'Trình duyệt chưa hỗ trợ ghi âm';
       setState('error', 'Không ghi âm được', 'Trình duyệt chưa hỗ trợ ghi âm, bạn dùng Chrome, Edge hoặc Safari mới nhất nhé.');
       return Promise.resolve(false);
     }
@@ -1069,6 +1217,7 @@
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     }).then(function (stream) {
       S.stream = stream;
+      S.permState = 'granted';
       var Ctx = window.AudioContext || window.webkitAudioContext;
       S.ctx = new Ctx();
       var src = S.ctx.createMediaStreamSource(stream);
@@ -1079,40 +1228,107 @@
       if (S.ctx.state === 'suspended') S.ctx.resume();
       S.mime = pickMime();
       S.enabled = true;
+      S.srFails = 0;
       S.mode = srClass() ? 'sr' : 'vad';
-      startRecorder();
+      if (!externallyBusy()) startRecorder();
       S.timer = setInterval(tick, CFG.frameMs);
       if (S.mode === 'sr') startSR();
       else console.info('[Wake] Trình duyệt không có SpeechRecognition → dùng đường dự phòng (VAD + server)');
       store('pg_wake_on', '1');
       S.starting = null;
+      if (S.banner !== 'audio') banner('');
       setState('listening');
       return true;
     }).catch(function (err) {
       console.warn('[Wake] Không bật được mic:', err && err.name);
       S.starting = null;
-      setState('error', '', micErrorText(err));
+      S.lastError = micErrorText(err);
+      var n = (err && err.name) || '';
+      if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
+        S.permState = 'denied';
+        banner('denied');
+        setState('error', 'Cần quyền micro', S.lastError);
+      } else {
+        setState('error', '', S.lastError);
+      }
       return false;
     });
     return S.starting;
   }
 
-  function disable() {
+  /** userAction=true: người dùng CHỦ ĐỘNG tắt → ghi nhớ, lần sau vào trang KHÔNG tự bật. */
+  function disable(userAction) {
     closeConversation('off');
+    disarm();
     S.enabled = false;
     stopSR();
     abortPending();
     cancelSpeech();
     if (S.timer) { clearInterval(S.timer); S.timer = null; }
-    if (S.rec && S.rec.state !== 'inactive') { S.rec._keep = false; try { S.rec.stop(); } catch (e) {} }
-    S.rec = null;
+    stopRecorder();
     if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); });
     S.stream = null;
     if (S.ctx) { try { S.ctx.close(); } catch (e) {} }
     S.ctx = S.analyser = null;
-    S.inUtter = S.busy = false;
-    store('pg_wake_on', '0');
+    S.inUtter = S.busy = S.quiet = false;
+    if (userAction !== false) { S.userOff = true; store('pg_wake_on', '0'); banner(''); }
     setState('off');
+  }
+
+  function stopRecorder() {
+    var old = S.rec;
+    S.rec = null;
+    if (old && old.state !== 'inactive') { old._keep = false; try { old.stop(); } catch (e) {} }
+  }
+
+  // ── TỰ BẬT KHI VÀO TRANG (không cần bấm nút mic) ──────────────────────────────
+  function armEvents() {        // tạo lúc dùng (không chạm `document` khi nạp file → chạy được trong test Node)
+    return [[document, 'pointerdown'], [document, 'touchstart'], [document, 'keydown'], [window, 'scroll']];
+  }
+  function onFirstInteraction() {
+    disarm();
+    if (!S.enabled && !S.userOff) enable();
+  }
+  /** Chưa có quyền micro: chờ thao tác ĐẦU TIÊN bất kỳ trên trang (chỉ một lần) rồi bật. */
+  function arm() {
+    if (S.armed || S.enabled || S.userOff) return;
+    S.armed = true;
+    armEvents().forEach(function (p) { p[0].addEventListener(p[1], onFirstInteraction, { passive: true, capture: true }); });
+    setState('needperm');
+    banner('arm');
+  }
+  function disarm() {
+    if (!S.armed) return;
+    S.armed = false;
+    armEvents().forEach(function (p) { p[0].removeEventListener(p[1], onFirstInteraction, { passive: true, capture: true }); });
+  }
+  /**
+   * Quyền micro: 'granted' → bật NGAY (không chờ bấm); 'prompt' / không rõ → chờ một chạm bất kỳ;
+   * 'denied' → dải nhắc cách cho phép. Người dùng đã chủ động tắt (pg_wake_on = '0') → để yên.
+   */
+  function autoStart() {
+    if (store('pg_wake_on') === '0') { S.userOff = true; setState('off'); return; }
+    var q = (navigator.permissions && navigator.permissions.query)
+      ? navigator.permissions.query({ name: 'microphone' }).then(function (p) {
+          p.onchange = function () {                     // người dùng đổi quyền trong cài đặt trình duyệt
+            S.permState = p.state;
+            if (p.state === 'granted' && !S.enabled && !S.userOff) enable();
+          };
+          return p.state;
+        }).catch(function () { return 'không rõ'; })
+      : Promise.resolve('không rõ');
+    q.then(function (st) {
+      S.permState = st;
+      if (S.enabled || S.starting || S.userOff) return;
+      if (st === 'granted') { enable(); return; }
+      if (st === 'denied') {
+        S.lastError = micErrorText({ name: 'NotAllowedError' });
+        banner('denied');
+        setState('error', 'Cần quyền micro', S.lastError);
+        return;
+      }
+      arm();
+    });
   }
 
   function init(hooks) {
@@ -1127,60 +1343,72 @@
       pill.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
     }
     if (txt) txt.setAttribute('aria-live', 'polite');   // trình đọc màn hình báo trạng thái
-    // iOS/Safari: AudioContext chỉ chạy sau thao tác chạm
-    document.addEventListener('touchend', function () { if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); }, { passive: true });
-    document.addEventListener('click', function () { if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); });
+    // Thao tác bất kỳ: mở khoá AudioContext (iOS/Safari, Chrome) + đọc lại câu bị chặn
+    ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) {
+      document.addEventListener(ev, unlockAudio, { passive: true, capture: true });
+    });
     window.addEventListener('offline', function () { if (S.enabled) setState('offline'); });
     window.addEventListener('online', function () {
       if (!S.enabled) return;
       setRestingState();
       if (S.mode === 'vad' && srClass()) { S.srRetryAt = 0; S.mode = 'sr'; scheduleSR(0); }
     });
-    if (DEBUG) console.info('[Wake] Chế độ gỡ lỗi bật (?debug=1): in từng lượt hội thoại ra console');
+    // Tab ẩn → tạm dừng nghe (trình duyệt cũng tự dừng nhận dạng); quay lại → nghe tiếp
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) pause('hidden'); else resume('hidden');
+    });
+    if (DEBUG) console.info('[Wake] Chế độ gỡ lỗi bật (?debug=1): in từng lượt hội thoại + trạng thái ra console');
     setState('off');
-    // Tự bật lại nếu lần trước người dùng đã bật VÀ quyền mic đã được cấp sẵn.
-    // NGUYÊN NHÂN GỐC lỗi "gọi được nhưng im lặng": trước đây bật ngay khi tải trang, lúc trang chưa có
-    // thao tác nào → Chrome giữ AudioContext ở trạng thái suspended (không chuông, tick() đứng im)
-    // và chặn speechSynthesis.speak (không đọc câu trả lời). Giờ chờ cú chạm / phím đầu tiên.
-    if (store('pg_wake_on') === '1' && navigator.permissions && navigator.permissions.query) {
-      navigator.permissions.query({ name: 'microphone' }).then(function (p) {
-        if (p.state !== 'granted' || S.enabled) return;
-        var ua = navigator.userActivation;
-        if (!ua || ua.hasBeenActive) { enable(); return; }
-        setState('off', 'Chạm để bật mic',
-                 'Chạm vào trang hoặc nhấn phím bất kỳ để bật lại trợ lý giọng nói (trình duyệt chặn âm thanh trước thao tác đầu tiên)');
-        var evs = ['pointerdown', 'keydown'];
-        var go = function () {
-          evs.forEach(function (ev) { document.removeEventListener(ev, go, true); });
-          if (!S.enabled && store('pg_wake_on') === '1') enable();
-        };
-        evs.forEach(function (ev) { document.addEventListener(ev, go, true); });
-      }).catch(function () {});
-    }
+    autoStart();
   }
 
-  function toggle() { return S.enabled ? (disable(), Promise.resolve(false)) : enable(); }
+  /** Nút mic / menu ⚙️: bật ↔ tắt (tắt bằng tay được ghi nhớ). */
+  function toggle() { return S.enabled ? (disable(true), Promise.resolve(false)) : enable(); }
+
+  /**
+   * Tạm dừng nghe vì lý do `why` ('manual-mic' = đang dùng mic của khung chat, 'hidden' = tab ẩn).
+   * Dừng nhận dạng + recorder (không bao giờ có 2 luồng cùng ghi âm), huỷ lượt đang chờ server.
+   */
+  function pause(why) {
+    S.pauses[why || 'x'] = true;
+    stopSR();
+    stopRecorder();
+    S.inUtter = S.vadPending = false;
+    S.speechMs = 0;
+    if (why === 'manual-mic') { abortPending(); S.busy = S.quiet = false; }
+  }
+
+  function resume(why) {
+    S.pauses[why || 'x'] = false;
+    if (!S.enabled || externallyBusy()) return;
+    S.ttsEndAt = now();
+    touchConversation();
+    restartRecorder(null);
+    if (S.mode === 'sr') { S.srFails = 0; scheduleSR(CFG.srCooldownMs); }
+    setRestingState();
+  }
 
   window.PGWake = {
-    init: init, enable: enable, disable: disable, toggle: toggle,
-    pause: function (why) { S.pauses[why || 'x'] = true; stopSR(); },
-    resume: function (why) {
-      S.pauses[why || 'x'] = false;
-      S.ttsEndAt = now();
-      touchConversation();
-      restartRecorder(null);
-      if (S.mode === 'sr') scheduleSR(CFG.srCooldownMs);
+    init: init, enable: enable, disable: function () { disable(true); }, toggle: toggle,
+    pause: pause, resume: resume,
+    /** speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}) — hàng đợi giọng đọc dùng chung */
+    speak: function (text, opts) {
+      opts = opts || {};
+      if (opts.priority === 'alert') speakAlert(text, opts);
+      else say(text, opts.onDone || null, null, opts);
     },
-    speak: function (text) { say(text, null); },
     stop: stopSpeaking,
     endConversation: function () { endConversation(false); setRestingState(); },
+    debugInfo: debugInfo,
     get state() { return S.state; },
     get mode() { return S.mode; },
+    get enabled() { return S.enabled; },
+    get userOff() { return S.userOff; },
     get conversation() {
       return { open: S.conv.open, turns: S.conv.turns,
                remaining_ms: S.conv.open ? Math.max(0, Math.round(S.conv.until - now())) : 0 };
     },
-    /** Đang hội thoại / chờ AI / đang đọc → dashboard hoãn lời nhắc tư thế để không cắt ngang. */
+    /** Đang hội thoại / chờ AI / đang đọc. */
     get talking() { return S.enabled && (S.conv.open || S.busy || S.ttsActive); },
     get metrics() { return metricsSummary(); },
     _detectWake: detectWake,

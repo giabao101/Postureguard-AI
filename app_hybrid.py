@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from config import Config
 from pose_detector import PostureDetector
 from camera_fsm import CameraFSM
+from posture_messages import WARNING_DEFAULTS
 from dashboard_html import DASHBOARD_HTML
 from api_common import create_common_router, sse_response
 import hardware
@@ -64,6 +65,7 @@ user_settings = {
     "too_close_ratio": float(Config.TOO_CLOSE_SHOULDER_RATIO),
     "too_close_factor": 1.30,
     "timer_duration": 45,
+    **WARNING_DEFAULTS,          # cảnh báo theo điểm: ngưỡng, giữ bao lâu, động viên, nhắc lại
 }
 fsm = CameraFSM(settings=user_settings)
 
@@ -180,31 +182,40 @@ _alert_queue: queue.Queue = queue.Queue(maxsize=8)
 def _alert_worker():
     """Ghi SQLite + chờ buzzer + đọc lời nhắc. Chạy thread riêng nên không chặn camera/API."""
     while True:
-        kind, alert_types, reason, score = _alert_queue.get()
+        kind, alert_types, reason, score, message = _alert_queue.get()
         try:
-            if kind == "alert":
+            if kind in ("alert", "warning"):
                 try:
-                    posture_memory.log_posture_errors(list(alert_types or ["DEFAULT"]), score, advice=reason)
+                    posture_memory.log_posture_errors(list(alert_types or ["DEFAULT"]), score,
+                                                      advice=(message or {}).get("text") or reason)
                 except Exception as e:
                     print(f"[Memory] ⚠️ Lỗi ghi log: {e}")
             if stats.get("voice_enabled", True) and _TTS_OK:
                 time.sleep(0.35)  # để buzzer Arduino (D9) kêu trước, rồi mới nói
                 key = "TIMER_END" if kind == "timer_alert" else (alert_types[0] if alert_types else "DEFAULT")
-                _speak(_ALERT_MESSAGES_VI.get(key, _ALERT_MESSAGES_VI["DEFAULT"]))
-                _speak(_ALERT_MESSAGES_EN.get(key, _ALERT_MESSAGES_EN["DEFAULT"]))
+                if message and message.get("speech"):
+                    _speak(message["speech"])                # câu có hướng trái/phải / câu động viên
+                else:
+                    _speak(_ALERT_MESSAGES_VI.get(key, _ALERT_MESSAGES_VI["DEFAULT"]))
+                    _speak(_ALERT_MESSAGES_EN.get(key, _ALERT_MESSAGES_EN["DEFAULT"]))
         except Exception as e:
             print(f"[Alert] ⚠️ {e}")
 
 
 def _execute(actions):
+    """
+    alert / timer_alert / warning: đếm + ghi lỗi + đọc; encourage: chỉ đọc.
+    alert quiet (đợt đã được "warning" nhắc) → bỏ qua, mỗi đợt sai chỉ nhắc một lần.
+    """
     for a in actions or []:
-        if a.kind in ("alert", "timer_alert"):
+        if a.kind in ("alert", "timer_alert", "warning", "encourage") and not a.quiet:
             with data_lock:
-                stats["total_alerts"] += 1
+                if a.kind != "encourage":
+                    stats["total_alerts"] += 1
                 score = int(stats["last_metrics"].get("posture_score", 100))
-            print(f"🔔 Nhắc nhở: {a.reason}")
+            print(f"🔔 Nhắc nhở ({a.kind}): {a.reason}")
             try:
-                _alert_queue.put_nowait((a.kind, a.alerts, a.reason, score))
+                _alert_queue.put_nowait((a.kind, a.alerts, a.reason, score, a.message))
             except queue.Full:
                 print("[Alert] ⚠️ Hàng đợi cảnh báo đầy, bỏ qua một lần nhắc")
         elif a.kind == "camera_off":
@@ -314,7 +325,8 @@ def webcam_loop():
         else:
             bad_since = None
 
-        actions = fsm.on_frame(is_bad, person, alert_types, reason, now=now)
+        actions = fsm.on_frame(is_bad, person, alert_types, reason, now=now,
+                               score=ai_score, metrics=metrics)   # + cảnh báo theo điểm
 
         with data_lock:
             stats["total_frames"] += 1
@@ -440,6 +452,7 @@ def _stats_snapshot() -> dict:
             "calibration": detector.calibration_status(),
             "edge_online": True,
         }
+    s.update(fsm.warnings.snapshot())       # khoá mới: alert_text, alert_code, warning_active
     with sensor_lock:
         s["sensor"] = {
             "connected": bool(sensor_data["connected"]),

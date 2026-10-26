@@ -356,10 +356,33 @@ def _ms(a, b):
     return int(round((b - a) * 1000))
 
 
+NEAR_WAKE_TOKEN = 0.77      # từ nghe sai phải giống từ gốc ít nhất chừng này ("sin" ≈ "xin")
+
+
+def is_near_wake(text: str) -> bool:
+    """
+    Câu ngắn GẦN giống một cụm gọi tên nhiều từ — Whisper nghe sai ("sin chào", "hây AI"):
+    cùng số từ, ít nhất một từ khớp hẳn, từ còn lại (≥ 3 chữ cái) giống ≥ 0,77.
+    Dùng để xin lỗi "chưa nghe rõ" thay vì im lặng; câu vu vơ ("anh ơi", "xin lỗi", "ok ạ") không tính.
+    """
+    norm = [w[0] for w in words_with_spans(text)]
+    for phrase in WAKE_PHRASES:
+        ptoks = phrase.split()
+        if len(ptoks) < 2 or len(norm) != len(ptoks):
+            continue
+        sims = [jaro_winkler(a, b) for a, b in zip(norm, ptoks)]
+        misses = [(a, b) for a, b, s in zip(norm, ptoks, sims) if s < 1.0]
+        if (misses and len(misses) < len(ptoks) and min(sims) >= NEAR_WAKE_TOKEN
+                and all(len(a) >= 3 and len(b) >= 3 for a, b in misses)):
+            return True
+    return False
+
+
 def _no_wake_result(text: str, timings: dict, t0: float) -> dict:
-    """Câu không có wake word (và không trong phiên hội thoại) → im lặng, không gọi AI."""
+    """Câu không có wake word (và không trong phiên hội thoại) → không gọi AI. near_wake: nghe gần giống tên."""
     timings["total_ms"] = _ms(t0, time.perf_counter())
     return {"success": True, "intent": "none", "text": text, "is_wake_word": False,
+            "near_wake": is_near_wake(text),
             "action": None, "reply": "", "reply_speech": "", "followup_window_sec": 0,
             "conversation": False, "conversation_idle_sec": 0, "timings": timings}
 

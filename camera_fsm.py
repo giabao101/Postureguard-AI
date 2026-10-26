@@ -21,6 +21,14 @@ Quy tắc an toàn luồng:
   • Mọi thay đổi trạng thái đi qua DUY NHẤT `_go()`, có log lý do.
   • Các hàm on_*() giữ lock rất ngắn và chỉ TRẢ VỀ danh sách Action; bên gọi thực thi
     Action (mở cam, phát giọng nói, ghi SQLite...) SAU KHI đã nhả lock.
+
+Cảnh báo theo điểm (posture_messages.WarningTracker) — KHÔNG phải trạng thái mới:
+  on_frame(..., score=, metrics=) còn trả thêm Action("warning") khi điểm < 80 giữ 3 giây (một lần
+  mỗi đợt) và Action("encourage") khi đã ngồi tốt lại 3 giây. Action("alert") cũ mang theo câu
+  có hướng trái/phải (message); nếu đợt đó đã được "warning" nhắc rồi thì alert có quiet=True
+  (bên gọi chỉ ghi nhận, không bíp / đọc lần nữa) → mỗi đợt sai chỉ nhắc MỘT lần.
+  Khi có score, "tốt" để TỰ TẮT camera (AI_CONFIRM / GOOD_CONFIRM → IDLE) còn đòi điểm làm mượt
+  ≥ ngưỡng cảnh báo — trạng thái và luật nhắc cũ giữ nguyên; bên gọi không truyền score → y như cũ.
 """
 
 from __future__ import annotations
@@ -29,6 +37,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
+
+from posture_messages import WarningTracker, build_message
 
 
 class State(str, Enum):
@@ -43,9 +53,11 @@ class State(str, Enum):
 
 @dataclass
 class Action:
-    kind: str                      # camera_on | camera_off | alert | timer_alert
+    kind: str                      # camera_on | camera_off | alert | timer_alert | warning | encourage
     alerts: list = field(default_factory=list)
     reason: str = ""
+    message: dict | None = None    # {"code", "text", "speech"} — câu đọc cho người dùng
+    quiet: bool = False            # True: đợt này đã nhắc rồi → không bíp / đọc lại
 
 
 DEFAULTS = {
@@ -76,6 +88,9 @@ class CameraFSM:
         self._retry_after = 0.0
         self._timer_return = State.IDLE
         self.history: list[tuple] = []   # (thời điểm, từ, đến, lý do) — tối đa 50 mục
+        self.warnings = WarningTracker(self.settings, clock=clock)
+        self._camera_on_at = None
+        self._mild_at = float("-inf")     # lần cuối điểm còn dưới ngưỡng cảnh báo (lỗi nhẹ)
 
     # ── tiện ích ──────────────────────────────────────────────────────────────
     def _cfg(self, key):
@@ -109,8 +124,13 @@ class CameraFSM:
         self._log(f"[FSM] {old.value} → {new.value}: {reason}")
 
         if old == State.IDLE and new != State.IDLE:
+            self._camera_on_at = now
             actions.append(Action("camera_on", reason=reason))
         elif new == State.IDLE and old != State.IDLE:
+            ev = self.warnings.finish(now)         # tắt cam vì đã ngồi tốt → câu động viên còn nợ
+            if ev:
+                actions.append(Action("encourage", reason=ev["text"], message=ev))
+            self._camera_on_at = None
             actions.append(Action("camera_off", reason=reason))
 
         if new in (State.AI_CONFIRM, State.IDLE, State.GOOD_CONFIRM):
@@ -149,8 +169,11 @@ class CameraFSM:
         return actions
 
     def on_frame(self, is_bad: bool, person: bool, alerts=None, reason: str = "",
-                 now: float | None = None) -> list:
-        """Gọi sau mỗi khung đã phân tích. is_bad là kết quả AI đã qua hysteresis."""
+                 now: float | None = None, score=None, metrics: dict | None = None) -> list:
+        """
+        Gọi sau mỗi khung đã phân tích. is_bad là kết quả AI đã qua hysteresis.
+        score / metrics (tuỳ chọn): bật cảnh báo theo điểm + câu có hướng trái/phải.
+        """
         now = self._clock() if now is None else now
         actions: list = []
         with self._lock:
@@ -170,11 +193,23 @@ class CameraFSM:
                     self._go(State.IDLE, "Hết giờ, không còn người → tắt camera", now, actions)
                 return actions
 
+            if score is not None:                  # cảnh báo theo điểm — chạy TRƯỚC chuyển trạng thái
+                ev = self.warnings.update(
+                    score, metrics, alerts, person=person, manual=self.manual, now=now,
+                    camera_age=None if self._camera_on_at is None else now - self._camera_on_at)
+                if ev:
+                    actions.append(Action(ev["kind"], alerts=ev["alerts"], reason=ev["text"], message=ev))
+
             if st == State.ARDUINO_TRIGGER:
                 self._go(State.AI_CONFIRM, "Camera đã sẵn sàng, AI bắt đầu xác nhận", now, actions)
                 st = self.state
 
             good_need = self._cfg("good_posture_duration")
+            # Điểm (làm mượt) còn dưới ngưỡng cảnh báo → chưa coi là "đã tốt" để TỰ TẮT camera, nếu
+            # không thì cam tắt sau 3 s với lỗi nhẹ (55–80) trước khi kịp nhắc. Không có score → như cũ.
+            mild = score is not None and not is_bad and self.warnings.is_low
+            if mild:
+                self._mild_at = now
 
             if st == State.AI_CONFIRM:
                 if is_bad:
@@ -186,11 +221,16 @@ class CameraFSM:
                             and now - self.last_alert_time >= self._cfg("cooldown_sec")):
                         self.last_alert_time = now
                         self._go(State.ALERT, f"AI xác nhận sai tư thế {held:.1f}s: {reason}", now, actions)
-                        actions.append(Action("alert", alerts=list(alerts or []), reason=reason))
+                        msg = build_message(metrics, alerts, score)
+                        quiet = self.warnings.episode_warned      # đợt này "warning" đã nhắc rồi
+                        if not quiet and score is not None:       # bên gọi kiểu cũ (không score) giữ nguyên
+                            self.warnings.mark_warned(msg, now)
+                        actions.append(Action("alert", alerts=list(alerts or []), reason=reason,
+                                              message=msg, quiet=quiet))
                         self._go(State.COOLDOWN, "Đã nhắc, chờ người dùng chỉnh lại", now, actions)
                 else:
                     self._bad_since = None
-                    if self._good_since is None:
+                    if self._good_since is None or mild:
                         self._good_since = now
                     if not self.manual and now - self._good_since >= good_need:
                         self._go(State.IDLE, f"AI xác nhận tư thế tốt {good_need:.0f}s → tắt camera", now, actions)
@@ -203,7 +243,7 @@ class CameraFSM:
                 if is_bad:
                     self._go(State.AI_CONFIRM, "Lại sai tư thế trước khi ổn định", now, actions)
                     self._bad_since = now
-                elif now - self.state_since >= good_need:
+                elif not mild and now - max(self.state_since, self._mild_at) >= good_need:
                     if self.manual:
                         self._go(State.AI_CONFIRM, "Tư thế tốt ổn định, tiếp tục giám sát (thủ công)", now, actions)
                     else:

@@ -326,19 +326,27 @@ def _log_alert(dev_id: str, types: list, score: int, reason: str):
 
 
 def _handle_actions(dev: Device, actions):
-    """Action từ FSM của máy (camera trình duyệt): ghi nhớ cảnh báo, báo ESP32 bíp, báo trình duyệt đọc."""
+    """
+    Action từ FSM của máy (camera trình duyệt): ghi nhớ cảnh báo, báo ESP32 bíp, báo trình duyệt đọc.
+    warning (điểm thấp 3 giây) đi CÙNG đường với alert; encourage chỉ đọc (không bíp, không ghi lỗi);
+    alert quiet (đợt đã được nhắc) chỉ ghi nhớ, không bíp / đọc lại.
+    """
     for a in actions or []:
-        if a.kind not in ("alert", "timer_alert"):
+        if a.kind not in ("alert", "timer_alert", "warning", "encourage"):
             continue
         score = int(dev.engine.stats["last_metrics"].get("posture_score", 100))
-        with lock:
-            dev.buzz_pending = True
-            dev.alert_seq += 1
-            dev.last_alert = {"seq": dev.alert_seq, "kind": a.kind, "types": list(a.alerts or []),
-                              "reason": a.reason, "ts": time.time()}
-        print(f"🔔 Máy {dev.id}: {a.reason}")
-        if a.kind == "alert":
-            threading.Thread(target=_log_alert, args=(dev.id, a.alerts, score, a.reason), daemon=True).start()
+        msg = a.message or {}
+        if not a.quiet:
+            with lock:
+                dev.buzz_pending = dev.buzz_pending or a.kind != "encourage"
+                dev.alert_seq += 1
+                dev.last_alert = {"seq": dev.alert_seq, "kind": a.kind, "types": list(a.alerts or []),
+                                  "reason": a.reason, "ts": time.time(), "code": msg.get("code", ""),
+                                  "text": msg.get("text", ""), "speech": msg.get("speech", "")}
+            print(f"🔔 Máy {dev.id}: {a.kind} {msg.get('code', '')}")
+        if a.kind in ("alert", "warning") and not a.quiet:
+            threading.Thread(target=_log_alert, args=(dev.id, a.alerts, score, msg.get("text") or a.reason),
+                             daemon=True).start()
 
 
 def _uses_browser(dev: Device) -> bool:

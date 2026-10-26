@@ -28,6 +28,7 @@ import requests
 import hardware  # noqa: E402
 from camera_fsm import CameraFSM  # noqa: E402
 from pose_detector import PostureDetector  # noqa: E402
+from posture_messages import WARNING_DEFAULTS  # noqa: E402
 
 CLOUD_URL = os.getenv("CLOUD_URL", "").rstrip("/")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "").strip()
@@ -86,6 +87,7 @@ settings = {
     "slouch_drop": 0.25, "shoulder_tilt": 12.0, "trunk_lean": 18.0, "hip_tilt": 10.0,
     "elbow_max": 145.0, "elbow_min": 60.0,
     "too_close_ratio": float(Config.TOO_CLOSE_SHOULDER_RATIO), "too_close_factor": 1.30,
+    **WARNING_DEFAULTS,
 }
 fsm = CameraFSM(settings=settings)
 detector = PostureDetector()
@@ -126,21 +128,28 @@ def voice_worker():
 
 
 def execute(actions):
+    """
+    alert / timer_alert / warning: đếm (cloud thấy tổng tăng → ESP32 bíp), ghi lỗi, đọc câu có hướng.
+    encourage: chỉ đọc. alert quiet: đợt đã được "warning" nhắc → không đếm / đọc lại.
+    """
     for a in actions or []:
-        if a.kind in ("alert", "timer_alert"):
-            with lock:
+        if a.kind not in ("alert", "timer_alert", "warning", "encourage") or a.quiet:
+            continue
+        with lock:
+            if a.kind != "encourage":
                 state["total_alerts"] += 1
-                score = int(state["last_metrics"].get("posture_score", 100))
-                if a.kind == "alert":
-                    pending_alerts.append({"types": a.alerts, "reason": a.reason, "score": score, "ts": time.time()})
-                voice_on = state["voice_enabled"]
-            print(f"🔔 {a.reason}")
-            if voice_on and _TTS_OK:
-                key = "TIMER_END" if a.kind == "timer_alert" else (a.alerts[0] if a.alerts else "DEFAULT")
-                try:
-                    voice_q.put_nowait(ALERT_VI.get(key, ALERT_VI["DEFAULT"]))
-                except queue.Full:
-                    pass
+            score = int(state["last_metrics"].get("posture_score", 100))
+            if a.kind in ("alert", "warning"):
+                pending_alerts.append({"types": a.alerts, "reason": a.reason, "score": score, "ts": time.time()})
+            voice_on = state["voice_enabled"]
+        print(f"🔔 {a.kind}: {a.reason}")
+        if voice_on and _TTS_OK:
+            key = "TIMER_END" if a.kind == "timer_alert" else (a.alerts[0] if a.alerts else "DEFAULT")
+            text = (a.message or {}).get("speech") or ALERT_VI.get(key, ALERT_VI["DEFAULT"])
+            try:
+                voice_q.put_nowait(text)
+            except queue.Full:
+                pass
 
 
 # ── Cảm biến ─────────────────────────────────────────────────────────────────
@@ -198,7 +207,8 @@ def camera_loop():
         now = time.time()
         bad_since = (bad_since or now) if is_bad else None
         person = bool(metrics.get("person_detected"))
-        acts = fsm.on_frame(is_bad, person, alerts, reason, now=now)
+        acts = fsm.on_frame(is_bad, person, alerts, reason, now=now,
+                            score=metrics.get("posture_score"), metrics=metrics)   # + cảnh báo theo điểm
         with lock:
             state["total_frames"] += 1
             state["total_bad_postures"] += int(is_bad)
@@ -274,6 +284,7 @@ def snapshot() -> dict:
     s.update(camera_active=fs["camera_active"], manual_mode=fs["manual"], camera_state=fs,
              settings=dict(settings), calibration=detector.calibration_status(),
              cooldown_remaining=round(max(0.0, settings["cooldown_sec"] - (time.time() - fsm.last_alert_time)), 0))
+    s.update(fsm.warnings.snapshot())                  # khoá mới: alert_text, alert_code, warning_active
     if not s["camera_active"]:
         s["last_status"] = "WAITING"
         s["bad_duration_sec"] = 0.0

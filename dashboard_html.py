@@ -64,7 +64,15 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .nav-menu-h{font:700 9px/1 var(--mono);letter-spacing:.14em;color:var(--txm);padding:6px 4px 2px;text-transform:uppercase}
 .nav-menu-sec{display:flex;flex-direction:column;gap:6px}
 .nav-menu-sec:empty,.nav-menu-sec:empty+.nav-menu-h{display:none}
-.nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
+.nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset,.nav-menu #wakeToggle{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
+#wakeToggle{font:700 10px/1.2 var(--mono);display:flex;align-items:center;border:1px solid rgba(0,255,136,.35);color:var(--c2);background:rgba(0,255,136,.07);cursor:pointer;text-align:left}
+#wakeToggle[aria-pressed="false"]{border-color:var(--bd2);color:var(--txm);background:rgba(255,255,255,.04)}
+/* DẢI NHẮC TRỢ LÝ GIỌNG NÓI — một dòng dưới thanh điều hướng, chỉ hiện khi chưa bật được; đẩy nội dung xuống (không che) */
+#wakeBanner{position:fixed;top:56px;left:0;right:0;z-index:999;height:36px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;background:linear-gradient(90deg,rgba(0,229,255,.16),rgba(0,255,136,.12));border-bottom:1px solid rgba(0,229,255,.35);font:600 12px/1 var(--sans);color:var(--tx)}
+#wakeBanner[hidden]{display:none}
+#wakeBannerText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wakeBannerBtn{flex-shrink:0;min-height:28px;padding:0 12px;border:0;border-radius:99px;cursor:pointer;font:700 11px/1 var(--sans);color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
+body.wake-banner-on #hero{padding-top:106px}
 .pill{padding:4px 9px;border-radius:99px;font:700 10px/1 var(--mono);display:flex;align-items:center;gap:5px;border:1px solid var(--bd2);color:var(--txm);background:rgba(10,24,48,.6);backdrop-filter:blur(8px);white-space:nowrap;transition:all .25s;box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .p-g{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.09);box-shadow:0 0 10px rgba(0,255,136,.2)}
 .p-conv{animation:pgConv 1.8s ease-in-out infinite}
@@ -508,12 +516,13 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span id="cpt">Camera</span></div>
     <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
     <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
-    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Mic tắt</span></div>
+    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Trợ lý tắt</span></div>
     <div id="clk">--:--:--</div>
     <div class="nav-more">
       <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️<span class="nav-dot" aria-hidden="true"></span></button>
       <div class="nav-menu" id="navMenu" hidden>
         <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
+        <button type="button" id="wakeToggle" aria-pressed="false" onclick="toggleWakeAssistant()" title="Bật/tắt trợ lý gọi bằng giọng nói (Xin chào / Hello)">🎙️ <span id="wakeToggleT">Trợ lý giọng nói: Tắt — bấm để bật</span></button>
         <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
@@ -523,6 +532,10 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     </div>
   </div>
 </nav>
+<div id="wakeBanner" role="status" aria-live="polite" hidden>
+  <span aria-hidden="true">🎙️</span><span id="wakeBannerText">Chạm vào bất kỳ đâu để bật trợ lý giọng nói</span>
+  <button type="button" id="wakeBannerBtn" onclick="enableWakeAssistant()">Bật trợ lý</button>
+</div>
 <div id="hero">
   <div id="vbg"></div>
   <div class="hero-in">
@@ -705,6 +718,10 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="sg-ttl" style="margin-top:13px">— THỜI GIAN —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Xác nhận sai (s)</span><span class="sl-v" id="v-du">5s</span></div><input type="range" id="sl-du" min="1" max="30" value="5" oninput="document.getElementById('v-du').textContent=this.value+'s'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cooldown cảnh báo (s)</span><span class="sl-v" id="v-cd">10s</span></div><input type="range" id="sl-cd" min="3" max="120" value="10" oninput="document.getElementById('v-cd').textContent=this.value+'s'"></div>
+          <div class="sg-ttl" style="margin-top:13px">— CẢNH BÁO THEO ĐIỂM —</div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Ngưỡng cảnh báo (điểm)</span><span class="sl-v" id="v-as">80</span></div><input type="range" id="sl-as" min="50" max="95" value="80" oninput="document.getElementById('v-as').textContent=this.value"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Giữ bao lâu (giây)</span><span class="sl-v" id="v-ah">3s</span></div><input type="range" id="sl-ah" min="1" max="10" step="0.5" value="3" oninput="document.getElementById('v-ah').textContent=this.value+'s'"></div>
+          <label class="sl-row" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc cả khi ở chế độ thủ công</label>
           <button class="btn-sv" onclick="saveSettings()">💾 Lưu Tất Cả Ngưỡng</button>
         </div>
       </div>
@@ -863,8 +880,27 @@ var _lastMicErr = '';
 function _onWakeState(st, label, hint){
   var g = document.getElementById('navMenuBtn');
   if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
-  if(st === 'error' && hint && hint !== _lastMicErr){ _lastMicErr = hint; addChatBubble('🎙️ ' + hint, 'bot'); }
+  // Lỗi micro khác → báo trong khung chat; bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
+  if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; addChatBubble('🎙️ ' + hint, 'bot'); }
+  // Mục "Trợ lý giọng nói: Bật/Tắt" trong menu ⚙️
+  var on = !!(window.PGWake && PGWake.enabled), t = document.getElementById('wakeToggle');
+  if(t) t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  sv('wakeToggleT', on ? 'Trợ lý giọng nói: Bật — bấm để tắt'
+                       : (st === 'needperm' ? 'Trợ lý giọng nói: chờ quyền micro — bấm để bật'
+                                            : 'Trợ lý giọng nói: Tắt — bấm để bật lại'));
 }
+/** Dải nhắc một dòng đầu trang (wake.js quyết định khi nào hiện): chưa có quyền / bị chặn / cần chạm để nghe. */
+function _onWakeBanner(kind, text){
+  var b = document.getElementById('wakeBanner');
+  if(!b) return;
+  if(!kind){ b.hidden = true; document.body.classList.remove('wake-banner-on'); return; }
+  sv('wakeBannerText', text);
+  var btn = document.getElementById('wakeBannerBtn');
+  if(btn) btn.style.display = kind === 'arm' ? '' : 'none';     // "Bật trợ lý": phương án dự phòng
+  b.hidden = false; document.body.classList.add('wake-banner-on');
+}
+function toggleWakeAssistant(){ if(window.PGWake) PGWake.toggle(); }
+function enableWakeAssistant(){ if(window.PGWake) PGWake.enable(); }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initNavMenu); else initNavMenu();
 
 /* ── BOOT ──────────────────────────────────────────────────── */
@@ -1532,11 +1568,15 @@ function initVoice(){
   speechSynthesis.getVoices();
   if(speechSynthesis.onvoiceschanged!==undefined)speechSynthesis.onvoiceschanged=function(){speechSynthesis.getVoices();};
 }
+/**
+ * Lời nhắc tư thế bằng giọng nói. Có wake.js → đi qua HÀNG ĐỢI GIỌNG ĐỌC DÙNG CHUNG với ưu tiên cao:
+ * không cắt câu trả lời đang đọc (chèn ngay sau nó), không cắt lời người dùng đang nói (hoãn ≤ 2 s),
+ * và dùng chung cơ chế chống tự nghe của trợ lý. Server đã chống lặp (mỗi đợt sai một lần).
+ */
 function speakVI(text){
-  if(!_voiceOn||_speaking||!window.speechSynthesis)return;
-  // Đang hội thoại với trợ lý → hoãn lời nhắc tư thế: speechSynthesis.cancel() bên dưới sẽ cắt ngang
-  // câu trả lời đang đọc (một nguyên nhân "nghe không ổn"). Lời nhắc sẽ lặp lại ở lần cảnh báo sau.
-  if(window.PGWake && PGWake.talking)return;
+  if(!_voiceOn||!text)return;
+  if(window.PGWake){ PGWake.speak(text, {priority:'alert'}); return; }
+  if(_speaking||!window.speechSynthesis)return;
   var now=Date.now(); if(now-_lastSpoken<_COOL)return;
   _lastSpoken=now; _speaking=true;
   var u=new SpeechSynthesisUtterance(text);
@@ -1553,6 +1593,20 @@ function speakAlert(reason){
   var key=reason||'DEFAULT';
   var msg=_VI_MSGS[key]||_VI_MSGS['DEFAULT'];
   speakVI(msg);
+}
+/**
+ * Sự kiện nhắc từ server (mỗi đợt một lần, đã chống lặp ở posture_messages.WarningTracker):
+ *   warning / alert → đọc câu có hướng trái/phải;  encourage → câu động viên;  timer_alert → hết giờ.
+ * Lịch sử + banner lấy từ alert_text / warning_active trong /api/stats.
+ */
+var _pgPrevWarn=false, _pgGoodText='', _pgGoodUntil=0;
+function _onPostureEvent(a){
+  if(a.kind==='timer_alert'){ speakVI('Hết giờ làm việc rồi, đứng dậy đi lại và nghỉ ngơi một chút nhé.'); return; }
+  if(a.kind==='encourage'){
+    _pgGoodText=a.text||''; _pgGoodUntil=Date.now()+8000;
+    speakVI(a.speech||a.text); return;
+  }
+  speakVI(a.speech||a.text||_VI_MSGS[(a.types&&a.types[0])||'DEFAULT']||_VI_MSGS.DEFAULT);
 }
 var voiceOnGlobal=true;
 function toggleVoiceBadge(){
@@ -1631,9 +1685,10 @@ function toggleMic(){
     return;
   }
 
-  // Tạm dừng giọng đọc bot & tạm dừng lắng nghe nền nếu có
-  if(window.speechSynthesis) speechSynthesis.cancel();
+  // Mic chat ĐỘC LẬP với trợ lý gọi tên: tạm dừng trợ lý (dừng nhận dạng + recorder, huỷ lượt đang chờ
+  // → không bao giờ có 2 luồng cùng ghi âm), dừng giọng đọc; bot trả lời xong mới cho trợ lý nghe lại.
   if(_wakeModeEnabled) _stopWakeListening();
+  if(window.PGWake) PGWake.stop(); else if(window.speechSynthesis) speechSynthesis.cancel();
 
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     addChatBubble('🎤 Trình duyệt chưa hỗ trợ thu âm micro. Hãy gõ chữ hoặc dùng Chrome/Edge/Safari mới nhất.', 'bot');
@@ -1703,14 +1758,16 @@ function toggleMic(){
       .then(function(r){ return r.json(); })
       .then(function(d){
         sv('chat-status', 'Sẵn sàng');
+        var replied = Promise.resolve();
         if(d.success && d.text && d.text.trim()){
           var inp = document.getElementById('chat-input');
           if(inp) inp.value = d.text.trim();
-          sendChat();
+          replied = sendChat() || replied;
         } else {
           addChatBubble('🎤 Chưa nghe rõ giọng nói. Hãy nói to và gần micro hơn một chút nhé!', 'bot');
         }
-        if(_wakeModeEnabled) setTimeout(_startDesktopWakeListening, 500);
+        // Bot đã trả lời (câu đọc nằm trong hàng đợi chung) → trợ lý gọi tên tự nghe lại
+        replied.then(function(){ if(_wakeModeEnabled) _startDesktopWakeListening(); });
       })
       .catch(function(err){
         sv('chat-status', 'Sẵn sàng');
@@ -1806,6 +1863,7 @@ function initWakeWordSupport(){
   PGWake.init({
     pill: 'wpill', pillText: 'wpt',
     onState: _onWakeState,                                  // chấm màu mic trên nút ⚙️ + báo lỗi micro
+    onBanner: _onWakeBanner,                                // dải nhắc "chạm để bật trợ lý"
     onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" → mở phiên hội thoại
     onConversation: function(open, why){
       // Trong phiên: hỏi gì cũng được, không cần gọi tên lại
@@ -2089,7 +2147,7 @@ function sendChat(){
   sv('chat-status', imageToSend ? 'Đang phân tích ảnh...' : 'Đang trả lời...');
   showTyping();
 
-  fetch('/api/chat', {
+  return fetch('/api/chat', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({message: text, session_id: _chatSessionId, image: imageToSend || undefined,
@@ -2184,6 +2242,15 @@ window._activeTtsUtterances = [];
 
 function speakMixed(text){
   if(!window.speechSynthesis || !text) return;
+  if(window.PGWake){
+    // Trả lời chat đi qua hàng đợi dùng chung (không cắt lời nhắc tư thế, trợ lý không tự nghe lại)
+    if(_ttsMuted) return;
+    var enOk = !!(_pickBestVoice(speechSynthesis.getVoices(), 'en'));
+    PGWake.speak(_bilingualVoiceMode
+      ? _splitByLanguage(text).map(function(s){ return {text: s.text, lang: (s.en && enOk) ? 'en' : 'vi'}; })
+      : [{text: text, lang: 'vi'}]);
+    return;
+  }
   speechSynthesis.cancel();
   if(_ttsMuted) return;
 
@@ -2422,14 +2489,15 @@ function setAlert(bad,reason){
   var b=document.getElementById('ab');if(!b)return;
   var ic=b.querySelector('.ab-ic'),t=document.getElementById('abt'),s=document.getElementById('abs');
   if(bad){b.className='ab ab-bad';if(ic)ic.textContent='⚠️';if(t){t.textContent='Sai tư thế!';t.style.color='var(--c3)';}if(s)s.textContent=reason||'Vui lòng điều chỉnh tư thế';}
-  else{b.className='ab ab-ok';if(ic)ic.textContent='✅';if(t){t.textContent='Tư thế tốt';t.style.color='var(--c2)';}if(s)s.textContent='Không phát hiện lỗi tư thế';}
+  else{b.className='ab ab-ok';if(ic)ic.textContent='✅';if(t){t.textContent='Tư thế tốt';t.style.color='var(--c2)';}if(s)s.textContent=reason||'Không phát hiện lỗi tư thế';}
 }
 var alertHist=[],prevSt=null;
 function addHist(r){
   alertHist.unshift({r:r,t:new Date().toLocaleTimeString('vi-VN')});
   if(alertHist.length>25)alertHist.pop();
   var el=document.getElementById('hist');
-  if(el)el.innerHTML=alertHist.map(function(h){return '<div class="hi"><span style="font-size:14px">⚠️</span><span class="hi-r">'+h.r+'</span><span class="hi-t">'+h.t+'</span></div>';}).join('');
+  var esc=function(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  if(el)el.innerHTML=alertHist.map(function(h){return '<div class="hi"><span style="font-size:14px">⚠️</span><span class="hi-r">'+esc(h.r)+'</span><span class="hi-t">'+h.t+'</span></div>';}).join('');
   sv('h-cnt',alertHist.length+' cảnh báo');
 }
 function syncSl(sid,vid,val,u){if(val==null)return;var e=document.getElementById(sid);if(e)e.value=val;var v=document.getElementById(vid);if(v)v.textContent=val+u;}
@@ -2518,7 +2586,10 @@ function saveSettings(){
     hip_tilt:parseFloat(document.getElementById('sl-hp').value),
     elbow_max:parseFloat(document.getElementById('sl-el').value),
     required_duration:parseFloat(document.getElementById('sl-du').value),
-    cooldown_sec:parseFloat(document.getElementById('sl-cd').value)
+    cooldown_sec:parseFloat(document.getElementById('sl-cd').value),
+    alert_score_threshold:parseFloat(document.getElementById('sl-as').value),
+    alert_hold_sec:parseFloat(document.getElementById('sl-ah').value),
+    alert_in_manual:document.getElementById('sl-am').checked?1:0
   };
   fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
     .then(function(r){return r.json();}).then(function(){
@@ -2557,10 +2628,7 @@ function startPolling(){
       var manual=d.manual_mode;
       
       if(d.alert && d.alert.seq !== window._pgAlertSeq){
-        if(window._pgAlertSeq !== undefined){
-          if(d.alert.kind === 'timer_alert') speakVI('Hết giờ làm việc rồi, đứng dậy đi lại và nghỉ ngơi một chút nhé.');
-          else speakAlert((d.alert.types && d.alert.types[0]) || d.alert.reason);
-        }
+        if(window._pgAlertSeq !== undefined) _onPostureEvent(d.alert);
         window._pgAlertSeq = d.alert.seq;
       }else if(d.alert === null && window._pgAlertSeq === undefined){ window._pgAlertSeq = 0; }
       window._pgCameraSource = d.camera_source;
@@ -2600,10 +2668,16 @@ function startPolling(){
       }
       
       sv('ard-p',s.port||'Chưa kết nối');
-      if(bad){
-        setAlert(true,d.last_reason);
-        if(prevSt!=='BAD_POSTURE'){addHist(d.last_reason||'Sai tu the'); if(!d.alert && !('alert' in d)) speakAlert(d.last_reason);}
-      }else setAlert(false,'');
+      // Banner: câu cảnh báo theo điểm (có hướng trái/phải) khi đang có đợt sai; lịch sử ghi mỗi đợt một lần
+      var warn=!!d.warning_active;
+      if(bad||warn) setAlert(true,(warn&&d.alert_text)||d.last_reason);
+      else setAlert(false,Date.now()<_pgGoodUntil?_pgGoodText:'');
+      if('warning_active' in d){
+        if(warn&&!_pgPrevWarn) addHist(d.alert_text||d.last_reason||'Sai tư thế');
+      }else if(bad&&prevSt!=='BAD_POSTURE'){       // server cũ (chưa có cảnh báo theo điểm)
+        addHist(d.last_reason||'Sai tu the'); if(!d.alert && !('alert' in d)) speakAlert(d.last_reason);
+      }
+      _pgPrevWarn=warn;
       prevSt=d.last_status;
       setScore(m.posture_score!=null?m.posture_score:100);
       if(window._setPostureMetrics)window._setPostureMetrics(m,m.posture_score!=null?m.posture_score:100);
@@ -2633,6 +2707,8 @@ function startPolling(){
         syncSl('sl-sh','v-sh',sl.shoulder_tilt,'°'); syncSl('sl-tr','v-tr',sl.trunk_lean,'°');
         syncSl('sl-hp','v-hp',sl.hip_tilt,'°'); syncSl('sl-el','v-el',sl.elbow_max,'°');
         syncSl('sl-du','v-du',sl.required_duration,'s'); syncSl('sl-cd','v-cd',sl.cooldown_sec,'s');
+        syncSl('sl-as','v-as',sl.alert_score_threshold,''); syncSl('sl-ah','v-ah',sl.alert_hold_sec,'s');
+        var am=document.getElementById('sl-am'); if(am&&sl.alert_in_manual!=null) am.checked=sl.alert_in_manual>=0.5;
       }
     }
   }
