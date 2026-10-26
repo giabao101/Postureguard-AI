@@ -78,8 +78,7 @@ class TestNav(unittest.TestCase):
         self.assertNotIn("overflow-x", nav_r)
         self.assertNotIn("max-width", nav_r)
         self.assertNotRegex(HTML, r"\.nav-r\{[^}]*overflow-x")      # kể cả trong @media
-        self.assertIn("min-height:44px",
-                      _css_rule(".nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset,.nav-menu #wakeToggle"))
+        self.assertIn("min-height:44px", _css_rule(".nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset"))
 
     def test_menu_dong_bang_esc_va_bam_ngoai(self):
         start = HTML.index("function initNavMenu(")

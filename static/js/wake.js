@@ -14,7 +14,8 @@
  * TỰ BẬT KHI VÀO TRANG (không cần bấm nút mic) — autoStart():
  *   quyền micro 'granted' → enable() ngay;  'prompt'/không rõ → dải nhắc + bật ở thao tác ĐẦU TIÊN bất kỳ
  *   (pointerdown / touchstart / keydown / scroll, passive, một lần);  'denied' → dải nhắc cách cho phép;
- *   người dùng đã chủ động tắt (pg_wake_on = '0') → để yên, bật lại trong menu ⚙️.
+ *   KHÔNG có nút tắt: trợ lý luôn sẵn sàng mỗi khi vào trang (pill mic chỉ hiển thị trạng thái; chạm vào
+ *   chỉ để bật khi chưa chạy được, ví dụ còn thiếu quyền micro).
  *   Trình duyệt chặn chuông + giọng đọc tới khi trang có một thao tác → vẫn nghe và trả lời bằng chữ,
  *   nhắc "chạm một lần", câu bị chặn được đọc lại ngay ở lần chạm đó.
  * Tab ẩn → pause('hidden'); mic khung chat → pause('manual-mic') (dừng recorder + huỷ lượt đang chờ).
@@ -41,9 +42,10 @@
  * Gỡ lỗi: ?debug=1 → console in từng lượt {text, intent, action, ms}, p50/p95 và mỗi lần đổi trạng thái:
  *   quyền micro, engine (SR/VAD), lần wake gần nhất, lỗi gần nhất, số lượt (PGWake.debugInfo()).
  *
- * API: PGWake.init(hooks), toggle(), enable(), disable(), pause(lý_do), resume(lý_do),
+ * API: PGWake.init(hooks), enable(), activate() (= enable, không bao giờ tắt), disable() (chỉ nội bộ/test),
+ *      pause(lý_do), resume(lý_do),
  *      speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}), stop(), endConversation(),
- *      debugInfo(), state, mode, enabled, userOff, conversation, talking, metrics, _detectWake(text)
+ *      debugInfo(), state, mode, enabled, conversation, talking, metrics, _detectWake(text)
  * hooks: pill, pillText, onWake(), onConversation(open, lý_do), onState(state, text, hint), onBanner(kind, text),
  *        onUserText(t), onReply(t), onAction(a, data), onStop(), pickVoice(lang), readMath(), isMuted(), lang, apiBase
  */
@@ -102,7 +104,7 @@
 
   // Chữ trên nút mic (nút tự cắt "…" khi hẹp); giải thích dài nằm trong title.
   var STATE_TEXT = {
-    off: 'Trợ lý tắt',
+    off: 'Đang khởi động trợ lý…',
     needperm: 'Cần quyền micro (chạm để bật)',
     starting: 'Đang bật mic…',
     listening: 'Đang nghe — nói Xin chào',
@@ -116,7 +118,7 @@
     error: 'Lỗi micro'
   };
   var STATE_HINT = {
-    off: 'Trợ lý giọng nói đang tắt — chạm để bật (hoặc bật trong menu ⚙️)',
+    off: 'Trợ lý giọng nói chưa chạy — chạm để bật',
     needperm: 'Chạm vào bất kỳ đâu trên trang để cho phép micro và bật trợ lý giọng nói',
     starting: 'Đang xin quyền và bật micro',
     listening: 'Đang chờ — nói "Xin chào" hoặc "Trợ lý ơi" để gọi trợ lý',
@@ -151,7 +153,7 @@
     sr: null, srOn: false, srReadyAt: 0, srTimer: null, srIgnoreUntil: 0, srRetryAt: 0, lastInterimAt: 0,
     srFails: 0, srErr: '',
     // tự bật / chẩn đoán (?debug=1)
-    userOff: false, armed: false, permState: 'chưa hỏi', audioBlocked: false, blockedText: '',
+    armed: false, permState: 'chưa hỏi', audioBlocked: false, blockedText: '',
     lastWakeAt: null, lastError: '', banner: '',
     // hàng đợi giọng đọc dùng chung (trả lời + cảnh báo tư thế)
     ttsGroup: 0, currentGroup: 0,
@@ -412,11 +414,6 @@
     }
     dbg('độ trễ lượt (' + entry.kênh + ', mục tiêu < 1500 ms):', entry,
         '| p50 =', sum.p50_ms, 'ms, p95 =', sum.p95_ms, 'ms');
-  }
-
-  function store(key, val) {
-    try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
-    catch (e) { return null; }
   }
 
   function micErrorText(err) {
@@ -1201,7 +1198,6 @@
     if (S.enabled) return Promise.resolve(true);
     if (S.starting) return S.starting;          // đang xin quyền mic → không mở 2 luồng
     disarm();
-    S.userOff = false;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       S.lastError = micErrorText(null);
       setState('error', '', S.lastError);
@@ -1234,7 +1230,6 @@
       S.timer = setInterval(tick, CFG.frameMs);
       if (S.mode === 'sr') startSR();
       else console.info('[Wake] Trình duyệt không có SpeechRecognition → dùng đường dự phòng (VAD + server)');
-      store('pg_wake_on', '1');
       S.starting = null;
       if (S.banner !== 'audio') banner('');
       setState('listening');
@@ -1256,8 +1251,8 @@
     return S.starting;
   }
 
-  /** userAction=true: người dùng CHỦ ĐỘNG tắt → ghi nhớ, lần sau vào trang KHÔNG tự bật. */
-  function disable(userAction) {
+  /** Tắt hẳn micro — chỉ dùng nội bộ / test: người dùng KHÔNG có nút tắt trợ lý. */
+  function disable() {
     closeConversation('off');
     disarm();
     S.enabled = false;
@@ -1271,7 +1266,6 @@
     if (S.ctx) { try { S.ctx.close(); } catch (e) {} }
     S.ctx = S.analyser = null;
     S.inUtter = S.busy = S.quiet = false;
-    if (userAction !== false) { S.userOff = true; store('pg_wake_on', '0'); banner(''); }
     setState('off');
   }
 
@@ -1287,11 +1281,11 @@
   }
   function onFirstInteraction() {
     disarm();
-    if (!S.enabled && !S.userOff) enable();
+    if (!S.enabled) enable();
   }
   /** Chưa có quyền micro: chờ thao tác ĐẦU TIÊN bất kỳ trên trang (chỉ một lần) rồi bật. */
   function arm() {
-    if (S.armed || S.enabled || S.userOff) return;
+    if (S.armed || S.enabled) return;
     S.armed = true;
     armEvents().forEach(function (p) { p[0].addEventListener(p[1], onFirstInteraction, { passive: true, capture: true }); });
     setState('needperm');
@@ -1304,22 +1298,21 @@
   }
   /**
    * Quyền micro: 'granted' → bật NGAY (không chờ bấm); 'prompt' / không rõ → chờ một chạm bất kỳ;
-   * 'denied' → dải nhắc cách cho phép. Người dùng đã chủ động tắt (pg_wake_on = '0') → để yên.
+   * 'denied' → dải nhắc cách cho phép. Luôn chạy mỗi lần vào trang (không có trạng thái "đã tắt").
    */
   function autoStart() {
-    if (store('pg_wake_on') === '0') { S.userOff = true; setState('off'); return; }
     var q = (navigator.permissions && navigator.permissions.query)
       ? navigator.permissions.query({ name: 'microphone' }).then(function (p) {
           p.onchange = function () {                     // người dùng đổi quyền trong cài đặt trình duyệt
             S.permState = p.state;
-            if (p.state === 'granted' && !S.enabled && !S.userOff) enable();
+            if (p.state === 'granted' && !S.enabled) enable();
           };
           return p.state;
         }).catch(function () { return 'không rõ'; })
       : Promise.resolve('không rõ');
     q.then(function (st) {
       S.permState = st;
-      if (S.enabled || S.starting || S.userOff) return;
+      if (S.enabled || S.starting) return;
       if (st === 'granted') { enable(); return; }
       if (st === 'denied') {
         S.lastError = micErrorText({ name: 'NotAllowedError' });
@@ -1338,9 +1331,9 @@
       pill.style.cursor = 'pointer';
       pill.setAttribute('role', 'button');
       pill.setAttribute('tabindex', '0');
-      pill.title = 'Bật/tắt trợ lý giọng nói rảnh tay';
-      pill.addEventListener('click', toggle);
-      pill.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      pill.title = 'Trợ lý giọng nói — luôn sẵn sàng, nói "Xin chào" để gọi';
+      pill.addEventListener('click', activate);          // chỉ BẬT (khi chưa chạy), không bao giờ tắt
+      pill.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
     }
     if (txt) txt.setAttribute('aria-live', 'polite');   // trình đọc màn hình báo trạng thái
     // Thao tác bất kỳ: mở khoá AudioContext (iOS/Safari, Chrome) + đọc lại câu bị chặn
@@ -1362,8 +1355,8 @@
     autoStart();
   }
 
-  /** Nút mic / menu ⚙️: bật ↔ tắt (tắt bằng tay được ghi nhớ). */
-  function toggle() { return S.enabled ? (disable(true), Promise.resolve(false)) : enable(); }
+  /** Chạm pill mic / nút "Bật trợ lý": bật nếu chưa chạy (thiếu quyền, lỗi). KHÔNG có thao tác tắt. */
+  function activate() { return S.enabled ? Promise.resolve(true) : enable(); }
 
   /**
    * Tạm dừng nghe vì lý do `why` ('manual-mic' = đang dùng mic của khung chat, 'hidden' = tab ẩn).
@@ -1389,7 +1382,7 @@
   }
 
   window.PGWake = {
-    init: init, enable: enable, disable: function () { disable(true); }, toggle: toggle,
+    init: init, enable: enable, activate: activate, toggle: activate, disable: disable,   // toggle: tên cũ, giờ chỉ bật
     pause: pause, resume: resume,
     /** speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}) — hàng đợi giọng đọc dùng chung */
     speak: function (text, opts) {
@@ -1403,7 +1396,6 @@
     get state() { return S.state; },
     get mode() { return S.mode; },
     get enabled() { return S.enabled; },
-    get userOff() { return S.userOff; },
     get conversation() {
       return { open: S.conv.open, turns: S.conv.turns,
                remaining_ms: S.conv.open ? Math.max(0, Math.round(S.conv.until - now())) : 0 };

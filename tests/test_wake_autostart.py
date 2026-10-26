@@ -47,12 +47,15 @@ class TestTinh(unittest.TestCase):
         self.assertIn("disarm();", _fn("onFirstInteraction"))          # gỡ listener → chỉ chạy một lần
         self.assertIn("removeEventListener", _fn("disarm"))
 
-    def test_3_ton_trong_trang_thai_tat(self):
-        self.assertIn("store('pg_wake_on') === '0'", _fn("autoStart"))
-        self.assertIn("store('pg_wake_on', '0')", _fn("disable"))
-        self.assertIn("store('pg_wake_on', '1')", _fn("enable"))
-        self.assertIn('id="wakeToggle"', HTML)                          # "Trợ lý giọng nói: Bật/Tắt" trong ⚙️
-        self.assertIn("PGWake.toggle()", HTML)
+    def test_3_khong_co_nut_tat_luon_tu_bat(self):
+        """Trợ lý luôn sẵn sàng khi vào trang: không có nút / mục menu tắt, không nhớ trạng thái "đã tắt"."""
+        self.assertNotIn("pg_wake_on", SRC)
+        self.assertNotIn("userOff", SRC)
+        self.assertIn("pill.addEventListener('click', activate)", SRC)   # chạm pill chỉ để BẬT
+        self.assertIn("return S.enabled ? Promise.resolve(true) : enable();", _fn("activate"))
+        self.assertNotIn('id="wakeToggle"', HTML)
+        self.assertNotIn("PGWake.toggle", HTML)
+        self.assertNotIn("PGWake.disable", HTML)
 
     def test_4_mic_chat_pause_resume(self):
         self.assertIn("PGWake.pause('manual-mic')", HTML)
@@ -79,7 +82,7 @@ class TestTinh(unittest.TestCase):
         self.assertIn("Chạm vào bất kỳ đâu để bật trợ lý giọng nói", SRC)
         self.assertIn("onBanner: _onWakeBanner", HTML)
         # không dùng alert()/confirm() chặn trong luồng trợ lý (hộp thoại hẹn giờ cũ không thuộc phần này)
-        banner_fn = HTML[HTML.index("function _onWakeBanner("):HTML.index("function toggleWakeAssistant(")]
+        banner_fn = HTML[HTML.index("function _onWakeBanner("):HTML.index("function enableWakeAssistant(")]
         for src in (SRC, banner_fn):
             self.assertNotRegex(src, r"(?<![\w.])(alert|confirm)\(")
 
@@ -128,8 +131,8 @@ class TestHanhVi(unittest.TestCase):
     def test_bi_chan_micro(self):
         self._run("denied")
 
-    def test_nguoi_dung_da_tat(self):
-        self._run("userOff")
+    def test_khong_tat_duoc(self):
+        self._run("alwaysOn")
 
     def test_mic_chat_doc_lap(self):
         self._run("manualMic")

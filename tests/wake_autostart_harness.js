@@ -136,7 +136,6 @@ const scenarios = {
     check('quyền đã cấp → tự bật NGAY, không cần bấm nút mic', W.enabled && gumCalls === 1);
     check('đang nghe bằng SpeechRecognition', W.mode === 'sr' && W.state === 'listening' && !!sr);
     check('không hiện dải nhắc', !banners.filter(Boolean).length);
-    check('lưu trạng thái đã bật', storage.pg_wake_on === '1');
     srSay('Xin chào');
     await sleep(30);
     check('nói "Xin chào" là mở phiên (không bấm gì)', W.conversation.open && spoken.length === 1);
@@ -165,14 +164,15 @@ const scenarios = {
     check('bị chặn → không bật, báo lỗi micro + dải hướng dẫn', !W.enabled && W.state === 'error' &&
           banners.indexOf('denied') >= 0 && gumCalls === 0);
   },
-  async userOff() {
+  async alwaysOn() {
+    // bản trước từng lưu "đã tắt" → giờ bỏ qua, vào trang là trợ lý tự sẵn sàng
     const W = await boot({ perm: 'granted', stored: '0' });
-    check('người dùng đã tắt → tải lại trang KHÔNG tự bật', !W.enabled && W.userOff && gumCalls === 0 && W.state === 'off');
-    check('không hiện dải nhắc khi người dùng chủ động tắt', !banners.filter(Boolean).length);
-    await W.toggle();
-    check('bật lại (menu ⚙️) → hoạt động, lưu "1"', W.enabled && storage.pg_wake_on === '1');
-    W.toggle();
-    check('tắt bằng tay → lưu "0"', !W.enabled && storage.pg_wake_on === '0');
+    check('vào trang luôn tự bật (kể cả từng bị tắt ở bản trước)', W.enabled && gumCalls === 1 && W.state === 'listening');
+    el('wpill').dispatch('click');
+    el('wpill').dispatch('keydown', { key: 'Enter', preventDefault() {} });
+    await W.toggle();                                   // tên API cũ — giờ chỉ bật
+    await sleep(20);
+    check('chạm pill mic / gọi toggle() KHÔNG tắt trợ lý', W.enabled && gumCalls === 1 && !!sr);
   },
   async manualMic() {
     const W = await boot({ perm: 'granted' });

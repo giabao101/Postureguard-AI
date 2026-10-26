@@ -64,9 +64,7 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .nav-menu-h{font:700 9px/1 var(--mono);letter-spacing:.14em;color:var(--txm);padding:6px 4px 2px;text-transform:uppercase}
 .nav-menu-sec{display:flex;flex-direction:column;gap:6px}
 .nav-menu-sec:empty,.nav-menu-sec:empty+.nav-menu-h{display:none}
-.nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset,.nav-menu #wakeToggle{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
-#wakeToggle{font:700 10px/1.2 var(--mono);display:flex;align-items:center;border:1px solid rgba(0,255,136,.35);color:var(--c2);background:rgba(0,255,136,.07);cursor:pointer;text-align:left}
-#wakeToggle[aria-pressed="false"]{border-color:var(--bd2);color:var(--txm);background:rgba(255,255,255,.04)}
+.nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
 /* DẢI NHẮC TRỢ LÝ GIỌNG NÓI — một dòng dưới thanh điều hướng, chỉ hiện khi chưa bật được; đẩy nội dung xuống (không che) */
 #wakeBanner{position:fixed;top:56px;left:0;right:0;z-index:999;height:36px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;background:linear-gradient(90deg,rgba(0,229,255,.16),rgba(0,255,136,.12));border-bottom:1px solid rgba(0,229,255,.35);font:600 12px/1 var(--sans);color:var(--tx)}
 #wakeBanner[hidden]{display:none}
@@ -516,13 +514,12 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span id="cpt">Camera</span></div>
     <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
     <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
-    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Trợ lý tắt</span></div>
+    <div class="pill" id="wpill" title="Trợ lý giọng nói — luôn sẵn sàng, nói &quot;Xin chào&quot; để gọi"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Đang khởi động trợ lý…</span></div>
     <div id="clk">--:--:--</div>
     <div class="nav-more">
       <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️<span class="nav-dot" aria-hidden="true"></span></button>
       <div class="nav-menu" id="navMenu" hidden>
         <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
-        <button type="button" id="wakeToggle" aria-pressed="false" onclick="toggleWakeAssistant()" title="Bật/tắt trợ lý gọi bằng giọng nói (Xin chào / Hello)">🎙️ <span id="wakeToggleT">Trợ lý giọng nói: Tắt — bấm để bật</span></button>
         <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
@@ -882,12 +879,6 @@ function _onWakeState(st, label, hint){
   if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
   // Lỗi micro khác → báo trong khung chat; bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
   if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; addChatBubble('🎙️ ' + hint, 'bot'); }
-  // Mục "Trợ lý giọng nói: Bật/Tắt" trong menu ⚙️
-  var on = !!(window.PGWake && PGWake.enabled), t = document.getElementById('wakeToggle');
-  if(t) t.setAttribute('aria-pressed', on ? 'true' : 'false');
-  sv('wakeToggleT', on ? 'Trợ lý giọng nói: Bật — bấm để tắt'
-                       : (st === 'needperm' ? 'Trợ lý giọng nói: chờ quyền micro — bấm để bật'
-                                            : 'Trợ lý giọng nói: Tắt — bấm để bật lại'));
 }
 /** Dải nhắc một dòng đầu trang (wake.js quyết định khi nào hiện): chưa có quyền / bị chặn / cần chạm để nghe. */
 function _onWakeBanner(kind, text){
@@ -899,8 +890,7 @@ function _onWakeBanner(kind, text){
   if(btn) btn.style.display = kind === 'arm' ? '' : 'none';     // "Bật trợ lý": phương án dự phòng
   b.hidden = false; document.body.classList.add('wake-banner-on');
 }
-function toggleWakeAssistant(){ if(window.PGWake) PGWake.toggle(); }
-function enableWakeAssistant(){ if(window.PGWake) PGWake.enable(); }
+function enableWakeAssistant(){ if(window.PGWake) PGWake.activate(); }   // chỉ bật — trợ lý không có nút tắt
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initNavMenu); else initNavMenu();
 
 /* ── BOOT ──────────────────────────────────────────────────── */
