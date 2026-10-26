@@ -40,17 +40,31 @@ a{text-decoration:none;color:inherit}
 .pre-bar{width:200px;height:2px;background:var(--bd);border-radius:99px;overflow:hidden}
 .pre-fill{height:100%;background:linear-gradient(90deg,var(--c2),var(--c1));width:0%;transition:width .07s}
 .pre-txt{font:11px/1 var(--mono);color:var(--txm);letter-spacing:.18em}
-/* NAV */
-nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:rgba(4,12,24,.95);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bd)}
+/* NAV — luôn cao 56px, không cuộn ngang: 4 mục chính + đồng hồ + nút ⚙️ (menu gọn cho phần còn lại) */
+nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;overflow:visible;background:rgba(4,12,24,.95);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bd)}
 .logo{display:flex;align-items:center;gap:10px;min-width:0;flex-shrink:0}
 .logo-ic{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(0,255,136,.25));border:1px solid rgba(0,229,255,.5);display:flex;align-items:center;justify-content:center;color:var(--c1);flex-shrink:0;box-shadow:0 0 14px rgba(0,229,255,.3)}
 .logo-ic:hover{box-shadow:0 0 20px rgba(0,229,255,.6);transform:scale(1.04)}
 .logo-n{font:800 13px/1.2 var(--sans);letter-spacing:.02em;background:linear-gradient(135deg,var(--tx) 30%,var(--c1) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap}
 .logo-s{font:10px/1.3 var(--mono);color:var(--txm);letter-spacing:.02em;white-space:nowrap}
-.nav-r{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;justify-content:flex-end;max-width:calc(100vw - 160px);overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 4px 5px;scrollbar-width:thin;scrollbar-color:var(--c1) rgba(10,24,48,.6);touch-action:pan-x}
-.nav-r::-webkit-scrollbar{height:3.5px}
-.nav-r::-webkit-scrollbar-track{background:rgba(10,24,48,.6);border-radius:99px}
-.nav-r::-webkit-scrollbar-thumb{background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:99px;box-shadow:0 0 6px rgba(0,229,255,.6)}
+.nav-r{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;justify-content:flex-end;flex:1 1 auto;min-width:0}
+.nav-r>.pill{min-width:0}
+#wpill{max-width:210px}
+#wpt,#cpt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nav-more{position:relative;flex-shrink:0}
+.nav-gear{position:relative;width:34px;height:34px;border-radius:10px;border:1px solid var(--bd2);background:rgba(10,24,48,.6);color:var(--tx);font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:border-color .2s,box-shadow .2s}
+.nav-gear:hover,.nav-gear[aria-expanded="true"]{border-color:rgba(0,229,255,.55);box-shadow:0 0 12px rgba(0,229,255,.25)}
+.nav-gear:focus-visible,.nav-menu .pill:focus-visible,.nav-menu button:focus-visible,#wpill:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.nav-dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--txf);box-shadow:0 0 0 2px var(--bg)}
+.nav-gear[data-mic="on"] .nav-dot{background:var(--c2);box-shadow:0 0 0 2px var(--bg),0 0 6px var(--c2)}
+.nav-gear[data-mic="busy"] .nav-dot{background:var(--c4)}
+.nav-gear[data-mic="err"] .nav-dot{background:var(--c3)}
+.nav-menu{position:absolute;top:calc(100% + 10px);right:0;width:min(280px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain;padding:8px;border-radius:14px;background:rgba(7,17,34,.98);border:1px solid var(--bd2);box-shadow:0 18px 40px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;z-index:1001}
+.nav-menu[hidden]{display:none}
+.nav-menu-h{font:700 9px/1 var(--mono);letter-spacing:.14em;color:var(--txm);padding:6px 4px 2px;text-transform:uppercase}
+.nav-menu-sec{display:flex;flex-direction:column;gap:6px}
+.nav-menu-sec:empty,.nav-menu-sec:empty+.nav-menu-h{display:none}
+.nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
 .pill{padding:4px 9px;border-radius:99px;font:700 10px/1 var(--mono);display:flex;align-items:center;gap:5px;border:1px solid var(--bd2);color:var(--txm);background:rgba(10,24,48,.6);backdrop-filter:blur(8px);white-space:nowrap;transition:all .25s;box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .p-g{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.09);box-shadow:0 0 10px rgba(0,255,136,.2)}
 .p-conv{animation:pgConv 1.8s ease-in-out infinite}
@@ -59,13 +73,14 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .p-r{border-color:rgba(255,77,109,.45);color:var(--c3);background:rgba(255,77,109,.1);animation:brd 1.8s ease-in-out infinite;box-shadow:0 0 12px rgba(255,77,109,.25)}
 @keyframes brd{0%,100%{border-color:rgba(255,77,109,.35);box-shadow:0 0 8px rgba(255,77,109,.2)}50%{border-color:rgba(255,77,109,.8);box-shadow:0 0 16px rgba(255,77,109,.45)}}
 .p-a{border-color:rgba(255,179,71,.4);color:var(--c4);background:rgba(255,179,71,.09);box-shadow:0 0 10px rgba(255,179,71,.2)}
+.pill-manual{border-color:rgba(255,77,109,.4);color:#ff8fa3;background:rgba(255,77,109,.08)}
 .bk{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;animation:bk 1.4s ease-in-out infinite;flex-shrink:0}
 @keyframes bk{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.75)}}
 #clk{font:700 11px/1 var(--mono);color:var(--c1);background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.2);padding:4px 8px;border-radius:7px;letter-spacing:.04em;white-space:nowrap;flex-shrink:0}
 /* VOICE BADGE */
-#voice-badge{font:700 10px/1 var(--mono);padding:4px 10px;border-radius:99px;border:1px solid rgba(0,229,255,.35);color:var(--c1);background:rgba(0,229,255,.08);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0}
+#voice-badge{font:700 10px/1 var(--mono);padding:4px 10px;border-radius:99px;border:1px solid rgba(0,229,255,.35);color:var(--c1);background:rgba(0,229,255,.08);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;text-align:left}
 #voice-badge:hover{background:rgba(0,229,255,.18);box-shadow:0 0 12px rgba(0,229,255,.35)}
-#ard-reset{font:700 10px/1 var(--mono);padding:4px 10px;border-radius:99px;border:1px solid var(--bd2);color:var(--txm);background:rgba(255,255,255,.04);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0}
+#ard-reset{font:700 10px/1 var(--mono);padding:4px 10px;border-radius:99px;border:1px solid var(--bd2);color:var(--txm);background:rgba(255,255,255,.04);cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;text-align:left}
 #ard-reset:hover{border-color:var(--c4);color:var(--c4);background:rgba(255,179,71,.1);box-shadow:0 0 10px rgba(255,179,71,.25)}
 /* HERO */
 #hero{position:relative;padding:70px 16px 18px;min-height:155px;overflow:hidden;display:flex;align-items:center;justify-content:center}
@@ -342,10 +357,41 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .mv-ok{color:var(--c2)}.mv-w{color:var(--c4)}.mv-b{color:var(--c3)}
 .mc-bar{height:3px;background:var(--bd);border-radius:99px;overflow:hidden}
 .mc-fill{height:100%;border-radius:99px;transition:width .6s ease,background .4s}
-/* 3D VIEWER */
-#th-w{border-radius:var(--r);overflow:hidden;aspect-ratio:1;position:relative;background:var(--bg3);border:1px solid var(--bd)}
-#th-w canvas{width:100%!important;height:100%!important;display:block}
-.th-hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font:10px/1 var(--mono);color:var(--txf);pointer-events:none;letter-spacing:.1em;white-space:nowrap}
+/* 3D VIEWER — hologram giải phẫu + thẻ số liệu nối bằng đường SVG */
+#th-w{border-radius:var(--r);overflow:hidden;aspect-ratio:16/10;position:relative;border:1px solid var(--bd);background:radial-gradient(90% 70% at 50% 88%,rgba(0,229,255,.11),transparent 62%),radial-gradient(60% 50% at 50% 30%,rgba(0,140,255,.07),transparent 70%),linear-gradient(180deg,#06111f,#030911)}
+#th-w canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:pan-y;cursor:grab;outline:none}
+#th-w canvas:active{cursor:grabbing}
+#th-w canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--c1)}
+.th-hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font:10px/1 var(--mono);color:var(--txf);pointer-events:none;letter-spacing:.1em;white-space:nowrap;z-index:3}
+.th-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+.th-ln{fill:none;stroke:var(--c1);stroke-width:1;opacity:.8}
+circle.th-ln{stroke-width:1.4}
+.th-ln.warn{stroke:var(--c4)}.th-ln.bad{stroke:var(--c3)}
+.th-co{position:absolute;z-index:3;pointer-events:none;min-width:116px;padding:7px 10px 7px 11px;border-radius:8px;border:1px solid rgba(0,229,255,.38);background:linear-gradient(135deg,rgba(0,229,255,.12),rgba(4,12,24,.82) 70%);box-shadow:inset 0 0 14px rgba(0,229,255,.07);color:var(--c1);transition:color .4s,border-color .4s}
+.th-co::before{content:'';position:absolute;left:-1px;top:6px;bottom:6px;width:2px;border-radius:2px;background:currentColor;box-shadow:0 0 6px currentColor}
+.th-co-l{display:block;font:700 9px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:rgba(228,242,255,.6)}
+.th-co-v{display:block;font:700 15px/1.25 var(--mono);margin-top:3px;color:currentColor}
+.th-co.warn{color:var(--c4);border-color:rgba(255,179,71,.5)}
+.th-co.bad{color:var(--c3);border-color:rgba(255,77,109,.55)}
+#co-hd{left:10px;top:6%}#co-sh{left:10px;top:30%}#co-el{left:10px;top:54%}#co-hp{left:10px;top:78%}
+#co-nk{right:10px;top:6%}#co-tr{right:10px;top:30%}#co-sc{right:10px;top:72%}
+#co-sc .th-co-v{font-size:22px}
+#th-w.th-compact .th-co{min-width:0;width:94px;padding:5px 7px 5px 8px}
+#th-w.th-compact .th-co-l{font-size:8px}
+#th-w.th-compact .th-co-v{font-size:12px}
+#th-w.th-compact #co-sc .th-co-v{font-size:16px}
+#th-w.th-compact #co-sh,#th-w.th-compact #co-el,#th-w.th-compact #co-hp{display:none}
+#th-w.th-compact #co-tr{left:8px;right:auto;top:auto;bottom:34px}
+#th-w.th-compact #co-hd{left:8px;top:8px}#th-w.th-compact #co-nk{right:8px;top:8px}
+#th-w.th-compact #co-sc{right:8px;top:auto;bottom:34px}
+#th-w.th-fallback .th-lines{display:none}
+.th-fb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--c1);z-index:1}
+.th-fb svg{width:46%;max-height:68%;filter:drop-shadow(0 0 6px rgba(0,229,255,.5))}
+.th-fb p{font:11px/1.4 var(--mono);color:var(--txm);text-align:center;padding:0 140px}
+#th-w.th-compact .th-fb p{padding:0 16px}
+.th-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 2px 0;font:11px/1.3 var(--mono);color:var(--txm)}
+.th-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;box-shadow:0 0 6px currentColor}
+@media(max-width:560px){#th-w{aspect-ratio:1}}
 /* SETTINGS */
 .set-g{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:14px}
 .sg-ttl{font:10px/1 var(--mono);color:var(--txf);letter-spacing:.14em;text-transform:uppercase;margin-bottom:11px;padding-bottom:7px;border-bottom:1px solid var(--bd)}
@@ -368,20 +414,30 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 @media(max-width:1150px){
   .logo-s{display:none}
 }
+@media(max-width:1023px){
+  #clk{display:none}
+}
 @media(max-width:1024px){
   .g2-16{grid-template-columns:1fr}
   .g2-eq{grid-template-columns:1fr}
 }
 @media(max-width:768px){
-  nav{padding:0 12px;height:56px}
-  .nav-r{max-width:calc(100vw - 140px);justify-content:flex-start}
+  nav{padding:0 12px;height:56px;gap:10px}
+  /* Trạng thái + Mode được JS chuyển vào menu ⚙️; trên thanh chỉ còn Camera + Mic + ⚙️ */
+  .nav-r>.pill{min-height:40px;padding:0 11px;font-size:11px}
+  #cpill{max-width:130px}
+  #wpill{max-width:min(180px,42vw)}
+  .nav-gear{width:44px;height:44px;font-size:18px}
   #hero{padding:68px 12px 14px;min-height:145px}
   .g4{grid-template-columns:1fr 1fr}
   .set-g{grid-template-columns:1fr}
 }
+@media(max-width:560px){
+  .logo-n{display:none}
+}
 @media(max-width:500px){
-  nav{padding:0 10px;height:56px}
-  .nav-r{max-width:calc(100vw - 110px);justify-content:flex-start}
+  nav{padding:0 10px;height:56px;gap:8px}
+  .nav-r{gap:5px}
   .h-title{font-size:20px}
   .h-sts{gap:8px}
   .h-sts > div{padding:5px 12px;min-width:70px}
@@ -448,17 +504,23 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     </div>
     <div><div class="logo-n">BẢO VỆ DÁNG NGỒI</div><div class="logo-s">Hệ Thống Giám Sát Tư Thế AI · 2 Chế Độ</div></div>
   </div>
-  <div class="nav-r">
-    <div class="pill" id="cpill"><div class="bk"></div><span id="cpt">Camera</span></div>
-    <div class="pill" id="spill"><div class="bk"></div><span id="spt">Đang tải...</span></div>
-    <div class="pill" id="apill"><span>🔌</span><span id="apt">Arduino</span></div>
-    <div class="pill" id="mpill"><span>🔹</span><span id="mpt">Auto</span></div>
-    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span>🎙️</span><span id="wpt" aria-live="polite">Mic tắt — chạm để bật trợ lý giọng nói</span></div>
-    <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span>∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
-    <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span>🖥️</span><span id="devpt">--</span></div>
-    <div id="voice-badge" onclick="toggleVoiceBadge()">🔊 <span id="vbadge-t">Voice ON</span></div>
-    <div id="ard-reset" onclick="resetArduino()">🔄 Reset Arduino</div>
+  <div class="nav-r" id="navBar">
+    <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span id="cpt">Camera</span></div>
+    <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
+    <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
+    <div class="pill" id="wpill" title="Bật/tắt trợ lý giọng nói rảnh tay"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Mic tắt</span></div>
     <div id="clk">--:--:--</div>
+    <div class="nav-more">
+      <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️<span class="nav-dot" aria-hidden="true"></span></button>
+      <div class="nav-menu" id="navMenu" hidden>
+        <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
+        <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
+        <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
+        <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
+        <button type="button" id="ard-reset" onclick="resetArduino()" title="Kết nối lại cảm biến Arduino">🔄 Reset Arduino</button>
+        <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span aria-hidden="true">🖥️</span><span id="devpt">--</span></div>
+      </div>
+    </div>
   </div>
 </nav>
 <div id="hero">
@@ -605,29 +667,23 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   <div class="g2 g2-16" style="margin-bottom:12px">
     <div class="card">
       <div class="ch"><span class="cht">🧍 MÔ HÌNH NGƯỜI NGỒI 3D</span><span class="chs">↻ KÉO ĐỂ XOAY</span></div>
-      <div style="padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start">
-        <div id="th-w"><div class="th-hint">↻ Kéo để xoay</div></div>
-        <div>
-          <p style="font:700 14px/1 var(--sans);margin-bottom:8px">Mô hình người ngồi 3D</p>
-          <p style="font:13px/1.7 var(--sans);color:var(--txm);margin-bottom:12px">Skeleton 3D theo dõi tư thế thời gian thực. Xanh = đúng, Đỏ = sai.</p>
-          <ul style="list-style:none;display:flex;flex-direction:column;gap:8px;font:13px/1 var(--sans);color:var(--txm)">
-            <li style="display:flex;align-items:center;gap:7px">
-              <span style="width:17px;height:17px;border-radius:5px;background:rgba(0,255,136,.12);border:1px solid rgba(0,255,136,.4);color:var(--c2);font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0">✓</span>
-              7 điểm khớp xương (COCO pose)
-            </li>
-            <li style="display:flex;align-items:center;gap:7px">
-              <span style="width:17px;height:17px;border-radius:5px;background:rgba(0,255,136,.12);border:1px solid rgba(0,255,136,.4);color:var(--c2);font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0">✓</span>
-              Màu đổi theo Score thực tế
-            </li>
-            <li style="display:flex;align-items:center;gap:7px">
-              <span style="width:17px;height:17px;border-radius:5px;background:rgba(0,255,136,.12);border:1px solid rgba(0,255,136,.4);color:var(--c2);font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0">✓</span>
-              Rung khi phát hiện sai tư thế
-            </li>
-            <li style="display:flex;align-items:center;gap:7px">
-              <span style="width:17px;height:17px;border-radius:5px;background:rgba(0,255,136,.12);border:1px solid rgba(0,255,136,.4);color:var(--c2);font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0">✓</span>
-              Web Speech API tiếng Việt
-            </li>
-          </ul>
+      <div style="padding:12px">
+        <div id="th-w" role="group" aria-label="Mô hình 3D người ngồi theo tư thế thời gian thực">
+          <svg class="th-lines" id="th-lines" aria-hidden="true"></svg>
+          <div class="th-co ok" id="co-hd"><span class="th-co-l">Nghiêng đầu</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-sh"><span class="th-co-l">Lệch vai</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-el"><span class="th-co-l">Khuỷu T · P</span><b class="th-co-v">-- · --</b></div>
+          <div class="th-co ok" id="co-hp"><span class="th-co-l">Lệch hông</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-nk"><span class="th-co-l">Cổ / gù</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-tr"><span class="th-co-l">Nghiêng thân</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-sc"><span class="th-co-l">Điểm tư thế</span><b class="th-co-v">100</b></div>
+          <div class="th-hint">↻ Kéo để xoay</div>
+        </div>
+        <div class="th-legend">
+          <span><i style="background:var(--c1);color:var(--c1)"></i>Tốt</span>
+          <span><i style="background:var(--c4);color:var(--c4)"></i>Cần chú ý</span>
+          <span><i style="background:var(--c3);color:var(--c3)"></i>Sai tư thế</span>
+          <span>15 khớp phát sáng · số liệu thời gian thực</span>
         </div>
       </div>
     </div>
@@ -754,8 +810,66 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   }
 })();
 
+/* ── THANH ĐIỀU HƯỚNG: nút ⚙️ mở menu gọn (đóng khi bấm ra ngoài / Esc, đi bằng phím mũi tên) ── */
+function initNavMenu(){
+  var btn = document.getElementById('navMenuBtn'), menu = document.getElementById('navMenu');
+  if(!btn || !menu || btn._pgInit) return;
+  btn._pgInit = true;
+  function items(){
+    return Array.prototype.filter.call(menu.querySelectorAll('button,[role="button"]'),
+      function(el){ return el.offsetParent !== null; });
+  }
+  function open(){
+    menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    var it = items(); if(it[0]) it[0].focus();
+  }
+  function close(focusBtn){
+    if(menu.hidden) return;
+    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    if(focusBtn) btn.focus();
+  }
+  btn.addEventListener('click', function(e){ e.stopPropagation(); if(menu.hidden) open(); else close(false); });
+  document.addEventListener('click', function(e){ if(!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) close(false); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && !menu.hidden){ e.preventDefault(); close(true); } });
+  menu.addEventListener('keydown', function(e){
+    var it = items(), i = it.indexOf(document.activeElement);
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      var n = it.length; if(!n) return;
+      it[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n].focus();
+    }else if((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute('role') === 'button'){
+      e.preventDefault(); e.target.click();          // div role=button (Công thức, Máy này) bấm được bằng phím
+    }else if(e.key === 'Tab' && ((e.shiftKey && i === 0) || (!e.shiftKey && i === it.length - 1))){
+      close(false);
+    }
+  });
+  // ≤768px: chuyển Trạng thái + Mode vào menu (vẫn là CÙNG phần tử, giữ id → setPill vẫn cập nhật)
+  var mq = matchMedia('(max-width:768px)'), sec = document.getElementById('navMenuStatus'),
+      bar = document.getElementById('navBar'), wp = document.getElementById('wpill');
+  function place(){
+    ['spill', 'mpill'].forEach(function(id){
+      var el = document.getElementById(id); if(!el || !sec || !bar || !wp) return;
+      if(mq.matches){ if(el.parentNode !== sec) sec.appendChild(el); }
+      else if(el.parentNode !== bar) bar.insertBefore(el, wp);
+    });
+  }
+  place();
+  if(mq.addEventListener) mq.addEventListener('change', place); else if(mq.addListener) mq.addListener(place);
+}
+/** Chấm màu trên nút ⚙️ phản ánh trạng thái mic (thấy được kể cả khi nút mic bị che). */
+var _MIC_DOT = {off:'off', paused:'off', starting:'busy', listening:'on', wake:'on', followup:'on',
+                recording:'busy', thinking:'busy', speaking:'busy', offline:'err', error:'err'};
+var _lastMicErr = '';
+function _onWakeState(st, label, hint){
+  var g = document.getElementById('navMenuBtn');
+  if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
+  if(st === 'error' && hint && hint !== _lastMicErr){ _lastMicErr = hint; addChatBubble('🎙️ ' + hint, 'bot'); }
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initNavMenu); else initNavMenu();
+
 /* ── BOOT ──────────────────────────────────────────────────── */
 function boot(){
+  initNavMenu();
   document.querySelectorAll('nav,#hero .hero-in').forEach(function(el){ el.classList.add('pg-in'); });
   _lazyInitThree();
   _initReadMath();
@@ -812,7 +926,8 @@ function _lazyInitThree(){
     if(started) return; started = true;
     var s = document.createElement('script');
     s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js';
-    s.onload = function(){ try{ initThree(); }catch(e){ console.warn('[3D] Lỗi khởi tạo:', e); } };
+    s.onload = function(){ try{ initThree(); }catch(e){ console.warn('[3D] Lỗi khởi tạo:', e); _threeFallback('Không dựng được mô hình 3D'); } };
+    s.onerror = function(){ _threeFallback('Không tải được thư viện 3D'); };
     document.head.appendChild(s);
   }
   if(!('IntersectionObserver' in window)){ load(); return; }
@@ -850,294 +965,552 @@ function initBounceEffects(){
   });
 }
 
-/* ── THREE.JS 3D HUMAN ──────────────────────────────────────── */
-/* ── THREE.JS 3D HUMAN ANATOMY & REAL-TIME POSTURE TRACKER ──────────── */
-function initThree(){
-  var wrap=document.getElementById('th-w');
-  if(!wrap||typeof THREE==='undefined')return;
-  var W=wrap.clientWidth||300;
-  var _mobile = matchMedia('(max-width:768px),(hover:none)').matches;
-  var renderer=new THREE.WebGLRenderer({antialias:!_mobile,alpha:true,powerPreference:'low-power'});
-  renderer.setSize(W,W); renderer.setPixelRatio(Math.min(devicePixelRatio,_mobile?1:1.5));
-  renderer.shadowMap.enabled=!_mobile;
-  renderer.setClearColor(0x000000,0); wrap.prepend(renderer.domElement);
-  // drop-shadow CSS trên canvas WebGL bắt trình duyệt lọc lại MỖI khung hình → chỉ giữ trên desktop
-  if(!_mobile) renderer.domElement.style.filter='drop-shadow(0 0 6px rgba(0,229,255,.45))';
-  var _onScreen = true;
-  if('IntersectionObserver' in window){
-    new IntersectionObserver(function(e){ _onScreen = e[0].isIntersecting; }).observe(wrap);
+/* ── MÔ HÌNH 3D: THẺ SỐ LIỆU (chạy cả khi chưa tải / không có WebGL) ──────── */
+var _TH_THR = {hd:25, nk:30, sh:20, tr:20, hp:15, el:160};
+var _thLast = {m:null, sc:100, sev:{}};
+function _thSev(v, thr){ var p = Math.abs(v) / thr * 100; return p < 60 ? 'ok' : (p < 90 ? 'warn' : 'bad'); }
+function _thScoreSev(sc){ return sc < 60 ? 'bad' : (sc < 80 ? 'warn' : 'ok'); }
+function _thCard(id, txt, sev){
+  var c = document.getElementById(id); if(!c) return;
+  var v = c.querySelector('.th-co-v');
+  if(v && v.textContent !== txt) v.textContent = txt;
+  var cls = 'th-co ' + sev;
+  if(c.className !== cls) c.className = cls;
+}
+/** Cập nhật 7 thẻ callout bằng số liệu THẬT; trả về mức độ từng chỉ số (tô màu khớp 3D). */
+function _thCards(m, sc){
+  m = m || {};
+  function deg(x){ var v = parseFloat(x); return (x == null || isNaN(v)) ? null : Math.abs(v); }
+  function one(id, key, v){
+    if(v == null){ _thCard(id, '--', 'ok'); return 'ok'; }
+    var s = _thSev(v, _TH_THR[key]); _thCard(id, v.toFixed(1) + '°', s); return s;
   }
-
-  var scene=new THREE.Scene();
-  var cam=new THREE.PerspectiveCamera(36,1,0.1,80);
-  cam.position.set(0,2.1,7.2); cam.lookAt(0,0.95,0);
-
-  scene.add(new THREE.AmbientLight(0x1a2938,1.4));
-  var dL=new THREE.DirectionalLight(0x00e5ff,1.8); dL.position.set(2.5,5,4); scene.add(dL);
-  var dL2=new THREE.DirectionalLight(0x0066ff,0.8); dL2.position.set(-3,2,-2); scene.add(dL2);
-  var ptL=new THREE.PointLight(0x00e5ff,2.2,16); ptL.position.set(0,2.8,3); scene.add(ptL);
-
-  var C_OK=0x00e5ff, C_WARN=0xffb347, C_BAD=0xff1a3a;
-  var mats=[];
-
-  function mkSolid(c,op){
-    var m=new THREE.MeshPhongMaterial({
-      color:c, emissive:c, emissiveIntensity:0.18,
-      transparent:true, opacity:op||0.25, shininess:90, specular:0x00ffff
-    });
-    mats.push(m); return m;
-  }
-  function mkWire(c,op){
-    var m=new THREE.MeshBasicMaterial({color:c, wireframe:true, transparent:true, opacity:op||0.65});
-    mats.push(m); return m;
-  }
-  function addMesh(geo,mat,grp,px,py,pz,sx,sy,sz){
-    var mesh=new THREE.Mesh(geo,mat);
-    mesh.position.set(px||0,py||0,pz||0);
-    if(sx)mesh.scale.set(sx,sy||sx,sz||sx);
-    grp.add(mesh); return mesh;
-  }
-  function bodyPart(geo,grp,px,py,pz,sx,sy,sz){
-    var s=mkSolid(C_OK,0.22), w=mkWire(C_OK,0.68);
-    var m1=addMesh(geo,s,grp,px,py,pz,sx,sy,sz);
-    var m2=addMesh(geo,w,grp,px,py,pz,(sx||1)*1.02,(sy||sx||1)*1.02,(sz||sx||1)*1.02);
-    return {solid:m1, wire:m2};
-  }
-
-  var gSph=new THREE.SphereGeometry(1,14,10);
-  var gCyl=new THREE.CylinderGeometry(1,1,1,12,2);
-  var gBox=new THREE.BoxGeometry(1,1,1);
-
-  var root=new THREE.Group(); root.position.set(0,0,0); scene.add(root);
-
-  /* ── 1. GHẾ CÔNG THÁI HỌC (ERGONOMIC CHAIR) ── */
-  var chairGrp=new THREE.Group(); root.add(chairGrp);
-  var chairMat=new THREE.MeshPhongMaterial({color:0x122438, emissive:0x091422, transparent:true, opacity:0.6, shininess:30});
-  var chairWireMat=new THREE.MeshBasicMaterial({color:0x00e5ff, wireframe:true, transparent:true, opacity:0.25});
-  mats.push(chairWireMat);
-
-  function addChairMesh(geo,px,py,pz,sx,sy,sz){
-    var m=new THREE.Mesh(geo,chairMat); m.position.set(px,py,pz);
-    if(sx)m.scale.set(sx,sy||1,sz||1); chairGrp.add(m);
-    var mw=new THREE.Mesh(geo,chairWireMat); mw.position.set(px,py,pz);
-    if(sx)mw.scale.set((sx||1)*1.01,(sy||1)*1.01,(sz||1)*1.01); chairGrp.add(mw);
-  }
-  // Đệm ngồi
-  addChairMesh(new THREE.BoxGeometry(1,1,1), 0,0.92,0, 1.15,0.12,1.05);
-  // Tựa lưng cong công thái học đỡ thắt lưng (Lumbar Support)
-  addChairMesh(new THREE.BoxGeometry(1,1,1), 0,1.55,-0.48, 1.05,0.95,0.10);
-  addChairMesh(new THREE.CylinderGeometry(0.12,0.12,0.9,8), 0,1.25,-0.42, 1.0,1,1);
-  // Tay vịn 2 bên
-  [-0.60, 0.60].forEach(function(x){
-    addChairMesh(new THREE.BoxGeometry(1,1,1), x,1.22,-0.05, 0.12,0.06,0.7);
-    addChairMesh(new THREE.CylinderGeometry(0.04,0.04,0.32,6), x,1.06,-0.05);
-  });
-  // Trục nâng thủy lực
-  addChairMesh(new THREE.CylinderGeometry(0.06,0.06,0.85,10), 0,0.46,0);
-  // Chân đế xoay 5 nhánh
-  for(var i=0; i<5; i++){
-    var ang = (i * 2 * Math.PI) / 5;
-    var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.65,6), chairMat);
-    leg.rotation.z = Math.PI / 2;
-    leg.rotation.y = ang;
-    leg.position.set(Math.cos(ang)*0.3, 0.08, Math.sin(ang)*0.3);
-    chairGrp.add(leg);
-    // Bánh xe
-    var wheel = new THREE.Mesh(new THREE.SphereGeometry(0.05,6,6), chairMat);
-    wheel.position.set(Math.cos(ang)*0.6, 0.05, Math.sin(ang)*0.6);
-    chairGrp.add(wheel);
-  }
-
-  /* ── 2. CƠ THỂ NGƯỜI CHUẨN GIẢI PHẪU (HUMAN ANATOMY) ── */
-  var pelvisGrp=new THREE.Group(); pelvisGrp.position.set(0,1.02,0); root.add(pelvisGrp);
-  // Xương chậu (Pelvis)
-  bodyPart(gSph, pelvisGrp, 0,0,0, 0.42,0.22,0.34);
-
-  // Chân trái & Chân phải (Đùi nằm ngang trên mặt ghế, Cẳng chân vuông góc xuống sàn)
-  [ {x:-0.24, s:-1}, {x:0.24, s:1} ].forEach(function(side){
-    var thighGrp=new THREE.Group(); thighGrp.position.set(side.x, -0.05, 0.05); pelvisGrp.add(thighGrp);
-    thighGrp.rotation.x = Math.PI / 2; // Đùi gập 90 độ tư thế ngồi
-    bodyPart(gCyl, thighGrp, 0, 0.32, 0, 0.16, 0.65, 0.16); // Xương đùi (Femur)
-    bodyPart(gSph, thighGrp, 0, 0.66, 0, 0.13, 0.13, 0.13); // Khớp gối (Knee)
-
-    var calfGrp=new THREE.Group(); calfGrp.position.set(0, 0.68, 0); thighGrp.add(calfGrp);
-    calfGrp.rotation.x = -Math.PI / 2; // Cẳng chân buông thẳng xuống
-    bodyPart(gCyl, calfGrp, 0, -0.32, 0, 0.11, 0.60, 0.11); // Cẳng chân (Tibia)
-    bodyPart(gBox, calfGrp, 0, -0.66, 0.08, 0.16, 0.10, 0.34); // Bàn chân (Foot)
-  });
-
-  // Cột sống & Thân người (Spine & Torso)
-  var spineGrp=new THREE.Group(); spineGrp.position.set(0, 0.08, 0); pelvisGrp.add(spineGrp);
-
-  // Đốt sống thắt lưng & ngực (Spine Vertebrae)
-  var spineSegments = [];
-  for(var v=0; v<5; v++){
-    var vert = bodyPart(gCyl, spineGrp, 0, 0.12 + v*0.18, -0.02 - v*0.015, 0.09, 0.12, 0.09);
-    spineSegments.push(vert);
-  }
-
-  // Lồng ngực giải phẫu (Ribcage & Chest)
-  var ribcageGeo = new THREE.SphereGeometry(1, 14, 10);
-  bodyPart(ribcageGeo, spineGrp, 0, 0.58, 0.02, 0.44, 0.48, 0.36);
-  // Xương ức (Sternum)
-  bodyPart(gCyl, spineGrp, 0, 0.62, 0.32, 0.06, 0.42, 0.04);
-
-  // Khung vai (Shoulder Clavicle Frame)
-  var shoulderGrp=new THREE.Group(); shoulderGrp.position.set(0, 0.95, 0); spineGrp.add(shoulderGrp);
-  // Xương đòn & bả vai
-  bodyPart(gCyl, shoulderGrp, 0, 0.02, 0, 0.08, 1.25, 0.08);
-  shoulderGrp.children[shoulderGrp.children.length-2].rotation.z = Math.PI / 2;
-  shoulderGrp.children[shoulderGrp.children.length-1].rotation.z = Math.PI / 2;
-  bodyPart(gSph, shoulderGrp, -0.58, 0.02, 0, 0.16, 0.16, 0.16); // Khớp vai trái
-  bodyPart(gSph, shoulderGrp,  0.58, 0.02, 0, 0.16, 0.16, 0.16); // Khớp vai phải
-
-  // Hai cánh tay (Arms - Upper Arm, Forearm, Hands in typing posture)
-  var lArmGrp=new THREE.Group(); lArmGrp.position.set(-0.60, 0, 0); shoulderGrp.add(lArmGrp);
-  bodyPart(gCyl, lArmGrp, 0, -0.26, 0, 0.11, 0.48, 0.11); // Bắp tay trái
-  bodyPart(gSph, lArmGrp, 0, -0.52, 0, 0.10, 0.10, 0.10); // Khuỷu tay trái
-  var lForearmGrp=new THREE.Group(); lForearmGrp.position.set(0, -0.52, 0); lArmGrp.add(lForearmGrp);
-  lForearmGrp.rotation.x = -Math.PI / 2.3; // Cẳng tay hướng về bàn phím
-  lForearmGrp.rotation.y = -0.25;
-  bodyPart(gCyl, lForearmGrp, 0, -0.24, 0, 0.09, 0.46, 0.09); // Cẳng tay trái
-  bodyPart(gBox, lForearmGrp, 0, -0.52, 0, 0.14, 0.06, 0.18); // Bàn tay trái
-
-  var rArmGrp=new THREE.Group(); rArmGrp.position.set(0.60, 0, 0); shoulderGrp.add(rArmGrp);
-  bodyPart(gCyl, rArmGrp, 0, -0.26, 0, 0.11, 0.48, 0.11); // Bắp tay phải
-  bodyPart(gSph, rArmGrp, 0, -0.52, 0, 0.10, 0.10, 0.10); // Khuỷu tay phải
-  var rForearmGrp=new THREE.Group(); rForearmGrp.position.set(0, -0.52, 0); rArmGrp.add(rForearmGrp);
-  rForearmGrp.rotation.x = -Math.PI / 2.3; // Cẳng tay hướng về bàn phím
-  rForearmGrp.rotation.y = 0.25;
-  bodyPart(gCyl, rForearmGrp, 0, -0.24, 0, 0.09, 0.46, 0.09); // Cẳng tay phải
-  bodyPart(gBox, rForearmGrp, 0, -0.52, 0, 0.14, 0.06, 0.18); // Bàn tay phải
-
-  // Cổ & Đốt sống cổ (Neck)
-  var neckGrp=new THREE.Group(); neckGrp.position.set(0, 0.20, 0); shoulderGrp.add(neckGrp);
-  bodyPart(gCyl, neckGrp, 0, 0.12, 0, 0.10, 0.26, 0.10);
-
-  // Đầu & Khuôn mặt (Head & Face Anatomy)
-  var headGrp=new THREE.Group(); headGrp.position.set(0, 0.32, 0); neckGrp.add(headGrp);
-  // Hộp sọ (Cranium)
-  bodyPart(gSph, headGrp, 0, 0.02, 0, 0.30, 0.35, 0.28);
-  // Khuôn mặt & Xương gò má
-  bodyPart(gSph, headGrp, 0, 0.06, 0.20, 0.18, 0.14, 0.12);
-  // Cằm & Xương hàm (Jaw)
-  bodyPart(gSph, headGrp, 0, -0.16, 0.12, 0.18, 0.14, 0.16);
-  // Mắt Cyberpunk Hologram phát sáng
-  var eyeMat=new THREE.MeshBasicMaterial({color:0x00ffff, transparent:true, opacity:0.95});
-  mats.push(eyeMat);
-  var eyeGeo=new THREE.SphereGeometry(0.042, 8, 6);
-  addMesh(eyeGeo, eyeMat, headGrp, -0.11, 0.06, 0.25);
-  addMesh(eyeGeo, eyeMat, headGrp,  0.11, 0.06, 0.25);
-  // Tai 2 bên
-  bodyPart(gSph, headGrp, -0.30, 0.02, 0, 0.04, 0.10, 0.07);
-  bodyPart(gSph, headGrp,  0.30, 0.02, 0, 0.04, 0.10, 0.07);
-
-  // Bụi hạt phát sáng không gian (Ambient Particles)
-  var pa=new Float32Array(150);
-  for(var i=0; i<150; i++) pa[i]=(Math.random()-0.5)*11;
-  var pg=new THREE.BufferGeometry();
-  pg.setAttribute('position', new THREE.BufferAttribute(pa,3));
-  scene.add(new THREE.Points(pg, new THREE.PointsMaterial({color:0x00cfff, size:0.045, transparent:true, opacity:0.35})));
-
-  // Kéo chuột để xoay góc nhìn 3D
-  var drag=false, lx=0, ly=0, ry=-0.12, rx=0.04;
-  renderer.domElement.addEventListener('mousedown', function(e){drag=true; lx=e.clientX; ly=e.clientY;});
-  window.addEventListener('mousemove', function(e){if(!drag)return; ry+=(e.clientX-lx)*0.012; rx+=(e.clientY-ly)*0.012; lx=e.clientX; ly=e.clientY;});
-  window.addEventListener('mouseup', function(){drag=false;});
-  renderer.domElement.addEventListener('touchstart', function(e){lx=e.touches[0].clientX; ly=e.touches[0].clientY;}, {passive:true});
-  renderer.domElement.addEventListener('touchmove', function(e){ry+=(e.touches[0].clientX-lx)*0.012; rx+=(e.touches[0].clientY-ly)*0.012; lx=e.touches[0].clientX; ly=e.touches[0].clientY;}, {passive:true});
-
-  // ── XỬ LÝ GÓC THỜI GIAN THỰC CÓ DẤU (REAL-TIME SIGNED ROTATION) ──
-  var D2R=Math.PI/180;
-  var tHead=0, tNeck=0, tSh=0, tTr=0, tHip=0, curSc=100;
-  var cHead=0, cNeck=0, cSh=0, cTr=0, cHip=0;
-
-  window._setPostureMetrics=function(m, sc){
-    curSc = (sc != null) ? sc : 100;
-    // Dùng góc CÓ DẤU: âm (-) = nghiêng sang phải người dùng, dương (+) = nghiêng sang trái người dùng
-    var rawHead = (m.head_tilt_signed_deg != null) ? m.head_tilt_signed_deg : (m.head_tilt_deg || 0);
-    var rawSh   = (m.shoulder_tilt_signed_deg != null) ? m.shoulder_tilt_signed_deg : (m.shoulder_tilt_deg || 0);
-    var rawTr   = (m.trunk_lean_signed_deg != null) ? m.trunk_lean_signed_deg : (m.trunk_lean_deg || 0);
-    var rawHip  = (m.hip_tilt_signed_deg != null) ? m.hip_tilt_signed_deg : (m.hip_tilt_deg || 0);
-    // v15: góc là TƯƠNG ĐỐI (đầu so với vai, vai so với thân, thân so với camera).
-    // Gập người về trước ước lượng từ độ tụt của đầu so với mức ngồi chuẩn (0,42 bề rộng vai).
-    var rise = m.head_rise_ratio;
-    var rawNeck = (rise != null && rise > 0) ? Math.max(0, Math.min(1, (0.42 - rise) / 0.42)) * 50
-                                             : ((m.neck_angle_deg != null) ? m.neck_angle_deg : 0);
-
-    tHead = rawHead * D2R;
-    tNeck = rawNeck * D2R;
-    tSh   = rawSh   * D2R;
-    tTr   = rawTr   * D2R;
-    tHip  = rawHip  * D2R;
+  var sev = {
+    hd: one('co-hd', 'hd', deg(m.head_tilt_deg)),
+    nk: one('co-nk', 'nk', deg(m.neck_angle_deg)),
+    sh: one('co-sh', 'sh', deg(m.shoulder_tilt_deg)),
+    tr: one('co-tr', 'tr', deg(m.trunk_lean_deg)),
+    hp: one('co-hp', 'hp', deg(m.hip_tilt_deg))
   };
-  window._set3D=function(s){ curSc=s; };
+  var el = deg(m.elbow_angle_l_deg), er = deg(m.elbow_angle_r_deg);
+  sev.el = el == null ? 'ok' : _thSev(el, _TH_THR.el);
+  sev.er = er == null ? 'ok' : _thSev(er, _TH_THR.el);
+  var worst = (sev.el === 'bad' || sev.er === 'bad') ? 'bad' : ((sev.el === 'warn' || sev.er === 'warn') ? 'warn' : 'ok');
+  _thCard('co-el', (el == null ? '--' : Math.round(el) + '°') + ' · ' + (er == null ? '--' : Math.round(er) + '°'), worst);
+  var s = Math.round(sc == null ? 100 : sc);
+  _thCard('co-sc', String(s), _thScoreSev(s));
+  return sev;
+}
+// API giữ nguyên: initThree() bọc thêm phần điều khiển mô hình khi WebGL sẵn sàng
+window._setPostureMetrics = function(m, sc){ _thLast.m = m; _thLast.sc = sc; _thLast.sev = _thCards(m, sc); };
+window._set3D = function(sc){ _thLast.sc = sc; _thCard('co-sc', String(Math.round(sc)), _thScoreSev(sc)); };
 
-  var T=0;
-  var _prevBad=null, _prevCol=null;
+/** WebGL lỗi / không tải được three.js → hình tĩnh (SVG) thay cho khung trống; thẻ số liệu vẫn chạy. */
+function _threeFallback(why){
+  var wrap = document.getElementById('th-w');
+  if(!wrap || wrap.classList.contains('th-fallback')) return;
+  wrap.classList.add('th-fallback'); wrap.classList.remove('th-live');
+  var cv = wrap.querySelector('canvas'); if(cv && cv.parentNode) cv.parentNode.removeChild(cv);
+  var d = document.createElement('div'); d.className = 'th-fb';
+  d.innerHTML = '<svg viewBox="0 0 220 240" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<ellipse cx="112" cy="222" rx="80" ry="9" opacity=".35"/>'
+    + '<path d="M60 150h84M64 150l-5-80M102 152v62M72 216h60" opacity=".45"/>'
+    + '<circle cx="90" cy="40" r="15"/><path d="M91 55l1 11M92 66c-6 29-4 56 2 80M94 146h52l2 64 18 3M94 74l6 38 36-4"/>'
+    + '<g fill="currentColor" stroke="none"><circle cx="92" cy="64" r="3.6"/><circle cx="94" cy="74" r="3.6"/><circle cx="100" cy="112" r="3.6"/>'
+    + '<circle cx="136" cy="108" r="3.6"/><circle cx="94" cy="146" r="3.6"/><circle cx="146" cy="146" r="3.6"/><circle cx="148" cy="210" r="3.6"/></g></svg>'
+    + '<p>' + why + ' — hiển thị hình tĩnh, số liệu vẫn cập nhật.</p>';
+  wrap.insertBefore(d, wrap.firstChild);
+  console.warn('[3D]', why);
+}
 
-  (function anim(){
-    requestAnimationFrame(anim);
-    if(document.hidden || !_onScreen) return; // ẩn tab hoặc cuộn khỏi màn hình → không vẽ
-    T += 0.012;
-    var LF = 0.14; // Hệ số Lerp làm mượt chuyển động tức thì
+/* ── THREE.JS: NGƯỜI NGỒI — HOLOGRAM GIẢI PHẪU ────────────────────────────────
+   Vỏ cơ thể bán trong suốt (shader Fresnel viền sáng + vạch quét) bọc bộ xương: đốt sống, cung sườn,
+   xương ức, xương chậu, xương đòn, bả vai, sọ + hàm (không mắt phát sáng). Khớp phát sáng kiểu marker
+   mocap tô màu theo từng chỉ số, hạt sáng bay lên, sàn lưới mờ + vòng sáng + phản chiếu mờ,
+   thẻ số liệu nối bằng đường SVG tới đúng khớp.
+   Hiệu năng: mỗi khối cứng gộp hình học theo vật liệu → ~47 draw call (≤ 60), DPR ≤ 1,5,
+   hạt ≤ 120 (điện thoại 60), không postprocessing, không asset ngoài. */
+function initThree(){
+  var wrap = document.getElementById('th-w');
+  if(!wrap) return;
+  if(typeof THREE === 'undefined'){ _threeFallback('Không tải được thư viện 3D'); return; }
+  var mobile = matchMedia('(max-width:768px),(hover:none)').matches;
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var renderer;
+  // Canvas đục (alpha:false): mọi thứ vẽ kiểu cộng sáng — với canvas trong suốt, kênh alpha cũng bị
+  // cộng dồn và che nền thành mảng tối.
+  try{ renderer = new THREE.WebGLRenderer({antialias:!mobile, alpha:false, powerPreference:'low-power'}); }
+  catch(e){ _threeFallback('Thiết bị không hỗ trợ WebGL'); return; }
+  var PR = Math.min(window.devicePixelRatio || 1, mobile ? 1 : 1.5);
+  renderer.setPixelRatio(PR); renderer.setClearColor(0x040b16, 1);
+  var cv = renderer.domElement;
+  cv.tabIndex = 0;
+  cv.setAttribute('aria-label', 'Mô hình 3D người ngồi — kéo hoặc dùng phím mũi tên để xoay');
+  wrap.insertBefore(cv, wrap.firstChild);
+  wrap.classList.add('th-live');
+  var dead = false;
+  cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); dead = true; _threeFallback('Mất kết nối WebGL'); });
+  var onScreen = true;
+  if('IntersectionObserver' in window) new IntersectionObserver(function(e){ onScreen = e[0].isIntersecting; }).observe(wrap);
 
-    cHead += (tHead - cHead) * LF;
-    cNeck += (tNeck - cNeck) * LF;
-    cSh   += (tSh   - cSh)   * LF;
-    cTr   += (tTr   - cTr)   * LF;
-    cHip  += (tHip  - cHip)  * LF;
+  var D2R = Math.PI / 180, FOV = 34;
+  var scene = new THREE.Scene();
+  var cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
+  cam.position.set(0, 2.35, 6.9); cam.lookAt(new THREE.Vector3(0, 1.3, 0.3));
 
-    /* ── ĐIỀU KHIỂN CÁC KHỚP XƯƠNG THỜI GIAN THỰC THEO NGƯỜI DÙNG ── */
-    // 1. Thân & Cột sống: nghiêng Z theo thân (cTr), uốn cong X theo gù lưng (cNeck)
-    // Cây khớp: pelvis → spine → shoulder → neck → head (góc quay là góc CỤC BỘ so với khớp cha)
-    // 4. Hông / xương chậu (so với camera)
-    pelvisGrp.rotation.z = -cHip * 0.45;
-    // 1. Thân: muốn góc thế giới = −cTr → bù lại phần nghiêng của khớp cha (pelvis)
-    spineGrp.rotation.z = -cTr + cHip * 0.45;
-    spineGrp.rotation.x = cNeck * 0.40;
+  /* Vật liệu hologram: Fresnel viền sáng + vạch quét; uRefl = 1 → bản phản chiếu mờ dần dưới sàn */
+  var uTime = {value:0}, uScale = {value:1};
+  var HVS = 'varying vec3 vN;varying vec3 vV;varying float vY;void main(){vec4 w=modelMatrix*vec4(position,1.0);vY=w.y;'
+          + 'vec4 mv=viewMatrix*w;vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}';
+  var HFS = 'uniform vec3 uColor;uniform float uBase,uRim,uPow,uOp,uTime,uRefl;varying vec3 vN;varying vec3 vV;varying float vY;'
+          + 'void main(){float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),uPow);float s=0.88+0.12*sin(vY*80.0-uTime*2.5);'
+          + 'float a=(uBase+uRim*f)*uOp*s;if(uRefl>0.5)a*=clamp(1.0+vY/1.3,0.0,1.0)*0.3;gl_FragColor=vec4(uColor*(0.45+0.9*f),a);}';
+  var holoMats = [];
+  function holo(base, rim, pow, white, refl, side){
+    var m = new THREE.ShaderMaterial({
+      uniforms:{uColor:{value:new THREE.Color()}, uBase:{value:base}, uRim:{value:rim}, uPow:{value:pow},
+                uOp:{value:1}, uTime:uTime, uRefl:{value:refl ? 1 : 0}},
+      vertexShader:HVS, fragmentShader:HFS, transparent:true, depthWrite:false,
+      blending:THREE.AdditiveBlending, side:side || THREE.FrontSide});
+    m.userData.white = white; holoMats.push(m); return m;
+  }
+  function lineMat(op){
+    return new THREE.LineBasicMaterial({transparent:true, opacity:op, depthWrite:false, blending:THREE.AdditiveBlending});
+  }
+  var MAT  = {shell:holo(0.04, 0.95, 2.3, 0, 0), bone:holo(0.30, 0.6, 1.5, 0.5, 0),
+              chair:holo(0.015, 0.32, 2.6, 0, 0, THREE.DoubleSide), line:lineMat(0.6)};
+  var RMAT = {shell:holo(0.04, 0.95, 2.3, 0, 1), bone:holo(0.30, 0.6, 1.5, 0.5, 1),
+              chair:holo(0.015, 0.32, 2.6, 0, 1, THREE.DoubleSide), line:lineMat(0.13)};
 
-    // 2. Khung vai: lệch vai so với thân
-    shoulderGrp.rotation.z = -cSh * 0.85;
+  /* Gộp hình học: mỗi khối cứng = 1 mesh vỏ + 1 mesh xương */
+  var _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+      _v = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function V(x, y, z){ return new THREE.Vector3(x, y, z); }
+  function put(list, geo, px, py, pz, rx, ry, rz, sx, sy, sz){
+    _e.set(rx, ry, rz); _q.setFromEuler(_e);
+    _m4.compose(_v.set(px, py, pz), _q, _s.set(sx, sy, sz));
+    var g = geo.clone(); g.applyMatrix4(_m4); list.push(g.index ? g.toNonIndexed() : g);
+  }
+  /** Trụ nối a → b (bán kính r1 tại a, r2 tại b). */
+  function rod(list, a, b, r1, r2, seg){
+    var d = new THREE.Vector3().subVectors(b, a), len = d.length();
+    var g = new THREE.CylinderGeometry(r2, r1, len, seg, 1, false);
+    _q.setFromUnitVectors(_up, d.normalize());
+    _m4.compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), _q, _s.set(1, 1, 1));
+    g.applyMatrix4(_m4); list.push(g.toNonIndexed());
+  }
+  function tube(list, pts, r, seg){ list.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 4, false).toNonIndexed()); }
+  function merge(list){
+    var n = 0; list.forEach(function(g){ n += g.attributes.position.count; });
+    var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), o = 0;
+    list.forEach(function(g){
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+      o += g.attributes.position.count; g.dispose();
+    });
+    var out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.computeBoundingSphere(); return out;
+  }
+  var Q = mobile ? 0.7 : 1;
+  function seg(n){ return Math.max(5, Math.round(n * Q)); }
+  var gS = new THREE.SphereGeometry(1, seg(20), seg(14)), gSb = new THREE.SphereGeometry(1, seg(10), seg(8)),
+      gC = new THREE.CylinderGeometry(1, 1, 1, seg(10), 1), gB = new THREE.BoxGeometry(1, 1, 1);
+  // Mỗi phía: s = +1 là bên TRÁI người dùng (x dương, mô hình nhìn về phía camera)
+  var GEO = {}, A = {}, sh, bo;
 
-    // 3. Cổ & đầu: cúi theo độ gập, nghiêng đầu so với đường vai
-    neckGrp.rotation.x = cNeck * 0.50;
-    headGrp.rotation.z = -cHead;
-    headGrp.rotation.x = cNeck * 0.25;
+  // Hông + chân (khung cục bộ: khớp hông, cao 1,12 so với sàn)
+  sh = []; bo = [];
+  put(sh, gS, 0, -0.02, -0.02, 0, 0, 0, 0.36, 0.2, 0.27);
+  put(bo, new THREE.TorusGeometry(1, 0.07, 5, seg(22)), 0, 0, -0.03, 1.35, 0, 0, 0.19, 0.19, 0.15);
+  put(bo, new THREE.ConeGeometry(0.055, 0.15, 6), 0, -0.02, -0.15, Math.PI, 0, 0, 1, 1, 1);
+  [-1, 1].forEach(function(s){
+    var x = 0.19 * s, k = s > 0 ? 'L' : 'R';
+    rod(sh, V(x, -0.02, 0), V(x * 1.04, 0, 0.94), 0.165, 0.115, seg(14));          // đùi
+    put(sh, gS, x * 1.04, 0, 0.95, 0, 0, 0, 0.105, 0.105, 0.105);                   // gối
+    rod(sh, V(x * 1.04, -0.02, 0.96), V(x * 1.06, -0.96, 0.99), 0.1, 0.065, seg(12)); // cẳng chân
+    put(sh, gS, x * 1.04, -0.32, 0.93, 0, 0, 0, 0.095, 0.22, 0.1);                  // bắp chân
+    put(sh, gS, x * 1.06, -1.06, 1.1, 0, 0, 0, 0.075, 0.05, 0.17);                  // bàn chân
+    put(bo, gSb, 0.15 * s, 0.08, -0.06, 0, 0, 0.45 * s, 0.1, 0.075, 0.02);          // cánh chậu
+    put(bo, gSb, x * 0.85, -0.01, 0, 0, 0, 0, 0.036, 0.036, 0.036);                 // chỏm xương đùi
+    rod(bo, V(x * 0.88, -0.02, 0.02), V(x * 1.04, 0, 0.9), 0.022, 0.019, 6);        // xương đùi
+    put(bo, gSb, x * 1.04, 0.03, 1.0, 0, 0, 0, 0.032, 0.036, 0.016);                // bánh chè
+    rod(bo, V(x * 1.04, -0.05, 0.96), V(x * 1.06, -0.94, 0.98), 0.02, 0.015, 6);    // xương chày
+    rod(bo, V(x * 1.04 + 0.035 * s, -0.07, 0.93), V(x * 1.06 + 0.03 * s, -0.92, 0.95), 0.009, 0.008, 5); // xương mác
+    put(bo, gB, x * 1.06, -1.04, 1.12, 0, 0, 0, 0.06, 0.022, 0.22);                 // xương bàn chân
+    A['hip' + k]   = {g:'pelvis', p:V(x * 0.85, -0.01, 0)};
+    A['knee' + k]  = {g:'pelvis', p:V(x * 1.04, 0, 0.96)};
+    A['ankle' + k] = {g:'pelvis', p:V(x * 1.06, -0.96, 0.99)};
+  });
+  A.pelvisC = {g:'pelvis', p:V(0, 0.02, 0.05)};
+  GEO.pelvis = [merge(sh), merge(bo)];
 
-    // 5. Hai cánh tay bù góc vai để tay buông tự nhiên
-    lArmGrp.rotation.z = cSh * 0.35;
-    rArmGrp.rotation.z = -cSh * 0.35;
-
-    // Góc quay toàn cảnh do người dùng kéo chuột
-    root.rotation.y = ry;
-    root.rotation.x = Math.max(-0.4, Math.min(0.4, rx));
-
-    /* ── ĐỔI MÀU HOLOGRAM THEO ĐIỂM TƯ THẾ THỰC TẾ ── */
-    var bad = (curSc < 60);
-    var warn = (curSc >= 60 && curSc < 80);
-    var col = bad ? C_BAD : (warn ? C_WARN : C_OK);
-
-    if(bad || warn || _prevBad !== bad || _prevCol !== col){
-      var pulse = bad ? (0.60 + 0.25*Math.sin(T*4.5)) : (warn ? (0.55 + 0.15*Math.sin(T*3)) : 0.65);
-      var solidOp = bad ? (0.35 + 0.15*Math.sin(T*4.5)) : 0.22;
-      mats.forEach(function(m){
-        if(m.wireframe){ m.color.setHex(col); m.opacity = pulse; }
-        else if(m.isMeshPhongMaterial){
-          m.color.setHex(col); m.emissive.setHex(col);
-          m.emissiveIntensity = bad ? (0.3 + 0.2*Math.sin(T*4.5)) : 0.16;
-          m.opacity = solidOp;
-        }
-      });
-      ptL.color.setHex(col); ptL.intensity = bad ? (2.8 + 1.0*Math.sin(T*4.5)) : 2.2;
-      dL.color.setHex(col);
-      _prevBad = bad; _prevCol = col;
+  // Thân: vỏ tiện tròn (eo → ngực → vai) + cột sống cong chữ S + 7 cung sườn + xương ức
+  sh = []; bo = [];
+  var prof = [[0.30,0],[0.29,0.12],[0.265,0.28],[0.27,0.45],[0.31,0.62],[0.33,0.78],[0.30,0.9],[0.2,0.98],[0.08,1.03]]
+             .map(function(p){ return new THREE.Vector2(p[0], p[1]); });
+  put(sh, new THREE.LatheGeometry(prof, seg(28)), 0, 0, 0, 0, 0, 0, 1, 1, 0.68);
+  var spineC = new THREE.CatmullRomCurve3([V(0,0.02,-0.13), V(0,0.25,-0.1), V(0,0.5,-0.15), V(0,0.72,-0.17), V(0,0.97,-0.12)]);
+  var NV = mobile ? 10 : 14, i, j, t, p;
+  for(i = 0; i < NV; i++){
+    t = i / (NV - 1); p = spineC.getPoint(t);
+    var rv = 0.042 - 0.012 * t;
+    put(bo, gC, p.x, p.y, p.z, 0, 0, 0, rv, 0.042, rv * 0.85);                      // thân đốt sống
+    put(bo, gB, p.x, p.y - 0.006, p.z - 0.05, 0.45, 0, 0, 0.014, 0.022, 0.045);    // mỏm gai
+  }
+  for(var r = 0; r < 7; r++){
+    var y0 = 0.48 + r * 0.065, ra = 0.17 + 0.08 * Math.sin((r + 1) / 8 * Math.PI), rb = ra * 0.68, rib = [];
+    for(j = 0; j <= 18; j++){
+      var th = 0.5 + j / 18 * (2 * Math.PI - 1.0);    // hở ở phía trước (chỗ xương ức)
+      rib.push(V(ra * Math.sin(th), y0 - 0.07 * (1 + Math.cos(th)) / 2, 0.01 + rb * Math.cos(th)));
     }
+    tube(bo, rib, 0.011, seg(26));
+  }
+  put(bo, gB, 0, 0.69, 0.165, -0.16, 0, 0, 0.036, 0.27, 0.016);
+  A.spineL = {g:'spine', p:spineC.getPoint(0.22)};
+  A.spineT = {g:'spine', p:spineC.getPoint(0.62)};
+  GEO.spine = [merge(sh), merge(bo)];
 
+  // Đai vai: vỏ cơ thang + cơ delta; xương đòn, bả vai, chỏm xương cánh tay
+  sh = []; bo = [];
+  rod(sh, V(-0.34, -0.04, -0.03), V(0.34, -0.04, -0.03), 0.085, 0.085, seg(14));
+  [-1, 1].forEach(function(s){
+    put(sh, gS, 0.39 * s, -0.06, -0.01, 0, 0, 0, 0.115, 0.115, 0.115);
+    rod(bo, V(0.04 * s, -0.11, 0.15), V(0.36 * s, -0.03, 0), 0.013, 0.011, 6);
+    put(bo, gSb, 0.18 * s, -0.2, -0.18, 0, 0.35 * s, 0, 0.1, 0.13, 0.012);
+    put(bo, gSb, 0.39 * s, -0.06, 0, 0, 0, 0, 0.045, 0.045, 0.045);
+    A['shoulder' + (s > 0 ? 'L' : 'R')] = {g:'shoulder', p:V(0.39 * s, -0.06, 0)};
+  });
+  GEO.shoulder = [merge(sh), merge(bo)];
+
+  // Cánh tay trên / cẳng tay (dùng chung cho hai bên)
+  sh = []; bo = [];
+  rod(sh, V(0, 0, 0), V(0, -0.62, 0), 0.075, 0.058, seg(12));
+  put(sh, gS, 0, -0.62, 0, 0, 0, 0, 0.06, 0.06, 0.06);
+  rod(bo, V(0, -0.03, 0), V(0, -0.6, 0), 0.019, 0.016, 6);
+  put(bo, gSb, 0, -0.61, 0, 0, 0, 0, 0.032, 0.022, 0.024);
+  GEO.upper = [merge(sh), merge(bo)];
+  sh = []; bo = [];
+  rod(sh, V(0, 0, 0), V(0, -0.5, 0), 0.056, 0.042, seg(12));
+  put(sh, gS, 0, -0.6, 0, 0, 0, 0, 0.048, 0.095, 0.03);
+  rod(bo, V(0.013, -0.03, 0), V(0.018, -0.49, 0), 0.01, 0.012, 5);                 // xương quay
+  rod(bo, V(-0.013, -0.03, 0), V(-0.016, -0.49, 0), 0.011, 0.009, 5);              // xương trụ
+  put(bo, gB, 0, -0.6, 0, 0, 0, 0, 0.06, 0.1, 0.012);
+  GEO.fore = [merge(sh), merge(bo)];
+
+  // Cổ (5 đốt sống cổ) + đầu: vỏ đầu, cằm, mũi; xương sọ, mặt, gò má, xương hàm chữ U
+  sh = []; bo = [];
+  rod(sh, V(0, -0.05, 0), V(0, 0.23, 0.015), 0.076, 0.066, seg(12));
+  for(i = 0; i < 5; i++){
+    put(bo, gC, 0, i * 0.048, -0.03, 0, 0, 0, 0.025, 0.02, 0.022);
+    put(bo, gB, 0, i * 0.048, -0.06, 0.3, 0, 0, 0.01, 0.014, 0.03);
+  }
+  GEO.neck = [merge(sh), merge(bo)];
+  sh = []; bo = [];
+  put(sh, gS, 0, 0.13, 0.02, 0, 0, 0, 0.165, 0.2, 0.185);
+  put(sh, gS, 0, 0, 0.075, 0, 0, 0, 0.11, 0.085, 0.11);
+  put(sh, new THREE.ConeGeometry(0.024, 0.06, 6), 0, 0.1, 0.205, Math.PI / 2, 0, 0, 1, 1, 1);
+  put(bo, gS, 0, 0.155, -0.005, 0, 0, 0, 0.13, 0.135, 0.15);
+  put(bo, gSb, 0, 0.06, 0.09, 0, 0, 0, 0.08, 0.06, 0.07);
+  put(bo, gSb, 0.075, 0.09, 0.1, 0, 0, 0, 0.03, 0.018, 0.026);
+  put(bo, gSb, -0.075, 0.09, 0.1, 0, 0, 0, 0.03, 0.018, 0.026);
+  tube(bo, [V(-0.078,0.08,-0.01), V(-0.072,0,0.03), V(-0.04,-0.035,0.1), V(0,-0.045,0.125),
+            V(0.04,-0.035,0.1), V(0.072,0,0.03), V(0.078,0.08,-0.01)], 0.013, seg(24));
+  GEO.head = [merge(sh), merge(bo)];
+  A.neck = {g:'neck', p:V(0, 0, -0.04)};
+  A.head = {g:'head', p:V(0, 0.34, 0.02)};
+  A.elbowL = {g:'lUp', p:V(0, -0.62, 0)}; A.elbowR = {g:'rUp', p:V(0, -0.62, 0)};
+  A.wristL = {g:'lFo', p:V(0, -0.5, 0)};  A.wristR = {g:'rFo', p:V(0, -0.5, 0)};
+
+  // Ghế công thái học mảnh: đệm, tựa lưng cong, đỡ thắt lưng, tay vịn, trục, chân sao 5 nhánh + viền sáng
+  sh = []; var ln = [];
+  put(sh, gS, 0, 0.95, 0.12, 0, 0, 0, 0.52, 0.05, 0.46);
+  var TS = Math.PI - 0.55, TL = 1.1;
+  put(sh, new THREE.CylinderGeometry(0.75, 0.75, 0.85, seg(20), 1, true, TS, TL), 0, 1.62, 0.43, 0, 0, 0, 1, 1, 1);
+  put(sh, gS, 0, 1.4, -0.27, 0, 0, 0, 0.3, 0.12, 0.06);
+  rod(sh, V(0, 0.12, 0.06), V(0, 0.9, 0.06), 0.045, 0.04, seg(10));
+  [-1, 1].forEach(function(s){
+    rod(sh, V(0.6 * s, 0.98, -0.12), V(0.6 * s, 1.36, -0.06), 0.022, 0.022, 6);
+    rod(sh, V(0.6 * s, 1.38, -0.26), V(0.6 * s, 1.38, 0.26), 0.032, 0.032, 8);
+    ln.push(0.6 * s, 1.41, -0.26, 0.6 * s, 1.41, 0.26);
+  });
+  for(i = 0; i < 5; i++){
+    var an = i * 2 * Math.PI / 5 + Math.PI / 2, tip = V(Math.cos(an) * 0.58, 0.05, 0.06 + Math.sin(an) * 0.58);
+    rod(sh, V(0, 0.11, 0.06), tip, 0.026, 0.02, 6);
+    put(sh, gSb, tip.x, 0.04, tip.z, 0, 0, 0, 0.045, 0.04, 0.045);
+    ln.push(0, 0.11, 0.06, tip.x, 0.05, tip.z);
+  }
+  var a0, a1, N = 40;
+  for(j = 0; j < N; j++){
+    a0 = j / N * 2 * Math.PI; a1 = (j + 1) / N * 2 * Math.PI;
+    ln.push(Math.sin(a0) * 0.52, 0.975, 0.12 + Math.cos(a0) * 0.46, Math.sin(a1) * 0.52, 0.975, 0.12 + Math.cos(a1) * 0.46);
+  }
+  for(j = 0; j < 14; j++){
+    a0 = TS + j / 14 * TL; a1 = TS + (j + 1) / 14 * TL;
+    ln.push(Math.sin(a0) * 0.75, 1.195, 0.43 + Math.cos(a0) * 0.75, Math.sin(a1) * 0.75, 1.195, 0.43 + Math.cos(a1) * 0.75);
+    ln.push(Math.sin(a0) * 0.75, 2.045, 0.43 + Math.cos(a0) * 0.75, Math.sin(a1) * 0.75, 2.045, 0.43 + Math.cos(a1) * 0.75);
+  }
+  [TS, TS + TL].forEach(function(a){
+    ln.push(Math.sin(a) * 0.75, 1.195, 0.43 + Math.cos(a) * 0.75, Math.sin(a) * 0.75, 2.045, 0.43 + Math.cos(a) * 0.75);
+  });
+  ln.push(0, 0.12, 0.06, 0, 0.92, 0.06);
+  GEO.chair = merge(sh);
+  GEO.chairLn = new THREE.BufferGeometry();
+  GEO.chairLn.setAttribute('position', new THREE.Float32BufferAttribute(ln, 3));
+
+  /* Dựng cơ thể: bản thật + bản phản chiếu (nhóm cha lật trục y → gương đúng qua mặt sàn) */
+  var PART = {pelvis:'pelvis', spine:'spine', shoulder:'shoulder', neck:'neck', head:'head',
+              lUp:'upper', rUp:'upper', lFo:'fore', rFo:'fore'};
+  function body(parent, mt, bones){
+    var B = {};
+    function grp(name, par, x, y, z){
+      var g = new THREE.Group(); g.position.set(x, y, z); par.add(g); B[name] = g;
+      var gg = GEO[PART[name]];
+      g.add(new THREE.Mesh(gg[0], mt.shell));
+      if(bones) g.add(new THREE.Mesh(gg[1], mt.bone));
+    }
+    grp('pelvis', parent, 0, 1.12, 0);
+    grp('spine', B.pelvis, 0, 0.06, -0.02);
+    grp('shoulder', B.spine, 0, 0.97, -0.02);
+    grp('neck', B.shoulder, 0, 0.03, -0.03);
+    grp('head', B.neck, 0, 0.24, 0.015);
+    grp('lUp', B.shoulder, 0.39, -0.06, 0); grp('rUp', B.shoulder, -0.39, -0.06, 0);
+    grp('lFo', B.lUp, 0, -0.62, 0);         grp('rFo', B.rUp, 0, -0.62, 0);
+    B.lFo.rotation.order = B.rFo.rotation.order = 'YXZ';   // gập khuỷu trước, rồi hướng vào bàn phím
+    B.lFo.rotation.y = -0.25; B.rFo.rotation.y = 0.25;
+    parent.add(new THREE.Mesh(GEO.chair, mt.chair));
+    parent.add(new THREE.LineSegments(GEO.chairLn, mt.line));
+    return B;
+  }
+  var root = new THREE.Group(); scene.add(root);
+  var mirror = new THREE.Group(); mirror.scale.y = -1; scene.add(mirror);
+  var rroot = new THREE.Group(); mirror.add(rroot);
+  var BODY = body(root, MAT, true), RBODY = body(rroot, RMAT, !mobile);
+  var AN = {};
+  Object.keys(A).forEach(function(k){ var o = new THREE.Object3D(); o.position.copy(A[k].p); BODY[A[k].g].add(o); AN[k] = o; });
+
+  /* Sàn: đĩa sáng hướng tâm, lưới mờ dần theo bán kính, vòng sáng (1 quay chậm, 1 lan toả) */
+  var floorMats = [], rings = [];
+  function fmat(m){ floorMats.push(m); return m; }
+  var disc = new THREE.CircleGeometry(2.0, seg(48)), dp = disc.attributes.position, dc = new Float32Array(dp.count * 3);
+  for(i = 0; i < dp.count; i++){
+    var kk = Math.pow(Math.max(0, 1 - Math.sqrt(dp.getX(i) * dp.getX(i) + dp.getY(i) * dp.getY(i)) / 2.0), 1.6) * 0.5;
+    dc[i * 3] = dc[i * 3 + 1] = dc[i * 3 + 2] = kk;
+  }
+  disc.setAttribute('color', new THREE.BufferAttribute(dc, 3));
+  var discM = new THREE.Mesh(disc, fmat(new THREE.MeshBasicMaterial({vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending})));
+  discM.rotation.x = -Math.PI / 2; discM.position.y = 0.001; scene.add(discM);
+  var gp = [], gc = [], GR = 2.4, GSUB = 12;
+  for(i = -8; i <= 8; i++){
+    for(var dir = 0; dir < 2; dir++){
+      for(j = 0; j < GSUB; j++){
+        var v0 = -GR + 2 * GR * j / GSUB, v1 = -GR + 2 * GR * (j + 1) / GSUB, u = i * 0.3;
+        [[dir ? u : v0, dir ? v0 : u], [dir ? u : v1, dir ? v1 : u]].forEach(function(q){
+          var kq = Math.max(0, 1 - Math.sqrt(q[0] * q[0] + q[1] * q[1]) / GR) * 0.45;
+          gp.push(q[0], 0.0005, q[1]); gc.push(kq, kq, kq);
+        });
+      }
+    }
+  }
+  var grid = new THREE.BufferGeometry();
+  grid.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+  grid.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
+  scene.add(new THREE.LineSegments(grid, fmat(new THREE.LineBasicMaterial({vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}))));
+  var rl = [new THREE.RingGeometry(1.22, 1.255, seg(72)).toNonIndexed(), new THREE.RingGeometry(1.5, 1.512, seg(72)).toNonIndexed()];
+  for(i = 0; i < 24; i++) rl.push(new THREE.RingGeometry(1.74, 1.79, 2, 1, i * Math.PI / 12, Math.PI / 24).toNonIndexed());
+  var ringA = new THREE.Mesh(merge(rl), fmat(new THREE.MeshBasicMaterial({transparent:true, opacity:0.55, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
+  var ringB = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, seg(64)), fmat(new THREE.MeshBasicMaterial({transparent:true, opacity:0.4, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
+  [ringA, ringB].forEach(function(m, n){ m.rotation.x = -Math.PI / 2; m.position.y = 0.003 + n * 0.001; scene.add(m); });
+
+  /* Hạt sáng bay lên (chuyển động tính trên GPU) */
+  var NP = mobile ? 60 : 120, pp = new Float32Array(NP * 3), ps = new Float32Array(NP * 2);
+  for(i = 0; i < NP; i++){
+    var pr = 0.5 + Math.random() * 1.9, pa = Math.random() * Math.PI * 2;
+    pp[i * 3] = Math.cos(pa) * pr; pp[i * 3 + 1] = Math.random() * 3.4; pp[i * 3 + 2] = Math.sin(pa) * pr * 0.8;
+    ps[i * 2] = 0.05 + Math.random() * 0.18; ps[i * 2 + 1] = Math.random() * 6.28;
+  }
+  var pgeo = new THREE.BufferGeometry();
+  pgeo.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+  pgeo.setAttribute('aS', new THREE.BufferAttribute(ps, 2));
+  var partM = new THREE.ShaderMaterial({
+    uniforms:{uColor:{value:new THREE.Color()}, uTime:uTime, uScale:uScale},
+    vertexShader:'uniform float uTime,uScale;attribute vec2 aS;varying float vA;void main(){vec3 p=position;'
+      + 'p.y=mod(p.y+uTime*aS.x,3.4);p.x+=sin(uTime*0.5+aS.y)*0.05;vec4 mv=modelViewMatrix*vec4(p,1.0);'
+      + 'vA=smoothstep(0.0,0.5,p.y)*(1.0-smoothstep(2.6,3.4,p.y));gl_PointSize=0.032*uScale*(0.7+aS.x*2.0)/-mv.z;'
+      + 'gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform vec3 uColor;varying float vA;void main(){float d=length(gl_PointCoord-0.5);'
+      + 'gl_FragColor=vec4(uColor,smoothstep(0.5,0.0,d)*vA*0.7);}',
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending});
+  var particles = new THREE.Points(pgeo, partM); particles.frustumCulled = false; scene.add(particles);
+
+  /* Khớp phát sáng kiểu marker mocap: lõi trắng + vòng + quầng; tô màu theo chỉ số liên quan */
+  var JN = ['neck','shoulderL','shoulderR','elbowL','elbowR','wristL','wristR','spineT','spineL',
+            'hipL','hipR','kneeL','kneeR','ankleL','ankleR'];
+  var JK = {neck:'nk', shoulderL:'sh', shoulderR:'sh', elbowL:'el', elbowR:'er', spineT:'tr', spineL:'tr', hipL:'hp', hipR:'hp'};
+  function jointLayer(refl){
+    var g = new THREE.BufferGeometry(), n = JN.length, sz = new Float32Array(n);
+    var pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3), col = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    JN.forEach(function(k, q){ sz[q] = /neck|shoulder|hip|spine/.test(k) ? 0.13 : 0.105; });
+    g.setAttribute('position', pos); g.setAttribute('aCol', col); g.setAttribute('aSz', new THREE.BufferAttribute(sz, 1));
+    var m = new THREE.ShaderMaterial({
+      uniforms:{uTime:uTime, uScale:uScale, uRefl:{value:refl ? 1 : 0}},
+      vertexShader:'uniform float uTime,uScale;attribute vec3 aCol;attribute float aSz;varying vec3 vC;varying float vY;'
+        + 'void main(){vC=aCol;vY=position.y;vec4 mv=modelViewMatrix*vec4(position,1.0);'
+        + 'gl_PointSize=aSz*uScale*(1.0+0.1*sin(uTime*3.0+position.y*6.0))/-mv.z;gl_Position=projectionMatrix*mv;}',
+      fragmentShader:'uniform float uRefl;varying vec3 vC;varying float vY;void main(){float d=length(gl_PointCoord-0.5)*2.0;'
+        + 'float core=smoothstep(0.34,0.05,d);float ring=smoothstep(0.1,0.0,abs(d-0.66))*0.85;float halo=smoothstep(1.0,0.25,d)*0.3;'
+        + 'float a=core+ring+halo;if(uRefl>0.5)a*=clamp(1.0+vY/1.3,0.0,1.0)*0.28;gl_FragColor=vec4(mix(vC,vec3(1.0),core*0.55),a);}',
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending});
+    var pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+    return {pos:pos, col:col};
+  }
+  var JL = jointLayer(false), JR = jointLayer(true);
+
+  /* Thẻ callout: đường SVG từ mép thẻ tới khớp (chiếu toạ độ 3D → màn hình mỗi khung hình) */
+  var svg = document.getElementById('th-lines'), SVGNS = 'http://www.w3.org/2000/svg', lines = [];
+  [['co-hd','head'], ['co-nk','neck'], ['co-sh','shoulderL'], ['co-tr','spineT'], ['co-hp','pelvisC'], ['co-el','elbowL']]
+    .forEach(function(c){
+      var card = document.getElementById(c[0]); if(!card || !svg) return;
+      var path = document.createElementNS(SVGNS, 'path'), dot = document.createElementNS(SVGNS, 'circle');
+      svg.appendChild(path); svg.appendChild(dot);
+      lines.push({card:card, a:AN[c[1]], path:path, dot:dot, vis:false, side:1, x:0, y:0, sev:''});
+    });
+  var W = 1, H = 1;
+  function layoutCards(){
+    lines.forEach(function(l){
+      var c = l.card;
+      l.vis = c.offsetParent !== null;
+      if(!l.vis){ l.path.setAttribute('d', ''); l.dot.setAttribute('r', '0'); return; }
+      l.dot.setAttribute('r', '3.5');
+      var left = c.offsetLeft + c.offsetWidth / 2 < W / 2;
+      l.side = left ? 1 : -1;
+      l.x = left ? c.offsetLeft + c.offsetWidth : c.offsetLeft;
+      l.y = c.offsetTop + c.offsetHeight / 2;
+    });
+  }
+  var _p = new THREE.Vector3();
+  function drawLines(){
+    for(var n = 0; n < lines.length; n++){
+      var l = lines[n]; if(!l.vis) continue;
+      l.a.getWorldPosition(_p); _p.project(cam);
+      var x = (_p.x + 1) / 2 * W, y = (1 - _p.y) / 2 * H, mx = l.x + l.side * 16;
+      l.path.setAttribute('d', 'M' + l.x.toFixed(1) + ' ' + l.y.toFixed(1) + 'H' + mx.toFixed(1) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1));
+      l.dot.setAttribute('cx', x.toFixed(1)); l.dot.setAttribute('cy', y.toFixed(1));
+      var sv = /\bbad\b/.test(l.card.className) ? 'bad' : (/\bwarn\b/.test(l.card.className) ? 'warn' : 'ok');
+      if(sv !== l.sev){ l.sev = sv; l.path.setAttribute('class', 'th-ln ' + sv); l.dot.setAttribute('class', 'th-ln ' + sv); }
+    }
+  }
+  function resize(){
+    W = Math.max(1, wrap.clientWidth); H = Math.max(1, wrap.clientHeight);
+    renderer.setSize(W, H, false);
+    cam.aspect = W / H; cam.updateProjectionMatrix();
+    uScale.value = PR * H / (2 * Math.tan(FOV * D2R / 2));
+    wrap.classList.toggle('th-compact', W < 560);
+    if(svg){ svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); }
+    layoutCards();
+  }
+  resize();
+  if('ResizeObserver' in window) new ResizeObserver(resize).observe(wrap); else window.addEventListener('resize', resize);
+
+  /* Xoay: kéo chuột / chạm (dọc vẫn cuộn trang) / phím mũi tên */
+  var rx = 0.04, ry = -0.72, drag = null;     // góc ¾: thấy cả độ gù (nhìn nghiêng) lẫn lệch vai (nhìn thẳng)
+  cv.addEventListener('pointerdown', function(e){
+    drag = {x:e.clientX, y:e.clientY, id:e.pointerId};
+    try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!drag || e.pointerId !== drag.id) return;
+    ry += (e.clientX - drag.x) * 0.01; rx = Math.max(-0.2, Math.min(0.35, rx + (e.clientY - drag.y) * 0.006));
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(ev){ cv.addEventListener(ev, function(){ drag = null; }); });
+  cv.addEventListener('keydown', function(e){
+    var k = {ArrowLeft:[0,-0.15], ArrowRight:[0,0.15], ArrowUp:[-0.08,0], ArrowDown:[0.08,0]}[e.key];
+    if(!k) return;
+    e.preventDefault(); ry += k[1]; rx = Math.max(-0.2, Math.min(0.35, rx + k[0]));
+  });
+
+  /* Số liệu tư thế → góc khớp (góc CÓ DẤU: âm = nghiêng sang phải người dùng) */
+  var tg = {hd:0, nk:0, sh:0, tr:0, hp:0, el:100, er:100}, cu = {hd:0, nk:0, sh:0, tr:0, hp:0, el:100, er:100};
+  var curSc = _thLast.sc == null ? 100 : _thLast.sc;
+  function targets(m, sc){
+    if(sc != null) curSc = sc;
+    if(!m) return;
+    function sg(a, b){ return a != null ? a : (b || 0); }
+    tg.hd = sg(m.head_tilt_signed_deg, m.head_tilt_deg);
+    tg.sh = sg(m.shoulder_tilt_signed_deg, m.shoulder_tilt_deg);
+    tg.tr = sg(m.trunk_lean_signed_deg, m.trunk_lean_deg);
+    tg.hp = sg(m.hip_tilt_signed_deg, m.hip_tilt_deg);
+    // v15: gập người về trước ước lượng từ độ tụt của đầu so với mức ngồi chuẩn (0,42 bề rộng vai)
+    var rise = m.head_rise_ratio;
+    tg.nk = (rise != null && rise > 0) ? Math.max(0, Math.min(1, (0.42 - rise) / 0.42)) * 50
+                                       : (m.neck_angle_deg != null ? m.neck_angle_deg : 0);
+    // 0 = chưa thấy khuỷu tay (không phải góc thật) → giữ tư thế gõ phím mặc định
+    tg.el = m.elbow_angle_l_deg >= 20 ? m.elbow_angle_l_deg : 100;
+    tg.er = m.elbow_angle_r_deg >= 20 ? m.elbow_angle_r_deg : 100;
+  }
+  var baseSet = window._setPostureMetrics, baseSc = window._set3D;
+  window._setPostureMetrics = function(m, sc){ baseSet(m, sc); targets(m, sc); };
+  window._set3D = function(sc){ baseSc(sc); curSc = sc; };
+  targets(_thLast.m, _thLast.sc);
+
+  // Cây khớp: pelvis → spine → shoulder → neck → head; góc quay là góc CỤC BỘ so với khớp cha
+  function pose(B){
+    B.pelvis.rotation.z = -cu.hp * D2R * 0.45;
+    B.spine.rotation.z = (-cu.tr + cu.hp * 0.45) * D2R;    // góc thế giới của thân = −nghiêng thân
+    B.spine.rotation.x = cu.nk * D2R * 0.40;
+    B.shoulder.rotation.z = -cu.sh * D2R * 0.85;
+    B.neck.rotation.x = cu.nk * D2R * 0.50;
+    B.head.rotation.z = -cu.hd * D2R;
+    B.head.rotation.x = cu.nk * D2R * 0.25;
+    B.lUp.rotation.z = 0.1 - cu.sh * D2R * 0.35;            // tay buông tự nhiên, bù góc vai
+    B.rUp.rotation.z = -0.1 + cu.sh * D2R * 0.35;
+    B.lFo.rotation.x = -(Math.PI - Math.max(40, Math.min(178, cu.el)) * D2R);
+    B.rFo.rotation.x = -(Math.PI - Math.max(40, Math.min(178, cu.er)) * D2R);
+  }
+
+  /* Màu theo điểm: cyan (tốt) → hổ phách (cảnh báo) → đỏ (xấu) */
+  var C_OK = new THREE.Color(0x00e5ff), C_WARN = new THREE.Color(0xffb347), C_BAD = new THREE.Color(0xff2a4a);
+  var SEVC = {ok:C_OK, warn:C_WARN, bad:C_BAD}, WHITE = new THREE.Color(1, 1, 1), col = C_OK.clone();
+  function applyColors(bad, t){
+    holoMats.forEach(function(m){ m.uniforms.uColor.value.copy(col).lerp(WHITE, m.userData.white); });
+    MAT.shell.uniforms.uOp.value = bad ? 0.85 + 0.3 * Math.sin(t * 4.5) : 1;
+    MAT.line.color.copy(col); RMAT.line.color.copy(col);
+    floorMats.forEach(function(m){ m.color.copy(col); });
+    partM.uniforms.uColor.value.copy(col);
+  }
+  function updateJoints(){
+    var sev = _thLast.sev || {}, P = JL.pos.array, RP = JR.pos.array, Cc = JL.col.array, RC = JR.col.array;
+    for(var n = 0; n < JN.length; n++){
+      AN[JN[n]].getWorldPosition(_p);
+      P[n * 3] = RP[n * 3] = _p.x; P[n * 3 + 1] = _p.y; RP[n * 3 + 1] = -_p.y; P[n * 3 + 2] = RP[n * 3 + 2] = _p.z;
+      var key = JK[JN[n]], c = (key && sev[key] && sev[key] !== 'ok') ? SEVC[sev[key]] : col;
+      Cc[n * 3] = RC[n * 3] = c.r; Cc[n * 3 + 1] = RC[n * 3 + 1] = c.g; Cc[n * 3 + 2] = RC[n * 3 + 2] = c.b;
+    }
+    JL.pos.needsUpdate = JR.pos.needsUpdate = JL.col.needsUpdate = JR.col.needsUpdate = true;
+  }
+
+  var last = performance.now();
+  window._pg3d = {renderer:renderer, particles:NP, info:function(){ return {calls:renderer.info.render.calls, particles:NP, dpr:PR}; }};
+  (function frame(now){
+    if(dead) return;
+    requestAnimationFrame(frame);
+    if(document.hidden || !onScreen){ last = now; return; }   // ẩn tab / cuộn khỏi màn hình → không vẽ
+    var dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    if(!reduce) uTime.value += dt;                             // giảm chuyển động → đứng yên, chỉ theo số liệu
+    var t = uTime.value, k = 1 - Math.pow(0.86, dt * 60);
+    for(var key in cu) cu[key] += (tg[key] - cu[key]) * k;
+    pose(BODY); pose(RBODY);
+    root.rotation.set(rx, ry, 0); rroot.rotation.set(rx, ry, 0);
+    col.lerp(curSc < 60 ? C_BAD : (curSc < 80 ? C_WARN : C_OK), 1 - Math.pow(0.9, dt * 60));
+    applyColors(curSc < 60, t);
+    ringA.rotation.z = t * 0.12;
+    var pk = (t * 0.45) % 1; ringB.scale.setScalar(1 + pk * 0.9); ringB.material.opacity = (1 - pk) * 0.45;
+    scene.updateMatrixWorld();
+    updateJoints();
+    drawLines();
     renderer.render(scene, cam);
-  })();
-
-  new ResizeObserver(function(){ var w=wrap.clientWidth; renderer.setSize(w,w); }).observe(wrap);
+  })(last);
 }
 
 /* ── WEB SPEECH API ────────────────────────────────────────── */
@@ -1161,6 +1534,9 @@ function initVoice(){
 }
 function speakVI(text){
   if(!_voiceOn||_speaking||!window.speechSynthesis)return;
+  // Đang hội thoại với trợ lý → hoãn lời nhắc tư thế: speechSynthesis.cancel() bên dưới sẽ cắt ngang
+  // câu trả lời đang đọc (một nguyên nhân "nghe không ổn"). Lời nhắc sẽ lặp lại ở lần cảnh báo sau.
+  if(window.PGWake && PGWake.talking)return;
   var now=Date.now(); if(now-_lastSpoken<_COOL)return;
   _lastSpoken=now; _speaking=true;
   var u=new SpeechSynthesisUtterance(text);
@@ -1429,6 +1805,7 @@ function initWakeWordSupport(){
   if(!window.PGWake){ console.warn('[Wake] Chưa tải được /static/js/wake.js'); return; }
   PGWake.init({
     pill: 'wpill', pillText: 'wpt',
+    onState: _onWakeState,                                  // chấm màu mic trên nút ⚙️ + báo lỗi micro
     onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" → mở phiên hội thoại
     onConversation: function(open, why){
       // Trong phiên: hỏi gì cũng được, không cần gọi tên lại

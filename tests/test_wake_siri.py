@@ -83,8 +83,8 @@ class TestIntents(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_stop(self):
-        """"Im đi" chỉ dừng ĐỌC, phiên hội thoại vẫn mở."""
-        for s in ("im đi", "dừng đọc", "stop", "shut up", "tắt giọng"):
+        """"Im đi / dừng lại" chỉ dừng ĐỌC, phiên hội thoại vẫn mở."""
+        for s in ("im đi", "dừng lại", "dừng đọc", "stop", "shut up", "tắt giọng", "dừng lại đi"):
             with self.subTest(s=s):
                 self.assertEqual(we.classify_intent(s, True)[0], "stop")
                 r = we.process_text_turn(s, {}, skip_wake=True)
@@ -93,7 +93,7 @@ class TestIntents(unittest.TestCase):
                 self.assertTrue(r["conversation"])
 
     def test_exit(self):
-        for s in ("tạm biệt", "thôi", "thôi nhé", "dừng lại", "kết thúc", "cảm ơn hết",
+        for s in ("tạm biệt", "thôi", "thôi nhé", "kết thúc", "cảm ơn hết",
                   "cảm ơn nhé, tạm biệt", "tạm biệt bạn nhé"):
             with self.subTest(s=s):
                 r = we.process_text_turn(s, {}, followup=True)
@@ -114,6 +114,18 @@ class TestIntents(unittest.TestCase):
 
     def test_cau_dai_khong_phai_dung(self):
         self.assertFalse(we.is_stop_command("tại sao mình phải dừng lại khi ngồi học lâu vậy bạn"))
+
+    def test_cau_hoi_ngan_khong_phai_dung(self):
+        """Câu hỏi có từ "dừng lại" / "stop" vẫn là câu hỏi, không bị nuốt thành lệnh dừng."""
+        for s in ("dừng lại có tốt không", "stop là gì", "dừng lại?"):
+            with self.subTest(s=s):
+                self.assertFalse(we.is_stop_command(s))
+                self.assertEqual(we.classify_intent(s, True)[0], "question")
+
+    def test_cau_ngan_khong_dau_hoi_van_la_cau_hoi(self):
+        for s in ("đau lưng", "còn cổ", "ngồi lâu", "vậy hả"):
+            with self.subTest(s=s):
+                self.assertEqual(we.classify_intent(s, True)[0], "question")
 
     def test_lenh_van_uu_tien(self):
         self.assertEqual(we.classify_intent("tắt hẹn giờ", True)[0], "command")
@@ -291,6 +303,7 @@ class TestWakeJs(unittest.TestCase):
         self.assertEqual(_js_list(self.src, "STOP_PHRASES"), list(we.STOP_PHRASES))
         self.assertEqual(_js_list(self.src, "EXIT_PHRASES"), list(we.EXIT_PHRASES))
         self.assertEqual(set(_js_list(self.src, "TAIL_PARTICLES")), set(we._TAIL_PARTICLES))
+        self.assertEqual(_js_list(self.src, "EXIT_QUESTION_MARKERS"), list(we._COMMAND_QUESTION_MARKERS))
         m = re.search(r"convIdleMs:\s*(\d+)", self.src)
         self.assertEqual(int(m.group(1)), we.CONVERSATION_IDLE_SEC * 1000)
 
@@ -301,9 +314,26 @@ class TestWakeJs(unittest.TestCase):
                        "X-Followup", "fallbackToVad", "not-allowed", "service-not-allowed", "'network'",
                        "speechSynthesis.cancel", "aria-live", "p95_ms", "onWake",
                        "X-Conversation", "openConversation", "closeConversation", "end_conversation",
-                       "onConversation", "chưa trả lời được", "debug=1"):
+                       "onConversation", "chưa trả lời được", "debug=1", "stop_speaking", "p50_ms",
+                       "'listening'", "'followup'"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.src)
+
+    @unittest.skipUnless(shutil.which("node"), "Không có node")
+    def test_luong_hoi_thoai_trong_trinh_duyet_gia(self):
+        """wake.js chạy với mic / nhận dạng / giọng đọc / mạng giả, AudioContext bị chặn (suspended):
+        gọi tên → chuông + mở phiên; 3 câu liên tiếp không lặp tên; "dừng lại"; "tạm biệt"; hết giờ phiên;
+        TTS kẹt không làm trợ lý điếc."""
+        harness = os.path.join(ROOT, "tests", "wake_flow_harness.js")
+        out = subprocess.run(["node", harness, WAKE_JS], capture_output=True, text=True,
+                             encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        res = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertNotIn("error", res, res.get("error"))
+        for name, ok in res["checks"]:
+            with self.subTest(buoc=name):
+                self.assertTrue(ok, name)
+        self.assertGreaterEqual(len(res["checks"]), 15)
 
     @unittest.skipUnless(shutil.which("node"), "Không có node")
     def test_js_giong_python(self):
@@ -311,7 +341,8 @@ class TestWakeJs(unittest.TestCase):
         cases = POSITIVE + NEGATIVE + ["xin chào, bật camera giúp mình", "Hello AI what is good posture",
                                        "Xin chầu bạn", "Mình đang chill", "hi"]
         cases += ["tạm biệt", "thôi nhé", "dừng lại", "cảm ơn nhé, tạm biệt", "tại sao phải dừng lại",
-                  "im đi", "dừng đọc đi", "thôi được rồi giải thích lại đi", "dừng lại có tốt không"]
+                  "im đi", "dừng đọc đi", "thôi được rồi giải thích lại đi", "dừng lại có tốt không",
+                  "stop là gì", "dừng lại?", "dừng lại đi"]
         script = ("global.window = {}; require(process.argv[1]);"
                   "const cases = JSON.parse(process.argv[2]), W = window.PGWake;"
                   "console.log(JSON.stringify(cases.map(c => { const m = W._detectWake(c);"

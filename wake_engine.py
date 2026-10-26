@@ -253,23 +253,22 @@ _CHIT_CHAT = {
     "ok": (("ok", "oke", "okay", "duoc roi", "tot", "hay qua", "tuyet", "uh", "u", "vang", "da"),
            ["Ok bạn!", "Tuyệt, mình ở đây nếu bạn cần nhé."]),
 }
-_QUESTION_MARKERS = ("khong", "sao", "gi", "nao", "bao nhieu", "the nao", "tai sao", "vi sao",
-                     "la gi", "o dau", "khi nao", "lam sao", "co nen", "how", "what", "why", "when",
-                     "where", "which", "who", "can", "should", "giai", "tinh", "huong dan", "giup",
-                     "may", "bang may", "bao lau", "dau", "chua", "nhi", "la ai", "ai la", "nhu the nao",
-                     "giai thich", "ke", "noi ve", "con")
 
 
-# Lệnh "im đi": dừng ĐỌC ngay nhưng vẫn giữ phiên hội thoại (khớp theo ranh giới từ trên câu đã bỏ dấu).
+# Lệnh "im đi / dừng lại": dừng ĐỌC ngay nhưng vẫn giữ phiên hội thoại (khớp theo ranh giới từ trên câu đã bỏ dấu).
 # PHẢI giống STOP_PHRASES trong static/js/wake.js (có test đồng bộ).
-STOP_PHRASES = ("im di", "dung doc", "stop", "shut up", "tat giong", "im lang",
+STOP_PHRASES = ("im di", "dung doc", "dung lai", "stop", "shut up", "tat giong", "im lang",
                 "thoi dung", "dung noi", "ngung doc", "ngung noi")
 
 # Câu kết thúc phiên hội thoại → chào ngắn rồi quay về chế độ CHỈ nghe wake word.
 # PHẢI giống EXIT_PHRASES trong static/js/wake.js (có test đồng bộ).
-EXIT_PHRASES = ("tam biet", "ket thuc", "dung lai", "cam on het", "thoat", "bye", "goodbye",
+EXIT_PHRASES = ("tam biet", "ket thuc", "cam on het", "thoat", "bye", "goodbye",
                 "hen gap lai", "thoi", "thoi nhe", "thoi nha", "thoi du roi", "khong can nua",
                 "ket thuc hoi thoai", "ngung lai", "het roi")
+# Câu có các từ hỏi này là CÂU HỎI, không phải lệnh dừng / kết thúc ("dừng lại có tốt không").
+# PHẢI giống EXIT_QUESTION_MARKERS trong static/js/wake.js.
+_COMMAND_QUESTION_MARKERS = ("tai sao", "vi sao", "sao", "gi", "the nao", "lam sao", "khong",
+                             "bao nhieu", "nhu the nao", "co nen")
 _TAIL_PARTICLES = {"nhe", "nha", "a", "ban", "nhe ban", "di", "ma", "nghe", "roi"}
 _EXIT_REPLIES = ["Tạm biệt bạn, cần gì cứ gọi mình nhé!", "Ok, mình nghỉ đây. Cần thì gọi \"Xin chào\" nhé.",
                  "Hẹn gặp lại bạn, nhớ giữ lưng thẳng nhé!"]
@@ -277,19 +276,25 @@ _SORRY_VI = "Mình chưa trả lời được, bạn nói lại giúp mình nhé
 _SORRY_EN = "Sorry, I couldn't answer that. Could you say it again?"
 
 
+def _looks_like_question(text: str, joined: str) -> bool:
+    return "?" in (text or "") or any(_has(joined, m) for m in _COMMAND_QUESTION_MARKERS)
+
+
 def is_stop_command(text: str) -> bool:
-    """Câu ngắn (≤ 6 từ) chứa cụm dừng đọc → yêu cầu dừng đọc."""
+    """Câu ngắn (≤ 6 từ) chứa cụm dừng đọc ("im đi", "dừng lại") → dừng đọc. Câu hỏi thì không."""
     norm_tokens = [w[0] for w in words_with_spans(text)]
     if not norm_tokens or len(norm_tokens) > 6:
         return False
     joined = " ".join(norm_tokens)
+    if _looks_like_question(text, joined):
+        return False
     return any(_has(joined, p) for p in STOP_PHRASES)
 
 
 def is_exit_command(text: str) -> bool:
     """
-    "Tạm biệt", "thôi nhé", "dừng lại", "cảm ơn, tạm biệt" → kết thúc phiên.
-    Không nhận nhầm câu hỏi có chứa các từ đó ("tại sao phải dừng lại?", "thôi việc thì sao").
+    "Tạm biệt", "thôi nhé", "cảm ơn, tạm biệt" → kết thúc phiên.
+    Không nhận nhầm câu hỏi có chứa các từ đó ("tạm biệt tiếng Anh là gì", "thôi việc thì sao").
     """
     if "?" in (text or ""):
         return False
@@ -301,8 +306,7 @@ def is_exit_command(text: str) -> bool:
     joined = " ".join(toks)
     if joined in EXIT_PHRASES:
         return True
-    if any(_has(joined, m) for m in ("tai sao", "vi sao", "sao", "gi", "the nao", "lam sao", "khong",
-                                     "bao nhieu", "nhu the nao", "co nen")):
+    if _looks_like_question("", joined):
         return False
     # cụm nhiều từ ở đầu hoặc cuối câu ngắn: "cảm ơn nhé, tạm biệt", "tạm biệt bạn nhé"
     return any(" " in p and (joined.startswith(p + " ") or joined.endswith(" " + p))
@@ -312,10 +316,11 @@ def is_exit_command(text: str) -> bool:
 def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
     """
     Ý định của câu (đã bỏ wake word):
-      wake_only (chỉ gọi tên) · command (bật cam, hẹn giờ…) · stop (im đi, dừng đọc…)
-      · exit (tạm biệt, thôi, dừng lại → đóng phiên) · chit_chat (cảm ơn, ok…) · question (gọi AI)
+      wake_only (chỉ gọi tên) · command (bật cam, hẹn giờ…) · stop (im đi, dừng lại, dừng đọc…)
+      · exit (tạm biệt, thôi → đóng phiên) · chit_chat (cảm ơn, ok…) · question (gọi AI)
       · none (không có gì).
     Thứ tự: command trước stop ("tắt hẹn giờ" là lệnh), stop/exit trước chit_chat.
+    Mọi câu còn lại — kể cả câu hỏi ngắn không có dấu "?" ("đau lưng", "còn cổ") — là question.
     """
     q = (query or "").strip()
     norm_tokens = [w[0] for w in words_with_spans(q)]
@@ -332,9 +337,7 @@ def classify_intent(query: str, is_wake: bool) -> tuple[str, dict | None]:
     for kind, (phrases, _) in _CHIT_CHAT.items():
         if joined in phrases:
             return "chit_chat", {"kind": kind}
-    if "?" in q or len(norm_tokens) >= 3 or any(_has(joined, m) for m in _QUESTION_MARKERS):
-        return "question", None
-    return "chit_chat", {"kind": "unknown"}
+    return "question", None
 
 
 # ═════════════════════════════════════════════════════════════════════════════
