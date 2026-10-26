@@ -155,7 +155,7 @@ class TestWakeJsHooks(unittest.TestCase):
 
     def test_sua_nguyen_nhan_goc(self):
         for needle in ("navigator.userActivation", "hasBeenActive",     # chờ thao tác đầu tiên
-                       "var suspended",                                  # tick không đứng im khi ctx suspended
+                       "var running = !!(S.ctx && S.ctx.state === 'running')",   # tick không đứng im khi ctx treo
                        "ttsStartMs", "synthStuck",                       # watchdog TTS kẹt
                        "srCooldownMs: 1300",                             # 1,2–1,5 s sau TTS
                        "priority === 'alert'"):                          # hàng đợi giọng đọc dùng chung

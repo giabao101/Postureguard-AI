@@ -50,6 +50,7 @@ Object.defineProperty(globalThis, 'navigator', {
       : Promise.resolve({ getTracks: () => [{ stop() {} }] }); } },
     permissions: { query: () => Promise.resolve(perm) },
     userActivation: { hasBeenActive: true },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130',
     vibrate() {}, onLine: true
   }
 });
@@ -84,31 +85,44 @@ function srSay(text, final) {
   return true;
 }
 
-let recStarts = 0, recStops = 0;
-window.MediaRecorder = function () {
-  this.state = 'recording'; this.mimeType = 'audio/webm';
+// Recorder giả: dừng thì trả đúng một chunk `blobSize` byte (như trình duyệt thật), rồi onstop
+let recStarts = 0, recStops = 0, blobSize = 2000, supported = null;
+window.MediaRecorder = function (stream, opts) {
+  this.state = 'recording'; this.mimeType = (opts && opts.mimeType) || 'audio/webm';
   this.start = () => { recStarts++; };
-  this.stop = () => { recStops++; this.state = 'inactive'; if (this.onstop) this.onstop(); };
+  this.stop = () => {
+    recStops++; this.state = 'inactive';
+    if (this.ondataavailable) this.ondataavailable({ data: new Blob([new Uint8Array(blobSize)], { type: this.mimeType }) });
+    if (this.onstop) this.onstop();
+  };
 };
-MediaRecorder.isTypeSupported = () => true;
+MediaRecorder.isTypeSupported = (t) => !supported || supported.indexOf(t) >= 0;
+// Âm lượng micro điều khiển được; AudioContext có thể bị treo (điện thoại chưa chạm màn hình)
+let micLevel = 0.001, ctxStart = 'running', resumeWorks = true, lastCtx = null;
 window.AudioContext = function () {
-  this.state = 'running'; this.currentTime = 0; this.destination = {};
+  lastCtx = this;
+  this.state = ctxStart; this.currentTime = 0; this.destination = {};
   this.createMediaStreamSource = () => ({ connect() {} });
-  this.createAnalyser = () => ({ fftSize: 1024, getFloatTimeDomainData(b) { b.fill(0.001); } });
+  this.createAnalyser = () => ({ fftSize: 1024, getFloatTimeDomainData(b) { b.fill(micLevel); } });
   this.createOscillator = () => ({ frequency: {}, connect() {}, start() {}, stop() {} });
   this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} });
-  this.resume = () => Promise.resolve(); this.close = () => {};
+  this.resume = () => { if (resumeWorks) this.state = 'running'; return Promise.resolve(); }; this.close = () => {};
 };
 
 const fetches = [];
 let fetchDelay = 20;
 globalThis.fetch = (url, opts) => {
   const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : null;
-  const rec = { url, body, signal: opts.signal };
+  const headers = opts.headers || {};
+  const rec = { url, body, signal: opts.signal, headers, bytes: opts.body && opts.body.size };
   fetches.push(rec);
   const text = (body && body.text) || '';
+  // /api/voice/turn ngoài phiên (không X-Conversation, không X-Skip-Wake) → server không thấy tên gọi
+  const noWake = /voice\/turn/.test(url) && !headers['X-Conversation'] && !headers['X-Skip-Wake'];
   return new Promise((resolve, reject) => {
-    const done = () => resolve({ ok: true, json: () => Promise.resolve({ success: true, text, intent: 'question',
+    const done = () => resolve({ ok: true, status: 200, json: () => Promise.resolve(noWake
+      ? { success: true, text: 'nói vu vơ', intent: 'none', reply: '', conversation: false, timings: {} }
+      : { success: true, text, intent: 'question',
       action: 'chat_reply', reply: 'Trả lời: ' + text, reply_speech: 'Trả lời: ' + text, conversation: true,
       conversation_idle_sec: 28, timings: {} }) });
     const t = setTimeout(done, fetchDelay);
@@ -118,19 +132,129 @@ globalThis.fetch = (url, opts) => {
 };
 
 // ── Kịch bản ─────────────────────────────────────────────────────────────────
-const banners = [], states = [];
+const banners = [], states = [], replies = [];
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36';
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1';
+/** Người dùng nói một câu: mức âm `lv` trong `ms`, rồi im lặng đủ để VAD chốt câu. */
+async function talk(ms, lv) {
+  micLevel = lv || 0.05; await sleep(ms);
+  micLevel = 0.001; await sleep(1000);
+}
+const turnFetches = () => fetches.filter((f) => /voice\/turn/.test(f.url));
+/** Chờ điều kiện đúng (tối đa ms) — tránh chập chờn khi máy chạy test đang bận. */
+async function waitFor(cond, ms) {
+  const t0 = Date.now();
+  while (!cond() && Date.now() - t0 < (ms || 1500)) await sleep(25);
+  return cond();
+}
 async function boot(opts) {
   Object.assign(perm, { state: opts.perm || 'prompt' });
   if (opts.stored !== undefined) storage.pg_wake_on = opts.stored;
+  if (opts.ua) navigator.userAgent = opts.ua;
   require(WAKE_JS);
   const W = window.PGWake;
-  W.init({ onBanner: (k) => banners.push(k), onState: (s) => states.push(s), onReply: () => {} });
-  Object.assign(W._cfg, { srCooldownMs: 120, cooldownMs: 60, ttsStartMs: 400 });
+  W.init({ onBanner: (k) => banners.push(k), onState: (s, label) => states.push(s + ':' + label),
+           onReply: (t) => replies.push(t) });
+  Object.assign(W._cfg, { srCooldownMs: 120, cooldownMs: 60, ttsStartMs: 400, vadCalibMs: 100 });
   await sleep(40);
   return W;
 }
 
 const scenarios = {
+  // ── Điện thoại ────────────────────────────────────────────────────────────
+  async androidVad() {
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    await sleep(200);
+    check('Android: có SpeechRecognition nhưng nghe bằng VAD (SR không dùng chung micro)', W.enabled && W.mode === 'vad' && !sr);
+    check('Android: ghi âm webm', /webm/.test(W.debugInfo().mime));
+    await talk(900);
+    await waitFor(() => turnFetches().length === 1);
+    const f = turnFetches();
+    check('nói câu ngắn ngoài phiên → gửi 1 bản ghi đi tìm wake word', f.length === 1 && f[0].bytes >= 300 &&
+          !f[0].headers['X-Conversation'] && /audio\/webm/.test(f[0].headers['Content-Type']));
+    check('server không thấy tên gọi → im lặng, không treo "Đang nghĩ…"', W.state === 'listening' && !replies.length);
+    await talk(5200);                                     // nói dài 5,2 s → không thể là "Xin chào"
+    check('câu dài ngoài phiên → không gửi (không request rác)', turnFetches().length === 1 && W.debugInfo().câu_bỏ_qua >= 1);
+    await talk(700);
+    await talk(700);                                      // 2 câu sát nhau (< 2,5 s)
+    check('ngoài phiên tối đa 1 lần gửi / 2,5 s', turnFetches().length <= 2);
+  },
+  async iosMp4() {
+    supported = ['audio/mp4', 'audio/webm'];
+    const W = await boot({ perm: 'granted', ua: IPHONE });
+    await sleep(200);
+    check('iPhone: nghe bằng VAD, ghi âm audio/mp4', W.mode === 'vad' && W.debugInfo().mime === 'audio/mp4' &&
+          W.debugInfo().thiết_bị === 'iOS');
+    await talk(900);
+    await waitFor(() => turnFetches().length === 1);
+    const f = turnFetches();
+    check('gửi đúng Content-Type audio/mp4', f.length === 1 && f[0].headers['Content-Type'] === 'audio/mp4');
+  },
+  async suspendedCtx() {
+    ctxStart = 'suspended'; resumeWorks = false;
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    await sleep(2000);
+    check('AudioContext bị treo → nhắc chạm màn hình (không im lặng "Đang nghe")', banners.indexOf('tap') >= 0);
+    await talk(900);
+    check('khi treo, không gửi gì', turnFetches().length === 0);
+    resumeWorks = true;                                   // người dùng chạm → resume được
+    lastCtx.resume();
+    await sleep(400);
+    check('chạm xong → hết nhắc, nghe lại bình thường', banners[banners.length - 1] === '');
+    await talk(900);
+    check('sau khi chạm, nói được', await waitFor(() => turnFetches().length === 1));
+  },
+  async deadMic() {
+    micLevel = 0;
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    W._cfg.deadMicMs = 800;
+    await sleep(1400);
+    check('micro không gửi âm thanh → "Không nghe thấy micro — chạm để thử lại"',
+          W.state === 'error' && /Không nghe thấy micro/.test(states[states.length - 1]) && banners.indexOf('dead') >= 0);
+    micLevel = 0.001;
+    const before = gumCalls;
+    await W.retry();
+    await sleep(300);
+    check('nút "Thử lại" xin lại micro và nghe tiếp', gumCalls === before + 1 && W.enabled && W.state === 'listening');
+  },
+  async srDeaf() {
+    const W = await boot({ perm: 'granted' });             // máy tính: SR
+    W._cfg.deafSpeechMs = 1500;
+    await sleep(200);
+    check('máy tính: nghe bằng SpeechRecognition', W.mode === 'sr');
+    await talk(900);                                      // SR không ra chữ nào
+    await talk(900);
+    check('SR "điếc" (VAD nghe thấy nói, SR im) → tự chuyển VAD, câu vừa nói được gửi đi',
+          await waitFor(() => W.mode === 'vad' && turnFetches().length === 1));
+  },
+  async ptt() {
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    await sleep(200);
+    W.pttStart();
+    await sleep(30);
+    check('giữ nút → đang ghi', W.debugInfo().engine === 'PTT' && W.state === 'recording');
+    await sleep(500);
+    W.pttStop();
+    await sleep(80);
+    const f = turnFetches();
+    check('thả nút → gửi /api/voice/turn với X-Conversation: 1 + X-Skip-Wake: 1',
+          f.length === 1 && f[0].headers['X-Conversation'] === '1' && f[0].headers['X-Skip-Wake'] === '1');
+    await sleep(200);
+    check('có câu trả lời và mở phiên hỏi tiếp', replies.length === 1 && W.conversation.open);
+    W.pttStart(); await sleep(100); W.pttStop(); await sleep(60);
+    check('giữ quá ngắn → không gửi, nhắc giữ lâu hơn', turnFetches().length === 1 &&
+          /Giữ lâu hơn/.test(states[states.length - 1]));
+  },
+  async tinyBlob() {
+    blobSize = 100;
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    await sleep(200);
+    W.pttStart(); await sleep(500); W.pttStop(); await sleep(150);
+    check('bản ghi < 300 byte → không gửi, báo lỗi rõ', turnFetches().length === 0 &&
+          /byte/.test(W.debugInfo().lỗi_gần_nhất || ''));
+    check('trong phiên → nói xin lỗi, không im lặng', replies.some((t) => /chưa nghe rõ/.test(t)));
+  },
+  // ── Máy tính ─────────────────────────────────────────────────────────────
   async granted() {
     const W = await boot({ perm: 'granted' });
     check('quyền đã cấp → tự bật NGAY, không cần bấm nút mic', W.enabled && gumCalls === 1);

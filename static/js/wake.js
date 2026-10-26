@@ -75,6 +75,13 @@
     srMaxFails: 5,        // lỗi liên tiếp tối đa trước khi chuyển sang VAD
     srQuickFailMs: 1500,  // phiên nhận dạng chết sớm hơn chừng này → tính là lỗi
     alertDeferMs: 2000,   // cảnh báo tư thế chờ tối đa chừng này nếu người dùng đang nói dở
+    vadMinRms: 0.006,     // ngưỡng nói tối thiểu (micro điện thoại sau khử ồn khá nhỏ; trước đây 0,015)
+    vadCalibMs: 1500,     // 1,5 s đầu sau khi bật mic: đo nhiễu nền, chưa bắt câu nói
+    deafSpeechMs: 5000,   // VAD nghe thấy nói ≥ 5 s mà SpeechRecognition không ra chữ nào → nó "điếc" → VAD
+    deadMicMs: 5000,      // tín hiệu micro phẳng tuyệt đối 5 s → micro không gửi âm thanh
+    vadWakeMaxMs: 4500,   // ngoài phiên (VAD): câu dài hơn không thể là "Xin chào…" → không gửi
+    vadWakeGapMs: 2500,   // ngoài phiên (VAD): tối đa 1 lần gửi tìm wake word mỗi 2,5 s
+    pttMinMs: 350,        // chạm-giữ-để-nói: giữ ngắn hơn → bỏ
     fuzzy: 0.82
   };
 
@@ -100,6 +107,7 @@
   var BYES = ['Tạm biệt bạn, cần gì cứ gọi mình nhé!', 'Ok, mình nghỉ đây. Cần thì gọi "Xin chào" nhé.'];
   var SORRY = 'Mình chưa trả lời được, bạn nói lại giúp mình nhé.';
   var SORRY_NET = 'Mạng đang chập chờn nên mình chưa trả lời được, bạn hỏi lại giúp mình nhé.';
+  var SORRY_SHORT = 'Mình chưa nghe rõ, bạn nói lại giúp mình nhé.';
   var SORRY_WAKE = 'Mình chưa nghe rõ, bạn gọi "Xin chào" lại giúp mình nhé.';
 
   // Chữ trên nút mic (nút tự cắt "…" khi hẹp); giải thích dài nằm trong title.
@@ -151,7 +159,11 @@
     conv: { open: false, until: 0, idleMs: 28000, turns: 0 },
     // SpeechRecognition
     sr: null, srOn: false, srReadyAt: 0, srTimer: null, srIgnoreUntil: 0, srRetryAt: 0, lastInterimAt: 0,
-    srFails: 0, srErr: '',
+    srFails: 0, srErr: '', srResults: 0, uttResults: 0, deafMs: 0, preferSR: true,
+    // điện thoại / chẩn đoán micro
+    mobile: false, ios: false, calibUntil: 0, suspMs: 0, lastResume: 0, flatMs: 0, micDead: false,
+    trackEnded: false, levelNow: 0, lastWakeSendAt: -Infinity, dropped: 0, ptt: null,
+    net: { mime: '', bytes: 0, wait_ms: null, http: null, intent: null },
     // tự bật / chẩn đoán (?debug=1)
     armed: false, permState: 'chưa hỏi', audioBlocked: false, blockedText: '',
     lastWakeAt: null, lastError: '', banner: '',
@@ -328,7 +340,7 @@
       pill.className = STATE_CLASS[st] || 'pill';
       pill.setAttribute('aria-pressed', S.enabled ? 'true' : 'false');
       pill.setAttribute('data-state', st);
-      if (!S.metrics.length || st === 'error' || st === 'off') pill.title = hint;
+      pill.title = label + ' — ' + hint;              // thanh hẹp chỉ còn icon → chữ đầy đủ ở tooltip
     }
     if (txt && txt.textContent !== label) txt.textContent = label;
     if (S.hooks.onState) { try { S.hooks.onState(st, label, hint); } catch (e) {} }
@@ -338,7 +350,11 @@
   /** Thông tin chẩn đoán (?debug=1 in ra mỗi lần đổi trạng thái; PGWake.debugInfo() gọi tay). */
   function debugInfo() {
     var sum = metricsSummary();
-    return { quyền_micro: S.permState, engine: S.enabled ? (S.mode === 'sr' ? 'SpeechRecognition' : 'VAD') : 'tắt',
+    return { quyền_micro: S.permState, engine: !S.enabled ? 'tắt' : (S.ptt ? 'PTT' : (S.mode === 'sr' ? 'SR' : 'VAD')),
+             thiết_bị: S.ios ? 'iOS' : (S.mobile ? 'điện thoại' : 'máy tính'), audio_ctx: S.ctx ? S.ctx.state : null,
+             mime: S.mime || '(mặc định)', âm_lượng: +S.levelNow.toFixed(4),
+             ngưỡng: +Math.max(CFG.vadMinRms, S.noise * 3).toFixed(4), gửi_byte: S.net.bytes,
+             chờ_ms: S.net.wait_ms, http: S.net.http, ý_định: S.net.intent, câu_bỏ_qua: S.dropped,
              trạng_thái: S.state, phiên_mở: S.conv.open, số_lượt: S.metrics.length,
              wake_gần_nhất: S.lastWakeAt, lỗi_gần_nhất: S.lastError || null, nhận_dạng_lỗi_liên_tiếp: S.srFails,
              âm_thanh_bị_chặn: S.audioBlocked, p50_ms: sum.p50_ms, p95_ms: sum.p95_ms };
@@ -354,7 +370,9 @@
   var BANNER_TEXT = {
     arm: 'Chạm vào bất kỳ đâu để bật trợ lý giọng nói',
     denied: 'Trình duyệt đang chặn micro — bấm biểu tượng ổ khoá cạnh địa chỉ trang để cho phép',
-    audio: 'Chạm vào trang một lần để nghe chuông và giọng trả lời của trợ lý'
+    audio: 'Chạm vào trang một lần để nghe chuông và giọng trả lời của trợ lý',
+    tap: 'Chạm vào màn hình một lần để trợ lý nghe được bạn (trình duyệt đang tạm dừng âm thanh)',
+    dead: 'Không nghe thấy micro — bấm "Thử lại" (iPhone: Safari ngắt micro khi khoá máy / chuyển ứng dụng / tiết kiệm pin)'
   };
   function banner(kind) {
     if (S.banner === kind) return;
@@ -372,7 +390,7 @@
 
   /** Thao tác đầu tiên của người dùng: mở khoá AudioContext + đọc lại câu vừa bị chặn. */
   function unlockAudio() {
-    if (S.ctx && S.ctx.state === 'suspended') { try { S.ctx.resume(); } catch (e) {} }
+    if (S.ctx && S.ctx.state !== 'running') { try { S.ctx.resume(); } catch (e) {} }
     if (!S.audioBlocked) return;
     S.audioBlocked = false;
     if (S.banner === 'audio') banner('');
@@ -383,6 +401,7 @@
 
   /** Trạng thái lúc rảnh: trong phiên → "Hỏi tiếp đi" + đếm ngược; ngoài phiên → chờ wake word. */
   function setRestingState() {
+    if (S.micDead) return;                              // giữ thông báo "Không nghe thấy micro"
     if (!S.conv.open) { S.countdownShown = -1; setState('listening'); return; }
     var secs = Math.max(0, Math.ceil((S.conv.until - now()) / 1000));
     if (S.state === 'followup' && secs === S.countdownShown) return;
@@ -405,13 +424,7 @@
   function recordMetric(entry) {
     S.metrics.push(entry);
     if (S.metrics.length > 50) S.metrics.shift();
-    var sum = metricsSummary(), pill = $(S.hooks.pill || 'wpill');
-    if (pill && sum.p50_ms != null) {
-      pill.title = 'Lượt cuối: ' + entry.ý_định + ' · ' + entry.kênh + ' · tổng ' + entry.tổng_ms + ' ms (chờ ' +
-                   (entry.chờ_nói_xong_ms || 0) + ', STT ' + (entry.stt_ms || 0) + ', AI ' + (entry.llm_ms || 0) +
-                   ', mạng ' + entry.mạng_ms + ', TTS ' + entry.tts_ms + ' ms)\nĐộ trễ p50 ' + sum.p50_ms +
-                   ' ms · p95 ' + sum.p95_ms + ' ms · ' + sum.lượt.length + ' lượt. Chạm để bật/tắt.';
-    }
+    var sum = metricsSummary();
     dbg('độ trễ lượt (' + entry.kênh + ', mục tiêu < 1500 ms):', entry,
         '| p50 =', sum.p50_ms, 'ms, p95 =', sum.p95_ms, 'ms');
   }
@@ -430,7 +443,10 @@
 
   function pickMime() {
     if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
-    var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    // iOS/Safari ghi tốt nhất bằng audio/mp4 (webm không có hoặc mới có); trình duyệt khác: webm (mp4 phân
+    // mảnh của Chrome khó giải mã hơn) → ogg. Server đọc đuôi file theo Content-Type (api_common.audio_ext).
+    var types = S.ios ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+                      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
     for (var i = 0; i < types.length; i++) if (MediaRecorder.isTypeSupported(types[i])) return types[i];
     return '';
   }
@@ -646,6 +662,7 @@
   function fallbackToVad(retryLater) {
     stopSR();
     S.mode = 'vad';
+    if (!retryLater) S.preferSR = false;
     S.srRetryAt = retryLater ? now() + CFG.srRetryMs : 0;
     if (S.enabled && !S.busy) setRestingState();
   }
@@ -658,6 +675,8 @@
     var text = res[0].transcript || '';
     if (!text.trim()) return;
     S.srFails = 0;                                                    // nhận dạng đang chạy tốt
+    S.srResults++;
+    S.deafMs = 0;
     if (!res.isFinal) S.lastInterimAt = now();
     handleTranscript(text, !!res.isFinal);
   }
@@ -742,10 +761,35 @@
     if (!S.enabled || !S.analyser) return;
     // AudioContext bị trình duyệt tạm dừng → không đo được âm lượng, nhưng vẫn phải đếm giờ phiên
     // và giữ SpeechRecognition chạy (trước đây return luôn ở đây → phiên không bao giờ hết giờ).
-    var suspended = !!(S.ctx && S.ctx.state === 'suspended');
-    var level = suspended ? 0 : rms(), t = now(), frame = CFG.frameMs;
+    // NGUYÊN NHÂN GỐC (điện thoại): AudioContext tạo lúc chưa có thao tác chạm ở trạng thái 'suspended'
+    // (iOS còn có 'interrupted' sau khi đọc) → analyser trả 0 → VAD không bao giờ thấy tiếng nói.
+    // Giờ: thử resume() mỗi giây, quá 1,5 s vẫn chưa chạy → nhắc chạm màn hình.
+    var t = now(), frame = CFG.frameMs;
+    var running = !!(S.ctx && S.ctx.state === 'running');
+    if (S.ctx && !running) {
+      if (t - S.lastResume > 1000) { S.lastResume = t; try { S.ctx.resume(); } catch (e) {} }
+      S.suspMs += frame;
+      if (S.suspMs > 1500 && S.mode === 'vad' && !S.micDead) banner('tap');
+    } else if (S.suspMs) {
+      S.suspMs = 0;
+      if (S.banner === 'tap') banner('');
+      S.calibUntil = Math.max(S.calibUntil, t + 600);   // vừa chạy lại → đo lại nhiễu nền chút ít
+    }
+    var level = running ? rms() : 0;
+    S.levelNow = level;
+    // Micro "chết": tín hiệu phẳng tuyệt đối (micro thật luôn có nhiễu) 5 s → báo + nút thử lại,
+    // không treo "Đang nghe" vô hạn. Có tín hiệu lại → tự hết.
+    if (running && !externallyBusy() && !ttsBusy()) {
+      if (level < 1e-5) S.flatMs += frame;
+      else if (S.flatMs || S.micDead) {
+        S.flatMs = 0;
+        if (S.micDead && !S.trackEnded) { S.micDead = false; if (S.banner === 'dead') banner(''); setRestingState(); }
+      }
+      if (S.flatMs >= CFG.deadMicMs && !S.micDead) markMicDead('Micro không gửi âm thanh (tín hiệu phẳng 5 giây)');
+    }
+    if (S.micDead) return;
 
-    if (S.mode === 'vad' && S.srRetryAt && t > S.srRetryAt && srClass() && navigator.onLine !== false) {
+    if (S.mode === 'vad' && S.preferSR && S.srRetryAt && t > S.srRetryAt && srClass() && navigator.onLine !== false) {
       S.srRetryAt = 0;
       S.mode = 'sr';
       scheduleSR(0);
@@ -770,7 +814,7 @@
     if (externallyBusy()) {
       if (S.srOn) stopSR();
       touchConversation();                      // dùng mic thủ công không làm hết phiên
-      if (S.state !== 'paused') setState('paused');
+      if (S.state !== 'paused' && !S.ptt) setState('paused');     // đang chạm-giữ-để-nói: giữ "Đang ghi"
       return;
     }
     if (S.mode === 'sr' && !S.srOn && !S.srTimer) scheduleSR(0);
@@ -779,8 +823,14 @@
 
     if (!S.inUtter) {
       if (S.conv.open && t > S.conv.until) closeConversation('timeout');
-      if (level < S.noise * 2.5) S.noise = Math.min(0.05, Math.max(0.002, S.noise * 0.96 + level * 0.04));
-      var thr = Math.max(0.015, S.noise * 3);
+      if (t < S.calibUntil) {                    // hiệu chỉnh nhiễu nền (không bắt câu nói)
+        // bỏ qua tiếng to (người đang nói lúc đo) → nhiễu nền không bị đẩy lên làm "điếc" VAD
+        if (running && level < Math.max(0.02, S.noise * 4)) S.noise = Math.min(0.05, Math.max(0.001, S.noise * 0.85 + level * 0.15));
+        S.speechMs = 0;
+        return;
+      }
+      if (level < S.noise * 2.5) S.noise = Math.min(0.05, Math.max(0.001, S.noise * 0.96 + level * 0.04));
+      var thr = Math.max(CFG.vadMinRms, S.noise * 3);       // tương đối theo nhiễu nền, có sàn tối thiểu
       if (level > thr) {
         S.speechMs += frame;
         if (S.speechMs >= CFG.startMs) startUtterance(t);
@@ -793,7 +843,7 @@
     }
 
     touchConversation();
-    var thrEnd = Math.max(0.012, S.noise * 2.2);
+    var thrEnd = Math.max(CFG.vadMinRms * 0.8, S.noise * 2.2);
     S.silenceMs = level > thrEnd ? 0 : S.silenceMs + frame;
     var dur = t - S.uttStart;
     if (S.silenceMs >= CFG.endSilenceMs || dur > CFG.maxUtterMs) endUtterance(dur);
@@ -808,6 +858,7 @@
     S.turnConsumed = false;
     S.pendingSrText = '';
     S.uttInConv = S.conv.open;
+    S.uttResults = S.srResults;
     // Nhận dạng chưa chạy kịp khi câu bắt đầu (vừa khởi động lại sau onend / sau TTS) → nó sẽ lỡ
     // đầu câu, kể cả wake word ngoài phiên → câu này phải đi đường âm thanh.
     S.uttSrLate = S.mode === 'sr' && (!S.srReadyAt || S.srReadyAt > S.uttStart - 150);
@@ -827,8 +878,34 @@
     S.uttSrLate = false;
     if (dur - S.silenceMs < CFG.minUtterMs) { restartRecorder(null); return; }
 
-    if (S.mode === 'vad') {                       // ── đường dự phòng: server lo wake word ──
-      var ctl = beginRequest();
+    // SpeechRecognition "điếc" (Android: micro đang bị chính trang giữ; mạng / quyền): VAD nghe thấy
+    // người nói mà nhận dạng không ra một chữ nào, cộng dồn ≥ 5 s → chuyển hẳn sang VAD, câu này gửi luôn.
+    if (S.mode === 'sr' && !srLate && !forced) {
+      S.deafMs = S.srResults === S.uttResults ? S.deafMs + (dur - S.silenceMs) : 0;
+      if (S.deafMs >= CFG.deafSpeechMs) {
+        console.info('[Wake] SpeechRecognition không ra chữ dù có người nói ' + Math.round(S.deafMs / 1000) +
+                     ' s → dùng VAD + server');
+        S.lastError = 'SpeechRecognition không trả kết quả → đã chuyển sang VAD';
+        S.deafMs = 0;
+        fallbackToVad(true);
+        S.lastWakeSendAt = -Infinity;
+      }
+    }
+
+    if (S.mode === 'vad') {                       // ── VAD: server lo wake word ──
+      var tEnd = now();
+      if (!inConv) {
+        // Ngoài phiên chỉ gửi câu NGẮN (wake word) và thưa (≤ 1 lần / 2,5 s) → nói chuyện vu vơ không thành
+        // hàng loạt request rác; trong phiên thì câu nào cũng gửi.
+        if (dur > CFG.vadWakeMaxMs || tEnd - S.lastWakeSendAt < CFG.vadWakeGapMs) {
+          S.dropped++;
+          restartRecorder(null);
+          setRestingState();
+          return;
+        }
+        S.lastWakeSendAt = tEnd;
+      }
+      var ctl = beginRequest(!inConv);             // tìm wake word: không hiện "Đang nghĩ…"
       restartRecorder(function (blob, ms) { sendAudio(blob, ms, false, inConv, ctl); }, vadMs);
       return;
     }
@@ -958,7 +1035,16 @@
    */
   function sendAudio(blob, vadMs, skipWake, inConv, ctl) {
     if (S.abort !== ctl) return;                          // đã bị huỷ (ngắt lời / dừng) khi đang ghi
-    if (!blob || blob.size < 300) { S.abort = null; S.busy = false; setRestingState(); return; }
+    S.net = { mime: (blob && blob.type) || S.mime, bytes: blob ? blob.size : 0, wait_ms: null, http: null, intent: null };
+    if (!blob || blob.size < 300) {
+      // thiếu dữ liệu (recorder chưa kịp ghi / micro không thu) → báo rõ, trong phiên thì xin lỗi
+      S.abort = null; S.busy = S.quiet = false;
+      S.lastError = 'Bản ghi quá ngắn (' + (blob ? blob.size : 0) + ' byte) — micro có thể không thu được tiếng';
+      dbg(S.lastError);
+      if (inConv) { if (S.hooks.onReply) { try { S.hooks.onReply(SORRY_SHORT); } catch (e) {} } say(SORRY_SHORT, touchConversation); }
+      else setRestingState();
+      return;
+    }
     var t0 = now();
     var headers = {
       'Content-Type': blob.type || 'audio/webm',
@@ -969,11 +1055,27 @@
     if (skipWake) headers['X-Skip-Wake'] = '1';
     if (S.hooks.readMath && S.hooks.readMath()) headers['X-Read-Math'] = '1';
     dbg('gửi âm thanh →', Math.round(blob.size / 1024) + ' KB', headers);
-    fetch(apiBase() + '/api/voice/turn', {
-      method: 'POST', headers: headers, body: blob, credentials: 'same-origin', signal: ctl.signal
-    }).then(readJson)
-      .then(function (res) { if (S.abort !== ctl) return; S.abort = null; handleTurn(res, now() - t0, inConv || skipWake, 'âm thanh'); })
-      .catch(function (err) { onRequestError(err, ctl, inConv || skipWake); });
+    var post = function () {
+      return fetch(apiBase() + '/api/voice/turn', {
+        method: 'POST', headers: headers, body: blob, credentials: 'same-origin', signal: ctl.signal
+      });
+    };
+    post().catch(function (err) {                    // lỗi mạng (không phải bị huỷ) → thử lại đúng 1 lần
+      if (err && err.name === 'AbortError') throw err;
+      dbg('gửi âm thanh lỗi mạng → thử lại 1 lần');
+      return post();
+    }).then(function (r) { S.net.http = r.status; return readJson(r); })
+      .then(function (res) {
+        S.net.wait_ms = Math.round(now() - t0);
+        S.net.intent = res && res.intent;
+        if (S.abort !== ctl) return;
+        S.abort = null;
+        handleTurn(res, now() - t0, inConv || skipWake, 'âm thanh');
+      })
+      .catch(function (err) {
+        if (!(err && err.name === 'AbortError')) S.lastError = 'Gửi âm thanh lỗi: ' + ((err && err.message) || err);
+        onRequestError(err, ctl, inConv || skipWake);
+      });
   }
 
   function readJson(r) {
@@ -1214,6 +1316,12 @@
     }).then(function (stream) {
       S.stream = stream;
       S.permState = 'granted';
+      (stream.getAudioTracks ? stream.getAudioTracks() : []).forEach(function (tr) {
+        // iOS ngắt micro khi khoá máy / chuyển ứng dụng / tiết kiệm pin → báo, quay lại trang tự bật lại
+        tr.onended = function () {
+          if (S.stream === stream) markMicDead('Trình duyệt đã ngắt micro (khoá màn hình, chuyển ứng dụng hoặc tiết kiệm pin)', true);
+        };
+      });
       var Ctx = window.AudioContext || window.webkitAudioContext;
       S.ctx = new Ctx();
       var src = S.ctx.createMediaStreamSource(stream);
@@ -1225,11 +1333,19 @@
       S.mime = pickMime();
       S.enabled = true;
       S.srFails = 0;
-      S.mode = srClass() ? 'sr' : 'vad';
+      // Điện thoại: SpeechRecognition không dùng chung micro với getUserMedia/MediaRecorder của trang
+      // (Android: không ra chữ; iOS: dừng liên tục) → dùng VAD + Whisper. Máy tính: SR (nhanh hơn).
+      S.preferSR = !!srClass() && !S.mobile;
+      S.mode = S.preferSR ? 'sr' : 'vad';
+      S.noise = 0.01;
+      S.calibUntil = now() + CFG.vadCalibMs;
+      S.flatMs = S.suspMs = S.deafMs = 0;
+      S.micDead = S.trackEnded = false;
       if (!externallyBusy()) startRecorder();
       S.timer = setInterval(tick, CFG.frameMs);
       if (S.mode === 'sr') startSR();
-      else console.info('[Wake] Trình duyệt không có SpeechRecognition → dùng đường dự phòng (VAD + server)');
+      else console.info('[Wake] ' + (S.mobile ? 'Điện thoại' : 'Trình duyệt không có SpeechRecognition') +
+                        ' → nghe bằng VAD + server (mime ' + (S.mime || 'mặc định') + ')');
       S.starting = null;
       if (S.banner !== 'audio') banner('');
       setState('listening');
@@ -1326,6 +1442,10 @@
 
   function init(hooks) {
     S.hooks = hooks || {};
+    var ua = (navigator.userAgent || '');
+    S.ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+    S.mobile = S.ios || /Android|Mobi/i.test(ua);
+    if (DEBUG) debugPanel();
     var pill = $(S.hooks.pill || 'wpill'), txt = $(S.hooks.pillText || 'wpt');
     if (pill) {
       pill.style.cursor = 'pointer';
@@ -1344,7 +1464,7 @@
     window.addEventListener('online', function () {
       if (!S.enabled) return;
       setRestingState();
-      if (S.mode === 'vad' && srClass()) { S.srRetryAt = 0; S.mode = 'sr'; scheduleSR(0); }
+      if (S.mode === 'vad' && S.preferSR && srClass()) { S.srRetryAt = 0; S.mode = 'sr'; scheduleSR(0); }
     });
     // Tab ẩn → tạm dừng nghe (trình duyệt cũng tự dừng nhận dạng); quay lại → nghe tiếp
     document.addEventListener('visibilitychange', function () {
@@ -1356,7 +1476,7 @@
   }
 
   /** Chạm pill mic / nút "Bật trợ lý": bật nếu chưa chạy (thiếu quyền, lỗi). KHÔNG có thao tác tắt. */
-  function activate() { return S.enabled ? Promise.resolve(true) : enable(); }
+  function activate() { return S.micDead ? retry() : (S.enabled ? Promise.resolve(true) : enable()); }
 
   /**
    * Tạm dừng nghe vì lý do `why` ('manual-mic' = đang dùng mic của khung chat, 'hidden' = tab ẩn).
@@ -1373,6 +1493,7 @@
 
   function resume(why) {
     S.pauses[why || 'x'] = false;
+    if (why === 'hidden' && S.micDead && S.trackEnded) { retry(); return; }   // iOS ngắt micro lúc ẩn tab
     if (!S.enabled || externallyBusy()) return;
     S.ttsEndAt = now();
     touchConversation();
@@ -1381,8 +1502,118 @@
     setRestingState();
   }
 
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  MICRO "CHẾT", THỬ LẠI, CHẠM-GIỮ-ĐỂ-NÓI, NÓI THỬ, BẢNG DEBUG
+  // ═══════════════════════════════════════════════════════════════════════════
+  /** Không treo "Đang nghe" vô hạn: báo rõ + dải nhắc có nút "Thử lại". */
+  function markMicDead(why, trackEnded) {
+    S.micDead = true;
+    S.trackEnded = !!trackEnded;
+    S.lastError = why;
+    dbg('micro không hoạt động:', why);
+    banner('dead');
+    setState('error', 'Không nghe thấy micro — chạm để thử lại', why);
+  }
+
+  /** Thử lại từ đầu: tắt hẳn micro rồi xin lại (nút "Thử lại", chạm pill khi đang lỗi). */
+  function retry() {
+    if (S.enabled) disable();
+    S.micDead = false;
+    S.trackEnded = false;
+    if (S.banner === 'dead' || S.banner === 'tap') banner('');
+    return enable();
+  }
+
+  /**
+   * CHẠM-GIỮ-ĐỂ-NÓI (phương án chắc chắn trên điện thoại, độc lập với mic khung chat):
+   * giữ → ghi âm bằng luồng micro của trợ lý; thả → gửi /api/voice/turn với X-Conversation: 1 +
+   * X-Skip-Wake: 1 (không cần gọi tên), mở phiên để hỏi tiếp.
+   */
+  function pttStart() {
+    if (S.ptt) return;
+    var go = function () {
+      if (!S.enabled || !S.stream || S.ptt) return;
+      cancelSpeech();
+      abortPending();
+      S.busy = S.quiet = false;
+      pause('ptt');
+      if (S.ctx && S.ctx.state !== 'running') { try { S.ctx.resume(); } catch (e) {} }
+      var rec;
+      try { rec = S.mime ? new MediaRecorder(S.stream, { mimeType: S.mime }) : new MediaRecorder(S.stream); }
+      catch (e) { rec = new MediaRecorder(S.stream); }
+      var chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      S.ptt = { rec: rec, chunks: chunks, start: now() };
+      try { rec.start(250); } catch (e) { S.ptt = null; resume('ptt'); S.lastError = 'Không ghi âm được: ' + e; return; }
+      setState('recording', 'Đang ghi — thả để gửi', 'Chạm giữ để nói, thả tay để gửi câu hỏi');
+    };
+    if (S.enabled) go(); else enable().then(function (ok) { if (ok) go(); });
+  }
+
+  function pttStop() {
+    var p = S.ptt;
+    if (!p) return;
+    S.ptt = null;
+    var held = now() - p.start;
+    p.rec.onstop = function () {                 // chờ onstop → đủ mọi chunk (kể cả phần cuối)
+      if (held < CFG.pttMinMs) {
+        resume('ptt');
+        setState('listening', 'Giữ lâu hơn một chút', 'Chạm GIỮ nút trong lúc nói, nói xong mới thả tay');
+        return;
+      }
+      var blob = new Blob(p.chunks, { type: p.rec.mimeType || S.mime || 'audio/webm' });
+      var ctl = beginRequest();
+      resume('ptt');
+      openConversation(0);
+      setState('thinking');
+      sendAudio(blob, 0, true, true, ctl);
+    };
+    try { p.rec.stop(); } catch (e) { resume('ptt'); }
+  }
+
+  /** Nói thử: đo âm lượng `ms` (mặc định 3 s); onLevel(mức, lớn_nhất) mỗi 100 ms. */
+  function micTest(onLevel, ms) {
+    ms = ms || 3000;
+    var run = function () {
+      return new Promise(function (resolve) {
+        if (S.ctx && S.ctx.state !== 'running') { try { S.ctx.resume(); } catch (e) {} }
+        var t0 = now(), max = 0, sum = 0, n = 0;
+        var iv = setInterval(function () {
+          var lv = (S.analyser && S.ctx && S.ctx.state === 'running') ? rms() : 0;
+          max = Math.max(max, lv); sum += lv; n++;
+          if (onLevel) { try { onLevel(lv, max); } catch (e) {} }
+          if (now() - t0 >= ms) {
+            clearInterval(iv);
+            resolve({ max: max, avg: n ? sum / n : 0, threshold: Math.max(CFG.vadMinRms, S.noise * 3),
+                      ctx: S.ctx ? S.ctx.state : null, engine: debugInfo().engine });
+          }
+        }, 100);
+      });
+    };
+    return S.enabled ? run() : enable().then(function (ok) {
+      return ok ? run() : { max: 0, avg: 0, threshold: CFG.vadMinRms, error: S.lastError };
+    });
+  }
+
+  /** ?debug=1: bảng nhỏ trên trang (chụp màn hình gửi khi báo lỗi). */
+  function debugPanel() {
+    if (!document.body || document.getElementById('pgWakeDebug')) return;
+    var d = document.createElement('pre');
+    d.id = 'pgWakeDebug';
+    d.style.cssText = 'position:fixed;left:6px;top:100px;z-index:100000;max-width:min(92vw,360px);margin:0;' +
+      'padding:6px 8px;font:10px/1.35 monospace;color:#bff;background:rgba(0,0,0,.78);border-radius:6px;' +
+      'pointer-events:none;white-space:pre-wrap';
+    document.body.appendChild(d);
+    setInterval(function () {
+      var info = debugInfo(), lines = [];
+      for (var k in info) lines.push(k + ': ' + (info[k] === null ? '—' : info[k]));
+      d.textContent = '[Trợ lý · debug]\n' + lines.join('\n');
+    }, 500);
+  }
+
   window.PGWake = {
     init: init, enable: enable, activate: activate, toggle: activate, disable: disable,   // toggle: tên cũ, giờ chỉ bật
+    retry: retry, pttStart: pttStart, pttStop: pttStop, micTest: micTest,
     pause: pause, resume: resume,
     /** speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}) — hàng đợi giọng đọc dùng chung */
     speak: function (text, opts) {

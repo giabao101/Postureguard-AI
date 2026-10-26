@@ -52,7 +52,7 @@ class TestTinh(unittest.TestCase):
         self.assertNotIn("pg_wake_on", SRC)
         self.assertNotIn("userOff", SRC)
         self.assertIn("pill.addEventListener('click', activate)", SRC)   # chạm pill chỉ để BẬT
-        self.assertIn("return S.enabled ? Promise.resolve(true) : enable();", _fn("activate"))
+        self.assertIn("S.enabled ? Promise.resolve(true) : enable()", _fn("activate"))   # đang chạy → không tắt
         self.assertNotIn('id="wakeToggle"', HTML)
         self.assertNotIn("PGWake.toggle", HTML)
         self.assertNotIn("PGWake.disable", HTML)

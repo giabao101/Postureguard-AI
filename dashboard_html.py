@@ -71,6 +71,30 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 #wakeBannerText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wakeBannerBtn{flex-shrink:0;min-height:28px;padding:0 12px;border:0;border-radius:99px;cursor:pointer;font:700 11px/1 var(--sans);color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
 body.wake-banner-on #hero{padding-top:106px}
+.nav-menu .nav-item{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:rgba(255,255,255,.04);color:var(--tx);font:700 11px/1.2 var(--mono);display:flex;align-items:center;gap:8px;cursor:pointer;text-align:left}
+.nav-menu .nav-item[aria-pressed="true"]{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.07)}
+.nav-ic{display:none}
+/* VOICE HUD — lời thoại giọng nói, tách khỏi chatbot */
+.vhud{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:99990;width:min(520px,calc(100vw - 32px));padding:10px 14px;border-radius:14px;background:rgba(7,17,34,.96);border:1px solid rgba(0,229,255,.35);box-shadow:0 12px 30px rgba(0,0,0,.5);font:13px/1.45 var(--sans);color:var(--tx);cursor:pointer}
+.vhud[hidden]{display:none}
+.vhud-u{color:var(--txm);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vhud-a{max-height:30vh;overflow-y:auto}
+/* CHẠM-GIỮ-ĐỂ-NÓI — chỉ trên màn hình cảm ứng / hẹp */
+.ptt{display:none}
+@media (pointer:coarse),(max-width:768px){
+  .ptt{position:fixed;left:16px;bottom:16px;z-index:99995;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:60px;height:60px;border-radius:50%;border:1px solid rgba(0,229,255,.5);background:linear-gradient(135deg,rgba(0,229,255,.22),rgba(0,255,136,.18));color:var(--tx);font-size:20px;line-height:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 8px 22px rgba(0,0,0,.45)}
+  .ptt span{font:700 8px/1 var(--mono);letter-spacing:.02em}
+  .ptt.on{background:linear-gradient(135deg,#ff4d6d,#dc2626);border-color:#ff8fa3;transform:scale(1.08)}
+}
+/* THANH TRÊN ĐIỆN THOẠI ≤ 640px: pill trợ lý chỉ còn icon (màu = trạng thái, chữ đầy đủ ở tooltip + menu ⚙️),
+   pill camera chỉ còn 🖥 + chấm màu → logo không bị đè, không tràn ở 320–414px */
+@media(max-width:640px){
+  #wpt{display:none}
+  #wpill{width:40px;min-width:40px;max-width:40px;padding:0;justify-content:center}
+  #cpt{display:none}
+  .nav-ic{display:inline}
+  #cpill{min-width:40px;max-width:none;padding:0 9px;gap:5px;justify-content:center}
+}
 .pill{padding:4px 9px;border-radius:99px;font:700 10px/1 var(--mono);display:flex;align-items:center;gap:5px;border:1px solid var(--bd2);color:var(--txm);background:rgba(10,24,48,.6);backdrop-filter:blur(8px);white-space:nowrap;transition:all .25s;box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .p-g{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.09);box-shadow:0 0 10px rgba(0,255,136,.2)}
 .p-conv{animation:pgConv 1.8s ease-in-out infinite}
@@ -511,7 +535,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div><div class="logo-n">BẢO VỆ DÁNG NGỒI</div><div class="logo-s">Hệ Thống Giám Sát Tư Thế AI · 2 Chế Độ</div></div>
   </div>
   <div class="nav-r" id="navBar">
-    <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span id="cpt">Camera</span></div>
+    <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span class="nav-ic" aria-hidden="true">🖥️</span><span id="cpt">Camera</span></div>
     <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
     <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
     <div class="pill" id="wpill" title="Trợ lý giọng nói — luôn sẵn sàng, nói &quot;Xin chào&quot; để gọi"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Đang khởi động trợ lý…</span></div>
@@ -520,6 +544,10 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
       <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️<span class="nav-dot" aria-hidden="true"></span></button>
       <div class="nav-menu" id="navMenu" hidden>
         <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
+        <div class="pill" id="wakeStatus" title="Trạng thái trợ lý giọng nói"><span aria-hidden="true">🎙️</span><span id="wakeStatusT">Trợ lý: đang khởi động…</span></div>
+        <button type="button" class="nav-item" id="voiceInChat" role="switch" aria-pressed="false" onclick="toggleVoiceInChat()" title="Chép lời thoại giọng nói vào khung chat (mặc định tắt: giọng nói và chat là hai kênh riêng)">💬 <span id="voiceInChatT">Hiện lời thoại trong chat: Tắt</span></button>
+        <button type="button" class="nav-item" id="voiceLastBtn" onclick="showLastVoice()">🗨️ Xem lời thoại gần nhất</button>
+        <button type="button" class="nav-item" id="micTestBtn" onclick="micTest()" title="Ghi 3 giây và hiện mức âm lượng micro">🎚️ Nói thử micro (3 giây)</button>
         <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
@@ -533,6 +561,13 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   <span aria-hidden="true">🎙️</span><span id="wakeBannerText">Chạm vào bất kỳ đâu để bật trợ lý giọng nói</span>
   <button type="button" id="wakeBannerBtn" onclick="enableWakeAssistant()">Bật trợ lý</button>
 </div>
+<!-- Voice HUD: lời thoại giọng nói (riêng, không chèn vào chatbot), tự ẩn; chạm để ẩn ngay -->
+<div id="voiceHud" class="vhud" role="status" aria-live="polite" hidden onclick="this.hidden=true">
+  <div class="vhud-u" id="vhudUser" hidden></div>
+  <div class="vhud-a" id="vhudReply"></div>
+</div>
+<!-- Chạm-giữ-để-nói (điện thoại): phương án chắc chắn khi trình duyệt không nghe liên tục được -->
+<button type="button" id="pttBtn" class="ptt" aria-label="Chạm giữ để nói với trợ lý, thả để gửi" title="Chạm giữ để nói, thả để gửi">🎙️<span>Giữ để nói</span></button>
 <div id="hero">
   <div id="vbg"></div>
   <div class="hero-in">
@@ -877,20 +912,30 @@ var _lastMicErr = '';
 function _onWakeState(st, label, hint){
   var g = document.getElementById('navMenuBtn');
   if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
-  // Lỗi micro khác → báo trong khung chat; bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
-  if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; addChatBubble('🎙️ ' + hint, 'bot'); }
+  // Trạng thái đầy đủ trong menu ⚙️ (trên điện thoại pill chỉ còn icon)
+  sv('wakeStatusT', 'Trợ lý: ' + label);
+  // Lỗi micro → Voice HUD (không chèn vào chatbot); bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
+  if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; _voiceHud(null, '🎙️ ' + hint, 9000); }
 }
-/** Dải nhắc một dòng đầu trang (wake.js quyết định khi nào hiện): chưa có quyền / bị chặn / cần chạm để nghe. */
+/** Dải nhắc một dòng đầu trang (wake.js quyết định khi nào hiện): chưa có quyền / bị chặn / cần chạm / micro không chạy. */
+var _bannerKind = '';
 function _onWakeBanner(kind, text){
   var b = document.getElementById('wakeBanner');
   if(!b) return;
+  _bannerKind = kind || '';
   if(!kind){ b.hidden = true; document.body.classList.remove('wake-banner-on'); return; }
   sv('wakeBannerText', text);
   var btn = document.getElementById('wakeBannerBtn');
-  if(btn) btn.style.display = kind === 'arm' ? '' : 'none';     // "Bật trợ lý": phương án dự phòng
+  if(btn){
+    btn.style.display = (kind === 'arm' || kind === 'dead') ? '' : 'none';
+    btn.textContent = kind === 'dead' ? 'Thử lại' : 'Bật trợ lý';      // phương án dự phòng
+  }
   b.hidden = false; document.body.classList.add('wake-banner-on');
 }
-function enableWakeAssistant(){ if(window.PGWake) PGWake.activate(); }   // chỉ bật — trợ lý không có nút tắt
+function enableWakeAssistant(){                         // chỉ bật / thử lại — trợ lý không có nút tắt
+  if(!window.PGWake) return;
+  if(_bannerKind === 'dead') PGWake.retry(); else PGWake.activate();
+}
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initNavMenu); else initNavMenu();
 
 /* ── BOOT ──────────────────────────────────────────────────── */
@@ -1854,25 +1899,89 @@ function initWakeWordSupport(){
     pill: 'wpill', pillText: 'wpt',
     onState: _onWakeState,                                  // chấm màu mic trên nút ⚙️ + báo lỗi micro
     onBanner: _onWakeBanner,                                // dải nhắc "chạm để bật trợ lý"
-    onWake: function(){ _openChatPanelWithBounce(); },     // nghe thấy "Trợ lý ơi" → mở phiên hội thoại
+    // HỘI THOẠI GIỌNG TÁCH KHỎI CHATBOT: lời nói + trả lời chỉ hiện ở Voice HUD (tự ẩn), KHÔNG thêm bubble
+    // vào #chat-log, KHÔNG mở khung chat — trừ khi bật "Hiện lời thoại trong chat" trong menu ⚙️.
+    // Session cũng riêng: wake.js gửi session "voice-…", khung chat dùng "web-…" → lịch sử AI không lẫn.
+    onWake: function(){ _voiceHud(null, '🎙️ Mình nghe đây — bạn hỏi đi', 5000); if(_voiceInChat) _openChatPanelWithBounce(); },
     onConversation: function(open, why){
-      // Trong phiên: hỏi gì cũng được, không cần gọi tên lại
-      sv('chat-status', open ? '🎙️ Đang hội thoại — hỏi gì cũng được' :
-                        (why === 'timeout' ? 'Đã kết thúc hội thoại' : 'Sẵn sàng'));
+      if(!open && why === 'timeout') _voiceHud(null, 'Đã kết thúc hội thoại — nói "Xin chào" để gọi lại', 4000);
     },
     onStop: function(){ if(window.speechSynthesis) speechSynthesis.cancel(); },
-    onUserText: function(t){ _openChatPanelWithBounce(); addChatBubble(t, 'user'); },
+    onUserText: function(t){
+      _voiceHud(t, '…');
+      if(_voiceInChat){ _openChatPanelWithBounce(); addChatBubble(t, 'user'); }
+    },
     onReply: function(t){
-      _openChatPanelWithBounce(); addChatBubble(t, 'bot');
-      if(navigator.vibrate) navigator.vibrate([40, 50, 40]);
+      _voiceHud(null, t);
+      if(_voiceInChat){ _openChatPanelWithBounce(); addChatBubble(t, 'bot'); }
+      if(navigator.vibrate) try{ navigator.vibrate([40, 50, 40]); }catch(e){}
     },
     onAction: _applyVoiceAction,
     pickVoice: function(lang){
       return window.speechSynthesis ? _pickBestVoice(speechSynthesis.getVoices(), lang || 'vi') : null;
     },
     readMath: function(){ return !!window._readMathEnabled; },
-    isMuted: function(){ return !!window._ttsMuted; }
+    isMuted: function(){ return false; }    // kênh giọng nói luôn đọc; nút tắt giọng của khung chat chỉ áp dụng cho chat
   });
+  _syncVoiceInChat();
+  _initPtt();
+}
+
+/* ── VOICE HUD: lời thoại giọng nói gần nhất (riêng, không lẫn vào chatbot) ── */
+var _voiceInChat = false, _hudTimer = null, _hudLast = {user: '', reply: ''};
+try{ _voiceInChat = localStorage.getItem('pg_voice_in_chat') === '1'; }catch(e){}
+/** user / reply: null = giữ dòng cũ. ms: tự ẩn sau chừng này (mặc định 9 s). */
+function _voiceHud(user, reply, ms){
+  var h = document.getElementById('voiceHud');
+  if(!h) return;
+  if(user != null){ _hudLast.user = user; sv('vhudUser', user ? '🧑 ' + user : ''); }
+  if(reply != null){ _hudLast.reply = reply; sv('vhudReply', reply ? '🤖 ' + reply : ''); }
+  document.getElementById('vhudUser').hidden = !_hudLast.user;
+  h.hidden = false;
+  if(_hudTimer) clearTimeout(_hudTimer);
+  _hudTimer = setTimeout(function(){ h.hidden = true; }, ms || 9000);
+}
+function showLastVoice(){
+  if(!_hudLast.user && !_hudLast.reply){ _voiceHud(null, 'Chưa có lời thoại nào — nói "Xin chào" để bắt đầu', 4000); return; }
+  _voiceHud(null, null, 12000);
+}
+function toggleVoiceInChat(){
+  _voiceInChat = !_voiceInChat;
+  try{ localStorage.setItem('pg_voice_in_chat', _voiceInChat ? '1' : '0'); }catch(e){}
+  _syncVoiceInChat();
+}
+function _syncVoiceInChat(){
+  var b = document.getElementById('voiceInChat');
+  if(b) b.setAttribute('aria-pressed', _voiceInChat ? 'true' : 'false');
+  sv('voiceInChatT', 'Hiện lời thoại trong chat: ' + (_voiceInChat ? 'Bật' : 'Tắt'));
+}
+/** Nói thử 3 giây: hiện mức âm lượng để biết micro có thu được tiếng không. */
+function micTest(){
+  if(!window.PGWake) return;
+  _voiceHud('🎚️ Nói thử micro', 'Nói vài câu trong 3 giây…', 6000);
+  PGWake.micTest(function(lv){
+    var bars = Math.min(20, Math.round(lv * 400));
+    _voiceHud(null, 'Âm lượng ' + '▮'.repeat(bars) + '▯'.repeat(20 - bars) + ' ' + lv.toFixed(3), 6000);
+  }, 3000).then(function(r){
+    var msg = r.error ? ('Không bật được micro: ' + r.error)
+      : r.max < 1e-4 ? 'Không thu được tiếng — chạm màn hình rồi thử lại, hoặc kiểm tra quyền micro'
+      : r.max < r.threshold ? ('Âm lượng thấp (lớn nhất ' + r.max.toFixed(3) + ' < ngưỡng ' + r.threshold.toFixed(3) + ') — nói to hoặc lại gần hơn')
+      : ('Micro ổn ✓ (lớn nhất ' + r.max.toFixed(3) + ', ngưỡng ' + r.threshold.toFixed(3) + ', ' + r.engine + ')');
+    _voiceHud('🎚️ Kết quả nói thử', msg, 12000);
+  });
+}
+/** Nút "Giữ để nói" (điện thoại): giữ → ghi, thả → gửi /api/voice/turn (X-Conversation: 1). Độc lập với mic chat. */
+function _initPtt(){
+  var b = document.getElementById('pttBtn');
+  if(!b || b._pg || !window.PGWake) return;
+  b._pg = true;
+  var down = function(e){ e.preventDefault(); b.classList.add('on'); try{ b.setPointerCapture(e.pointerId); }catch(err){} PGWake.pttStart(); };
+  var up = function(){ if(!b.classList.contains('on')) return; b.classList.remove('on'); PGWake.pttStop(); };
+  b.addEventListener('pointerdown', down);
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(ev){ b.addEventListener(ev, up); });
+  b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  b.addEventListener('keydown', function(e){ if((e.key === ' ' || e.key === 'Enter') && !e.repeat){ e.preventDefault(); b.classList.add('on'); PGWake.pttStart(); } });
+  b.addEventListener('keyup', function(e){ if(e.key === ' ' || e.key === 'Enter') up(); });
 }
 
 /* ── HIỆU ỨNG QUÉT TOÀN MÀN HÌNH KHI AI "XUẤT HIỆN" ────────────────────── */
@@ -2453,6 +2562,7 @@ function setPill(id,cls,txt){
   var c=(cls==='pill')?'pill':'pill '+cls;
   if(el.className!==c) el.className=c;
   var sp=el.querySelector('span:last-child'); if(sp&&sp.textContent!==txt)sp.textContent=txt;
+  if(el.title!==txt) el.title=txt;          // điện thoại chỉ còn icon → chữ đầy đủ ở tooltip
 }
 function setMet(id,bid,val,thr){
   var el=document.getElementById(id),bar=document.getElementById(bid); if(!el||!bar)return;
