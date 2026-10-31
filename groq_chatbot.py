@@ -45,9 +45,14 @@ FALLBACK_MODELS = ["groq/compound-mini", "openai/gpt-oss-120b", "openai/gpt-oss-
 VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
 VISION_FALLBACKS = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]
 STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
-STT_LANGUAGE = os.getenv("STT_LANGUAGE", "auto").strip().lower()
-STT_PROMPT = ("Trò chuyện với trợ lý PostureGuard về tư thế ngồi, đau lưng, mỏi cổ vai gáy, "
-              "bài tập giãn cơ, hẹn giờ nghỉ, bật tắt camera.")
+STT_LANGUAGE = os.getenv("STT_LANGUAGE", "vi").strip().lower()      # "auto" = Whisper tự nhận Việt/Anh
+# Prompt trung tính, ngắn (Whisper hay "đọc lại" prompt dài khi âm thanh im lặng; tuyệt đối không có
+# chữ kiểu "subscribe / kênh" vì model sẽ lặp lại)
+STT_PROMPT = "Hỏi trợ lý về tư thế ngồi, đau lưng, mỏi cổ vai gáy."
+# Đoạn (segment) Whisper tự đánh giá là KHÔNG có tiếng nói → bỏ (ngưỡng như whisper gốc)
+STT_NO_SPEECH_PROB = 0.6
+STT_LOW_LOGPROB = -1.0
+STT_MAX_COMPRESSION = 2.4
 
 _client = None
 
@@ -70,25 +75,73 @@ _WHISPER_LANG_CODES = {"vietnamese": "vi", "english": "en", "chinese": "zh", "ja
                        "korean": "ko", "french": "fr", "german": "de", "spanish": "es", "thai": "th"}
 
 
-def transcribe_audio_ex(file_bytes: bytes, filename: str = "audio.webm") -> tuple[str, str]:
-    """Âm thanh → (văn bản, mã ngôn ngữ). Chế độ auto: Whisper tự nhận ngôn ngữ."""
+def _field(obj, name, default=None):
+    return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
+
+
+def _speech_segments_text(res) -> str | None:
+    """
+    Ghép lại văn bản CHỈ từ các đoạn có tiếng nói thật: bỏ đoạn no_speech_prob > 0,6 mà avg_logprob < −1
+    (Whisper tự biết là im lặng) hoặc compression_ratio > 2,4 (lặp vô nghĩa). None = không có segments.
+    """
+    segs = _field(res, "segments")
+    if not segs:
+        return None
+    keep = []
+    for s in segs:
+        nsp = float(_field(s, "no_speech_prob", 0.0) or 0.0)
+        lp = float(_field(s, "avg_logprob", 0.0) or 0.0)
+        cr = float(_field(s, "compression_ratio", 0.0) or 0.0)
+        if (nsp > STT_NO_SPEECH_PROB and lp < STT_LOW_LOGPROB) or cr > STT_MAX_COMPRESSION:
+            continue
+        keep.append(str(_field(s, "text", "") or "").strip())
+    return " ".join(t for t in keep if t)
+
+
+def _is_prompt_echo(text: str) -> bool:
+    """Âm thanh im lặng → Whisper hay trả lại nguyên prompt."""
+    import stt_filter
+    n = stt_filter.normalize(text)
+    return bool(n) and n in stt_filter.normalize(STT_PROMPT)
+
+
+def transcribe_audio_ex(file_bytes: bytes, filename: str = "audio.webm", key: str = "default") -> tuple[str, str]:
+    """
+    Âm thanh → (văn bản, mã ngôn ngữ). Văn bản "" khi không nghe thấy gì RÕ RÀNG — kể cả khi Whisper
+    "ảo giác" ra câu mẫu ("Hãy subscribe cho kênh…"): 3 lớp lọc là segment không có tiếng nói,
+    câu lặp lại prompt, và stt_filter.is_hallucination (mẫu rác / lặp lại / chỉ từ đệm).
+    key: phân biệt nguồn (phiên giọng nói) cho luật "lặp lại trong 20 giây".
+    """
     if not file_bytes or len(file_bytes) < 100:
         return "", ""
     try:
         client = _get_client()
-        kwargs = {"file": (filename, file_bytes), "model": STT_MODEL, "prompt": STT_PROMPT}
-        if STT_LANGUAGE == "auto":
-            kwargs["response_format"] = "verbose_json"
-        else:
+        # temperature=0: không "sáng tác"; verbose_json: có no_speech_prob / avg_logprob / duration để lọc.
+        # (no_speech_threshold, condition_on_previous_text chỉ có ở whisper chạy local — API Groq không nhận)
+        kwargs = {"file": (filename, file_bytes), "model": STT_MODEL, "prompt": STT_PROMPT,
+                  "temperature": 0.0, "response_format": "verbose_json"}
+        if STT_LANGUAGE != "auto":
             kwargs["language"] = STT_LANGUAGE or "vi"
-            kwargs["response_format"] = "text"
         res = client.audio.transcriptions.create(**kwargs)
         if isinstance(res, str):
-            return res.strip(), STT_LANGUAGE or "vi"
-        text = getattr(res, "text", None) or (res.get("text") if isinstance(res, dict) else "") or ""
-        lang = getattr(res, "language", None) or (res.get("language") if isinstance(res, dict) else "") or ""
-        lang = _WHISPER_LANG_CODES.get(str(lang).lower(), str(lang).lower()[:2])
-        return text.strip(), lang or detect_user_language(text)
+            text, lang, duration, seg_text = res, STT_LANGUAGE, None, None
+        else:
+            text = _field(res, "text", "") or ""
+            lang = _field(res, "language", "") or ""
+            duration = _field(res, "duration")
+            seg_text = _speech_segments_text(res)
+        if seg_text is not None:
+            text = seg_text
+        text = text.strip()
+        lang = _WHISPER_LANG_CODES.get(str(lang).lower(), str(lang).lower()[:2]) if lang != "auto" else ""
+        try:
+            duration = float(duration) if duration is not None else None
+        except (TypeError, ValueError):
+            duration = None
+        import stt_filter
+        if text and (_is_prompt_echo(text) or stt_filter.is_hallucination(text, duration, key=key)):
+            return "", lang or "vi"
+        return text, lang or (detect_user_language(text) if text else "")
     except Exception as e:
         print(f"[Whisper] ❌ Lỗi nhận giọng nói: {type(e).__name__}")
         return "", ""

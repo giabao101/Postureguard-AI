@@ -254,7 +254,29 @@ const scenarios = {
           /byte/.test(W.debugInfo().lỗi_gần_nhất || ''));
     check('trong phiên → nói xin lỗi, không im lặng', replies.some((t) => /chưa nghe rõ/.test(t)));
   },
+  async quietGate() {
+    const W = await boot({ perm: 'granted', ua: ANDROID });
+    await sleep(200);
+    await talk(350);                                      // tiếng ngắn (thở / gõ bàn) < 600 ms
+    check('tiếng ngắn < 600 ms → KHÔNG gửi lên server (không cho Whisper "ảo giác")', turnFetches().length === 0);
+    check('báo "Chưa nghe thấy giọng nói"', states.some((s) => /Chưa nghe thấy giọng nói/.test(s)));
+    await talk(900);
+    check('câu nói thật vẫn được gửi', await waitFor(() => turnFetches().length === 1));
+  },
   // ── Máy tính ─────────────────────────────────────────────────────────────
+  async srNoText() {
+    // Nguyên nhân gốc "Hãy subscribe cho kênh…": trong phiên, VAD bắt tiếng gõ phím mà SR không ra chữ nào
+    // → trước đây vẫn gửi đoạn gần im lặng cho Whisper. Giờ: SR không nghe ra chữ → không gửi.
+    const W = await boot({ perm: 'granted' });
+    srSay('Xin chào');
+    await sleep(400);
+    check('đang trong phiên (máy tính, SR)', W.conversation.open && W.mode === 'sr');
+    await talk(900);                                      // VAD thấy "tiếng", SR im lặng
+    await sleep(800);                                     // quá thời gian chờ chữ (graceMs)
+    check('SR không ra chữ → KHÔNG gửi âm thanh cho Whisper', turnFetches().length === 0 && fetches.length === 0);
+    srSay('tư thế của tôi thế nào');
+    check('nói thật (SR ra chữ) vẫn trả lời bình thường', await waitFor(() => fetches.length === 1));
+  },
   async granted() {
     const W = await boot({ perm: 'granted' });
     check('quyền đã cấp → tự bật NGAY, không cần bấm nút mic', W.enabled && gumCalls === 1);
@@ -322,10 +344,10 @@ const scenarios = {
     srMode = 'quickfail';
     const W = await boot({ perm: 'granted' });
     W._cfg.srBackoffMs = [30, 100, 300];               // tỉ lệ như 300 ms → 1 s → 3 s, rút ngắn cho test
-    await sleep(1200);
+    const toVad = await waitFor(() => W.mode === 'vad', 3000);
     const gaps = srStarts.slice(1).map((t, i) => t - srStarts[i]);
     check('nhận dạng chết sớm → tự bật lại có lùi dần', gaps.length >= 3 && gaps[1] >= 90 && gaps[2] >= 280);
-    check('5 lần hỏng liên tiếp → chuyển sang VAD (vẫn nghe được)', W.mode === 'vad' && W.enabled);
+    check('5 lần hỏng liên tiếp → chuyển sang VAD (vẫn nghe được)', toVad && W.enabled);
   },
   async noSpeech() {
     const W = await boot({ perm: 'granted' });

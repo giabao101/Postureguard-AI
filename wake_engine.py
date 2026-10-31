@@ -472,7 +472,8 @@ def process_turn(audio_bytes: bytes, filename: str, context: dict, session_id: s
     from groq_chatbot import transcribe_audio_ex  # import muộn để test offline
 
     t0 = time.perf_counter()
-    text, lang = transcribe_audio_ex(audio_bytes, filename)
+    # transcribe_audio_ex đã lọc ảo giác Whisper ("Hãy subscribe cho kênh…") → "" như không nghe thấy
+    text, lang = transcribe_audio_ex(audio_bytes, filename, key=session_id)
     timings = {"vad_ms": _safe_int(client_vad_ms), "stt_ms": _ms(t0, time.perf_counter()),
                "llm_ms": 0, "total_ms": 0, "channel": "audio"}
     if not text:
@@ -504,6 +505,9 @@ def process_text_turn(text: str, context: dict, session_id: str = "voice-turn", 
     text = (text or "").strip()[:MAX_TEXT_CHARS]
     timings = {"vad_ms": _safe_int(client_wait_ms), "stt_ms": 0, "llm_ms": 0, "total_ms": 0,
                "channel": "text"}
+    import stt_filter
+    if text and stt_filter.is_hallucination(text, None, key=session_id):
+        text = ""                     # câu rác / chỉ từ đệm → KHÔNG gửi vào AI, không đọc, không hiện
     if not text:
         timings["total_ms"] = _ms(t0, time.perf_counter())
         return {"success": False, "error": "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.",

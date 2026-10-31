@@ -79,6 +79,9 @@ body.wake-banner-on #hero{padding-top:106px}
 .vhud[hidden]{display:none}
 .vhud-u{color:var(--txm);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vhud-a{max-height:30vh;overflow-y:auto}
+.vhud-lv{height:4px;margin-top:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.vhud-lv i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--c2),var(--c1));transition:width .1s linear}
+.nav-menu .mic-pick select{flex:1;min-width:0;min-height:32px;border-radius:8px;border:1px solid var(--bd2);background:var(--bg3);color:var(--tx);font:11px var(--mono)}
 /* CHẠM-GIỮ-ĐỂ-NÓI — chỉ trên màn hình cảm ứng / hẹp */
 .ptt{display:none}
 @media (pointer:coarse),(max-width:768px){
@@ -548,6 +551,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         <button type="button" class="nav-item" id="voiceInChat" role="switch" aria-pressed="false" onclick="toggleVoiceInChat()" title="Chép lời thoại giọng nói vào khung chat (mặc định tắt: giọng nói và chat là hai kênh riêng)">💬 <span id="voiceInChatT">Hiện lời thoại trong chat: Tắt</span></button>
         <button type="button" class="nav-item" id="voiceLastBtn" onclick="showLastVoice()">🗨️ Xem lời thoại gần nhất</button>
         <button type="button" class="nav-item" id="micTestBtn" onclick="micTest()" title="Ghi 3 giây và hiện mức âm lượng micro">🎚️ Nói thử micro (3 giây)</button>
+        <label class="nav-item mic-pick" title="Micro đang dùng — đổi là áp dụng ngay, được nhớ cho lần sau">🎤 <select id="micSelect" aria-label="Micro đang dùng" onchange="setMicDevice(this.value)"><option value="">Micro mặc định</option></select></label>
         <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
@@ -565,6 +569,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 <div id="voiceHud" class="vhud" role="status" aria-live="polite" hidden onclick="this.hidden=true">
   <div class="vhud-u" id="vhudUser" hidden></div>
   <div class="vhud-a" id="vhudReply"></div>
+  <div class="vhud-lv" role="meter" aria-label="Mức âm lượng micro" aria-valuemin="0" aria-valuemax="100"><i id="vhudLevel"></i></div>
 </div>
 <!-- Chạm-giữ-để-nói (điện thoại): phương án chắc chắn khi trình duyệt không nghe liên tục được -->
 <button type="button" id="pttBtn" class="ptt" aria-label="Chạm giữ để nói với trợ lý, thả để gửi" title="Chạm giữ để nói, thả để gửi">🎙️<span>Giữ để nói</span></button>
@@ -914,6 +919,8 @@ function _onWakeState(st, label, hint){
   if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
   // Trạng thái đầy đủ trong menu ⚙️ (trên điện thoại pill chỉ còn icon)
   sv('wakeStatusT', 'Trợ lý: ' + label);
+  if(st === 'recording') _voiceHud(null, null, 5000);       // đang nghe bạn nói → HUD hiện thanh âm lượng
+  if(st === 'listening' && !_micListed){ _micListed = true; _fillMics(); }   // đã có quyền → có tên micro
   // Lỗi micro → Voice HUD (không chèn vào chatbot); bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
   if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; _voiceHud(null, '🎙️ ' + hint, 9000); }
 }
@@ -1921,7 +1928,8 @@ function initWakeWordSupport(){
       return window.speechSynthesis ? _pickBestVoice(speechSynthesis.getVoices(), lang || 'vi') : null;
     },
     readMath: function(){ return !!window._readMathEnabled; },
-    isMuted: function(){ return false; }    // kênh giọng nói luôn đọc; nút tắt giọng của khung chat chỉ áp dụng cho chat
+    isMuted: function(){ return false; },   // kênh giọng nói luôn đọc; nút tắt giọng của khung chat chỉ áp dụng cho chat
+    onHint: function(t){ _voiceHud(null, '💡 ' + t, 9000); }   // "Micro yếu — vào ⚙️ chọn micro khác…"
   });
   _syncVoiceInChat();
   _initPtt();
@@ -1940,6 +1948,39 @@ function _voiceHud(user, reply, ms){
   h.hidden = false;
   if(_hudTimer) clearTimeout(_hudTimer);
   _hudTimer = setTimeout(function(){ h.hidden = true; }, ms || 9000);
+}
+// Thanh mức âm lượng (0–100 %) trong Voice HUD: cập nhật 10 lần/giây khi HUD đang hiện
+setInterval(function(){
+  var h = document.getElementById('voiceHud'), bar = document.getElementById('vhudLevel');
+  if(!h || h.hidden || !bar || !window.PGWake) return;
+  var pct = Math.round(PGWake.level * 100);
+  bar.style.width = pct + '%';
+  bar.parentNode.setAttribute('aria-valuenow', pct);
+}, 100);
+/** Danh sách micro trong ⚙️ (tên chỉ có sau khi đã cấp quyền micro). */
+var _micListed = false;
+function _fillMics(){
+  if(!window.PGWake) return;
+  PGWake.listMics().then(function(r){
+    var sel = document.getElementById('micSelect');
+    if(!sel) return;
+    sel.innerHTML = '';
+    var def = document.createElement('option'); def.value = ''; def.textContent = 'Micro mặc định'; sel.appendChild(def);
+    r.mics.forEach(function(m){
+      if(m.id === 'default' || m.id === 'communications') return;   // Chrome: mục ảo trùng với "mặc định"
+      var o = document.createElement('option'); o.value = m.id; o.textContent = m.label; sel.appendChild(o);
+    });
+    sel.value = r.current && sel.querySelector('option[value="' + CSS.escape(r.current) + '"]') ? r.current : '';
+  });
+}
+/** Đổi micro: áp dụng ngay (khởi động lại luồng micro), nhớ cho lần sau. */
+function setMicDevice(id){
+  if(!window.PGWake) return;
+  _voiceHud(null, '🎤 Đang chuyển micro…', 4000);
+  PGWake.setMic(id).then(function(ok){
+    _voiceHud(null, ok ? '🎤 Đã chuyển micro — nói thử để kiểm tra' : '🎤 Không mở được micro này, đang dùng micro mặc định', 6000);
+    _fillMics();
+  });
 }
 function showLastVoice(){
   if(!_hudLast.user && !_hudLast.reply){ _voiceHud(null, 'Chưa có lời thoại nào — nói "Xin chào" để bắt đầu', 4000); return; }

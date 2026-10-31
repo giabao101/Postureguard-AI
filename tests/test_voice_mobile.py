@@ -93,7 +93,7 @@ class TestDienThoai(unittest.TestCase):
         self.assertEqual(api_common.audio_ext("audio/ogg;codecs=opus"), "ogg")
 
     def test_kiem_tra_blob_toi_thieu(self):
-        send = _fn(SRC, "sendAudio")
+        send = _fn(SRC, "sendPrepared")
         self.assertIn("blob.size < 300", send)
         self.assertIn("Bản ghi quá ngắn", send)
         self.assertIn("thử lại đúng 1 lần", send)
@@ -111,8 +111,8 @@ class TestDienThoai(unittest.TestCase):
         self.assertIn("S.preferSR = !!srClass() && !S.mobile;", SRC)
         self.assertIn("S.ctx.state === 'running'", _fn(SRC, "tick"))
         self.assertIn("S.ctx.resume()", _fn(SRC, "tick"))
-        self.assertIn("vadMinRms: 0.006", SRC)
-        self.assertIn("Math.max(CFG.vadMinRms, S.noise * 3)", SRC)
+        self.assertIn("vadStartMin: 0.012, vadStartFactor: 2.2", SRC)      # đo sau khuếch đại (gain ≥ 1,5)
+        self.assertIn("Math.max(CFG.vadStartMin, S.noise * CFG.vadStartFactor)", SRC)
 
     def test_nut_giu_de_noi(self):
         self.assertIn('id="pttBtn"', HTML)
@@ -120,7 +120,7 @@ class TestDienThoai(unittest.TestCase):
         self.assertIn("PGWake.pttStop()", HTML)
         stop = _fn(SRC, "pttStop")
         self.assertIn("sendAudio(blob, 0, true, true, ctl)", stop)      # skipWake + inConv
-        send = _fn(SRC, "sendAudio")
+        send = _fn(SRC, "sendPrepared")
         self.assertIn("headers['X-Conversation'] = '1'", send)
         self.assertIn("'/api/voice/turn'", send)
 

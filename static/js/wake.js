@@ -54,10 +54,19 @@
 
   var CFG = {
     frameMs: 30,          // chu kỳ đo âm lượng
-    startMs: 150,         // nói liên tục bao lâu thì coi là bắt đầu câu
-    endSilenceMs: 750,    // im lặng bao lâu thì coi là nói xong
-    maxUtterMs: 12000,    // câu dài nhất
-    minUtterMs: 400,      // ngắn hơn → bỏ (tiếng ho, gõ bàn)
+    startMs: 120,         // nói liên tục bao lâu thì coi là bắt đầu câu
+    endSilenceMs: 700,    // im lặng bao lâu thì coi là nói xong
+    maxUtterMs: 9000,     // câu dài nhất
+    minUtterMs: 600,      // câu ngắn hơn → không gửi (tiếng ho, gõ bàn, thở — Whisper sẽ "ảo giác")
+    gateLoudFrames: 8,    // câu phải có ≥ 8 khung (30 ms) vượt ngưỡng nói mới gửi
+    gateRmsFactor: 1.6,   // và RMS trung bình phần có tiếng ≥ nhiễu nền × 1,6
+    gainMin: 1.5, gainMax: 4.0,   // khuếch đại tự động (chỉ chỉnh khi đang nói) — giới hạn để không rè
+    gainTarget: 0.09,     // RMS mục tiêu sau khuếch đại (0,06–0,12)
+    gainEveryMs: 300,
+    recBitrate: 128000,   // MediaRecorder audioBitsPerSecond
+    wavRate: 16000,       // gửi Whisper: WAV 16 kHz mono đã cắt khoảng lặng đầu/cuối
+    trimPadMs: 150,
+    weakHintMs: 8000,     // 8 s không bắt được câu nào mà vẫn có tiếng nhỏ → gợi ý micro yếu
     prerollMs: 1500,      // khởi động lại recorder sau chừng này im lặng
     cooldownMs: 700,      // nghỉ VAD sau khi TTS dừng (đuôi tiếng loa)
     srCooldownMs: 1300,   // nghỉ SpeechRecognition sau khi TTS dừng (chống tự nghe, 1,2–1,5 s)
@@ -75,7 +84,8 @@
     srMaxFails: 5,        // lỗi liên tiếp tối đa trước khi chuyển sang VAD
     srQuickFailMs: 1500,  // phiên nhận dạng chết sớm hơn chừng này → tính là lỗi
     alertDeferMs: 2000,   // cảnh báo tư thế chờ tối đa chừng này nếu người dùng đang nói dở
-    vadMinRms: 0.006,     // ngưỡng nói tối thiểu (micro điện thoại sau khử ồn khá nhỏ; trước đây 0,015)
+    vadStartMin: 0.012, vadStartFactor: 2.2,   // bắt đầu nói: max(0,012; nhiễu × 2,2) — đo SAU khuếch đại
+    vadEndMin: 0.010, vadEndFactor: 1.8,       // kết thúc nói: max(0,010; nhiễu × 1,8)
     vadCalibMs: 1500,     // 1,5 s đầu sau khi bật mic: đo nhiễu nền, chưa bắt câu nói
     deafSpeechMs: 5000,   // VAD nghe thấy nói ≥ 5 s mà SpeechRecognition không ra chữ nào → nó "điếc" → VAD
     deadMicMs: 5000,      // tín hiệu micro phẳng tuyệt đối 5 s → micro không gửi âm thanh
@@ -163,7 +173,11 @@
     // điện thoại / chẩn đoán micro
     mobile: false, ios: false, calibUntil: 0, suspMs: 0, lastResume: 0, flatMs: 0, micDead: false,
     trackEnded: false, levelNow: 0, lastWakeSendAt: -Infinity, dropped: 0, ptt: null,
-    net: { mime: '', bytes: 0, wait_ms: null, http: null, intent: null },
+    net: { mime: '', bytes: 0, wait_ms: null, http: null, intent: null, rms: null, sec: null, text: null },
+    // tín hiệu micro: khuếch đại + nén, thống kê câu, gợi ý micro yếu
+    gainNode: null, gainVal: 1.5, recStream: null, agcSum: 0, agcN: 0, agcAt: 0,
+    uttLoud: 0, uttSum: 0, uttN: 0, tailSum: 0, tailN: 0, lastUttRms: null,
+    weakMs: 0, lastUttAt: 0, lastWeakHint: -Infinity, micLabel: '', micRate: null,
     // tự bật / chẩn đoán (?debug=1)
     armed: false, permState: 'chưa hỏi', audioBlocked: false, blockedText: '',
     lastWakeAt: null, lastError: '', banner: '',
@@ -353,8 +367,11 @@
     return { quyền_micro: S.permState, engine: !S.enabled ? 'tắt' : (S.ptt ? 'PTT' : (S.mode === 'sr' ? 'SR' : 'VAD')),
              thiết_bị: S.ios ? 'iOS' : (S.mobile ? 'điện thoại' : 'máy tính'), audio_ctx: S.ctx ? S.ctx.state : null,
              mime: S.mime || '(mặc định)', âm_lượng: +S.levelNow.toFixed(4),
-             ngưỡng: +Math.max(CFG.vadMinRms, S.noise * 3).toFixed(4), gửi_byte: S.net.bytes,
-             chờ_ms: S.net.wait_ms, http: S.net.http, ý_định: S.net.intent, câu_bỏ_qua: S.dropped,
+             ngưỡng: +thrStart().toFixed(4), micro: S.micLabel || '(mặc định)', sample_rate: S.micRate,
+             gain: +S.gainVal.toFixed(2), rms_câu: S.lastUttRms == null ? null : +S.lastUttRms.toFixed(4),
+             giây_gửi: S.net.sec, gửi_byte: S.net.bytes,
+             chờ_ms: S.net.wait_ms, http: S.net.http, ý_định: S.net.intent, transcript: S.net.text,
+             câu_bỏ_qua: S.dropped,
              trạng_thái: S.state, phiên_mở: S.conv.open, số_lượt: S.metrics.length,
              wake_gần_nhất: S.lastWakeAt, lỗi_gần_nhất: S.lastError || null, nhận_dạng_lỗi_liên_tiếp: S.srFails,
              âm_thanh_bị_chặn: S.audioBlocked, p50_ms: sum.p50_ms, p95_ms: sum.p95_ms };
@@ -550,8 +567,7 @@
   function startRecorder() {
     if (!S.stream) return;
     var rec;
-    try { rec = S.mime ? new MediaRecorder(S.stream, { mimeType: S.mime }) : new MediaRecorder(S.stream); }
-    catch (e) { rec = new MediaRecorder(S.stream); }
+    rec = newRecorder();
     rec._chunks = [];
     rec._keep = false;
     rec.ondataavailable = function (e) { if (e.data && e.data.size) rec._chunks.push(e.data); };
@@ -830,12 +846,18 @@
         return;
       }
       if (level < S.noise * 2.5) S.noise = Math.min(0.05, Math.max(0.001, S.noise * 0.96 + level * 0.04));
-      var thr = Math.max(CFG.vadMinRms, S.noise * 3);       // tương đối theo nhiễu nền, có sàn tối thiểu
+      var thr = thrStart();                     // tương đối theo nhiễu nền, có sàn tối thiểu
       if (level > thr) {
         S.speechMs += frame;
-        if (S.speechMs >= CFG.startMs) startUtterance(t);
+        if (S.speechMs >= CFG.startMs) startUtterance(t, level);
       } else {
         S.speechMs = 0;
+        // tiếng nhỏ hơn ngưỡng kéo dài mà 8 s không bắt được câu nào → gợi ý micro yếu (1 lần / phút)
+        if (level > S.noise * 1.5) S.weakMs += frame; else S.weakMs = Math.max(0, S.weakMs - frame / 4);
+        if (S.weakMs >= 2500 && t - S.lastUttAt > CFG.weakHintMs && t - S.lastWeakHint > 60000) {
+          S.lastWeakHint = t; S.weakMs = 0;
+          hint('Micro yếu — vào ⚙️ chọn micro khác hoặc nói gần hơn');
+        }
         if (t - S.recStart > CFG.prerollMs) restartRecorder(null);
         if (t >= S.wakeShownUntil) setRestingState();
       }
@@ -843,15 +865,27 @@
     }
 
     touchConversation();
-    var thrEnd = Math.max(CFG.vadMinRms * 0.8, S.noise * 2.2);
-    S.silenceMs = level > thrEnd ? 0 : S.silenceMs + frame;
+    autoGain(level, t);
+    var te = thrEndVal();
+    if (level > te) {
+      S.silenceMs = 0;
+      S.uttSum += S.tailSum + level; S.uttN += S.tailN + 1;   // khoảng lặng giữa câu tính vào câu
+      S.tailSum = S.tailN = 0;
+      if (level > thrStart()) S.uttLoud++;
+    } else {
+      S.silenceMs += frame;
+      S.tailSum += level; S.tailN++;              // đuôi im lặng: KHÔNG tính vào RMS câu
+    }
     var dur = t - S.uttStart;
     if (S.silenceMs >= CFG.endSilenceMs || dur > CFG.maxUtterMs) endUtterance(dur);
   }
 
   /** Bắt đầu một câu nói. Ghi nhớ NGAY LÚC NÀY câu có thuộc phiên không và nhận dạng có kịp nghe không. */
-  function startUtterance(t) {
+  function startUtterance(t, level) {
     S.inUtter = true;
+    var k = Math.max(1, Math.round(S.speechMs / CFG.frameMs));   // các khung đã vượt ngưỡng lúc bắt đầu
+    S.uttLoud = k; S.uttN = k; S.uttSum = (level || 0) * k; S.tailSum = S.tailN = 0;
+    S.lastUttAt = t; S.weakMs = 0;
     S.uttStart = t - S.speechMs;
     S.silenceMs = 0;
     S.vadPending = true;
@@ -876,7 +910,18 @@
     S.vadPending = false;
     S.forceAudio = false;
     S.uttSrLate = false;
-    if (dur - S.silenceMs < CFG.minUtterMs) { restartRecorder(null); return; }
+    var uttResultsAtStart = S.uttResults;
+    // CỔNG CHẶN AUDIO RÁC (lớp 1 chống "ảo giác" Whisper): đủ dài, đủ khung có tiếng, đủ năng lượng —
+    // nếu không, đó là thở / gõ phím / quạt → không gửi gì, chỉ báo "Chưa nghe thấy giọng nói".
+    var speechMs = dur - S.silenceMs, avgRms = S.uttN ? S.uttSum / S.uttN : 0;
+    S.lastUttRms = avgRms;
+    if (speechMs < CFG.minUtterMs || S.uttLoud < CFG.gateLoudFrames || avgRms < S.noise * CFG.gateRmsFactor) {
+      S.dropped++;
+      dbg('bỏ câu không đủ tiếng nói', { ms: Math.round(speechMs), khung_to: S.uttLoud, rms: +avgRms.toFixed(4) });
+      restartRecorder(null);
+      if (inConv || S.mode === 'vad') noVoice();
+      return;
+    }
 
     // SpeechRecognition "điếc" (Android: micro đang bị chính trang giữ; mạng / quyền): VAD nghe thấy
     // người nói mà nhận dạng không ra một chữ nào, cộng dồn ≥ 5 s → chuyển hẳn sang VAD, câu này gửi luôn.
@@ -934,6 +979,10 @@
         if (S.busy || S.turnConsumed) return;
         if (S.pendingSrText) { var q = S.pendingSrText; S.pendingSrText = ''; sendText(q, ms); return; }
         S.turnConsumed = true;
+        // NGUYÊN NHÂN GỐC "Hãy subscribe cho kênh…" trên laptop: trước đây SR không ra chữ nào (thực ra là
+        // không ai nói — VAD bắt tiếng gõ phím / quạt) thì vẫn gửi đoạn ghi âm gần im lặng cho Whisper.
+        // SR nhận dạng tốt mà không nghe ra một chữ → không có tiếng nói → KHÔNG gửi.
+        if (S.srResults === uttResultsAtStart) { S.dropped++; noVoice(); return; }
         sendAudio(blob, ms, wakeInUtter || inConv, true, beginRequest());
       }, CFG.graceMs);
     }, vadMs);
@@ -1035,7 +1084,22 @@
    */
   function sendAudio(blob, vadMs, skipWake, inConv, ctl) {
     if (S.abort !== ctl) return;                          // đã bị huỷ (ngắt lời / dừng) khi đang ghi
-    S.net = { mime: (blob && blob.type) || S.mime, bytes: blob ? blob.size : 0, wait_ms: null, http: null, intent: null };
+    // Cắt khoảng gần im lặng đầu/cuối + đổi sang WAV 16 kHz (giải mã được thì làm, không thì gửi nguyên)
+    prepareAudio(blob).then(function (p) {
+      if (S.abort !== ctl) return;
+      if (p.empty) {                                      // cả bản ghi không có đoạn nào ra tiếng nói
+        S.abort = null; S.busy = S.quiet = false;
+        S.dropped++;
+        noVoice();
+        return;
+      }
+      sendPrepared(p.blob, vadMs, skipWake, inConv, ctl, p.sec);
+    });
+  }
+
+  function sendPrepared(blob, vadMs, skipWake, inConv, ctl, sec) {
+    S.net = { mime: (blob && blob.type) || S.mime, bytes: blob ? blob.size : 0, wait_ms: null, http: null,
+              intent: null, rms: S.lastUttRms, sec: sec == null ? null : +sec.toFixed(2), text: null };
     if (!blob || blob.size < 300) {
       // thiếu dữ liệu (recorder chưa kịp ghi / micro không thu) → báo rõ, trong phiên thì xin lỗi
       S.abort = null; S.busy = S.quiet = false;
@@ -1068,6 +1132,7 @@
       .then(function (res) {
         S.net.wait_ms = Math.round(now() - t0);
         S.net.intent = res && res.intent;
+        if (DEBUG) S.net.text = (res && res.text) || '';        // lời nhận về: CHỈ hiện ở chế độ gỡ lỗi
         if (S.abort !== ctl) return;
         S.abort = null;
         handleTurn(res, now() - t0, inConv || skipWake, 'âm thanh');
@@ -1311,9 +1376,7 @@
       return Promise.resolve(false);
     }
     setState('starting');
-    S.starting = navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-    }).then(function (stream) {
+    S.starting = openMic().then(function (stream) {
       S.stream = stream;
       S.permState = 'granted';
       (stream.getAudioTracks ? stream.getAudioTracks() : []).forEach(function (tr) {
@@ -1324,11 +1387,7 @@
       });
       var Ctx = window.AudioContext || window.webkitAudioContext;
       S.ctx = new Ctx();
-      var src = S.ctx.createMediaStreamSource(stream);
-      S.analyser = S.ctx.createAnalyser();
-      S.analyser.fftSize = 1024;
-      S.buf = new Float32Array(S.analyser.fftSize);
-      src.connect(S.analyser);
+      buildGraph(stream);
       if (S.ctx.state === 'suspended') S.ctx.resume();
       S.mime = pickMime();
       S.enabled = true;
@@ -1503,6 +1562,189 @@
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
+  //  CHẤT LƯỢNG MICRO: chọn thiết bị, constraint, khuếch đại + nén, cắt khoảng lặng, WAV
+  // ═══════════════════════════════════════════════════════════════════════════
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function thrStart() { return Math.max(CFG.vadStartMin, S.noise * CFG.vadStartFactor); }
+  function thrEndVal() { return Math.max(CFG.vadEndMin, S.noise * CFG.vadEndFactor); }
+
+  function isPermError(e) {
+    var n = (e && e.name) || '';
+    return n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError';
+  }
+  /**
+   * Xin micro: thiết bị đã chọn (localStorage 'pg_mic_device') + khử vọng / khử ồn / tự cân âm lượng,
+   * mono, 48 kHz. Không được (OverconstrainedError, micro đã rút…) → bỏ sampleRate → bỏ thiết bị đã chọn
+   * → {audio:true}. Lỗi quyền thì báo luôn, không thử tiếp.
+   */
+  function openMic() {
+    var dev = lsGet('pg_mic_device');
+    var c = function (withDev, withRate) {
+      var a = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+      if (withRate) a.sampleRate = 48000;
+      if (withDev && dev) a.deviceId = { exact: dev };
+      return { audio: a };
+    };
+    var gum = function (cons) { return navigator.mediaDevices.getUserMedia(cons); };
+    return gum(c(true, true))
+      .catch(function (e) { if (isPermError(e)) throw e; return gum(c(true, false)); })
+      .catch(function (e) {
+        if (isPermError(e)) throw e;
+        if (dev) { lsSet('pg_mic_device', ''); S.lastError = 'Micro đã chọn không dùng được → dùng micro mặc định'; }
+        return gum({ audio: true });
+      });
+  }
+
+  /**
+   * micro → GainNode (tự động 1,5–4×) → DynamicsCompressor (−24 dB, 3:1, 3 ms / 250 ms) → [đo VAD]
+   *                                                                   └→ MediaStreamDestination → MediaRecorder
+   * Giọng nhỏ / xa (điện thoại) được nâng lên mà không vỡ tiếng. Thiếu API (trình duyệt cũ) → nối thẳng.
+   */
+  function buildGraph(stream) {
+    var ctx = S.ctx, src = ctx.createMediaStreamSource(stream);
+    S.analyser = ctx.createAnalyser();
+    S.analyser.fftSize = 1024;
+    S.buf = new Float32Array(S.analyser.fftSize);
+    S.gainNode = null;
+    S.recStream = null;
+    S.gainVal = S.mobile ? 2.5 : CFG.gainMin;
+    if (ctx.createGain && ctx.createDynamicsCompressor && ctx.createMediaStreamDestination) {
+      var g = ctx.createGain(), comp = ctx.createDynamicsCompressor(), dest = ctx.createMediaStreamDestination();
+      g.gain.value = S.gainVal;
+      comp.threshold.value = -24;
+      comp.knee.value = 12;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.25;
+      src.connect(g); g.connect(comp); comp.connect(S.analyser); comp.connect(dest);
+      S.gainNode = g;
+      S.recStream = dest.stream;
+    } else {
+      src.connect(S.analyser);
+    }
+    var tr = stream.getAudioTracks ? stream.getAudioTracks()[0] : null;
+    var st = tr && tr.getSettings ? tr.getSettings() : {};
+    S.micLabel = (tr && tr.label) || '';
+    S.micRate = st.sampleRate || ctx.sampleRate || null;
+    S.micId = st.deviceId || '';
+  }
+
+  /** Khuếch đại tự động mỗi 300 ms — CHỈ khi đang nói (không kéo nhiễu nền lên lúc im lặng). */
+  function autoGain(level, t) {
+    if (!S.gainNode) return;
+    S.agcSum += level; S.agcN++;
+    if (t - S.agcAt < CFG.gainEveryMs) return;
+    var avg = S.agcSum / S.agcN;
+    S.agcSum = S.agcN = 0; S.agcAt = t;
+    if (avg < 1e-4) return;
+    var raw = avg / S.gainVal;                       // mức trước khuếch đại (xấp xỉ)
+    var want = Math.max(CFG.gainMin, Math.min(CFG.gainMax, CFG.gainTarget / raw));
+    S.gainVal += (want - S.gainVal) * 0.5;
+    try { S.gainNode.gain.setTargetAtTime(S.gainVal, S.ctx.currentTime, 0.1); }
+    catch (e) { S.gainNode.gain.value = S.gainVal; }
+  }
+
+  /** Luồng để ghi âm: đã khuếch đại + nén nếu AudioContext đang chạy (bị treo thì luồng đó im lặng). */
+  function recSource() {
+    return (S.recStream && S.ctx && S.ctx.state === 'running') ? S.recStream : S.stream;
+  }
+
+  function newRecorder() {
+    var opts = { audioBitsPerSecond: CFG.recBitrate };
+    if (S.mime) opts.mimeType = S.mime;
+    try { return new MediaRecorder(recSource(), opts); }
+    catch (e) { try { return new MediaRecorder(recSource()); } catch (e2) { return new MediaRecorder(S.stream); } }
+  }
+
+  /** Câu không có tiếng nói thật → không gửi; báo nhẹ trên nút mic 1,5 s. */
+  function noVoice() {
+    S.wakeShownUntil = now() + 1500;
+    setState(S.conv.open ? 'followup' : 'listening', 'Chưa nghe thấy giọng nói',
+             'Chưa nghe thấy giọng nói rõ ràng — nói to hơn hoặc lại gần micro (đoạn này không gửi đi)');
+  }
+
+  function hint(text) {
+    dbg('gợi ý:', text);
+    if (S.hooks.onHint) { try { S.hooks.onHint(text); } catch (e) {} }
+  }
+
+  /**
+   * Bản ghi → cắt khoảng gần im lặng đầu/cuối (theo năng lượng khung 20 ms, đệm 150 ms) → WAV 16 kHz mono.
+   * {empty:true}: không có đoạn nào ra tiếng nói. Không giải mã được (trình duyệt / định dạng) → gửi nguyên.
+   */
+  function prepareAudio(blob) {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    var ctx = S.ctx || S.decodeCtx || (Ctx ? (S.decodeCtx = new Ctx()) : null);   // giải mã được cả khi đang treo
+    if (!blob || !ctx || !ctx.decodeAudioData || !blob.arrayBuffer) return Promise.resolve({ blob: blob });
+    return blob.arrayBuffer().then(function (buf) {
+      return new Promise(function (res, rej) {
+        var p = ctx.decodeAudioData(buf, res, rej);
+        if (p && p.then) p.then(res, rej);
+      });
+    }).then(function (ab) {
+      var ch = ab.getChannelData(0), sr = ab.sampleRate, win = Math.max(1, Math.round(sr * 0.02));
+      var frames = Math.floor(ch.length / win), rmsArr = new Float32Array(frames), peak = 0, i, j;
+      for (i = 0; i < frames; i++) {
+        var sum = 0;
+        for (j = i * win; j < (i + 1) * win; j++) sum += ch[j] * ch[j];
+        rmsArr[i] = Math.sqrt(sum / win);
+        if (rmsArr[i] > peak) peak = rmsArr[i];
+      }
+      var thr = Math.max(0.004, peak * 0.12), first = -1, last = -1;
+      for (i = 0; i < frames; i++) if (rmsArr[i] > thr) { if (first < 0) first = i; last = i; }
+      if (first < 0 || peak < 0.003) return { empty: true };
+      var pad = Math.round(CFG.trimPadMs / 20);
+      var a = Math.max(0, first - pad) * win, b = Math.min(ch.length, (last + 1 + pad) * win);
+      if ((b - a) / sr < 0.25) return { empty: true };
+      var out = resample(ch.subarray(a, b), sr, CFG.wavRate);
+      return { blob: encodeWav(out, CFG.wavRate), sec: out.length / CFG.wavRate };
+    }).catch(function () { return { blob: blob }; });
+  }
+
+  function resample(data, from, to) {
+    if (from === to) return data;
+    var n = Math.floor(data.length * to / from), out = new Float32Array(n), r = from / to;
+    for (var i = 0; i < n; i++) {
+      var x = i * r, k = Math.floor(x), f = x - k;
+      out[i] = data[k] * (1 - f) + (data[Math.min(k + 1, data.length - 1)] || 0) * f;
+    }
+    return out;
+  }
+
+  function encodeWav(samples, rate) {
+    var buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf), i;
+    var w = function (o, str) { for (var q = 0; q < str.length; q++) v.setUint8(o + q, str.charCodeAt(q)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+    for (i = 0; i < samples.length; i++) {
+      var x = Math.max(-1, Math.min(1, samples[i]));
+      v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  /** Danh sách micro (tên chỉ có sau khi đã cấp quyền). */
+  function listMics() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve({ mics: [], current: '' });
+    return navigator.mediaDevices.enumerateDevices().then(function (ds) {
+      var mics = ds.filter(function (d) { return d.kind === 'audioinput'; }).map(function (d, i) {
+        return { id: d.deviceId, label: d.label || ('Micro ' + (i + 1)) };
+      });
+      return { mics: mics, current: lsGet('pg_mic_device') || S.micId || '' };
+    }).catch(function () { return { mics: [], current: '' }; });
+  }
+
+  /** Đổi micro: lưu lại và khởi động lại luồng ngay (không cần tải lại trang). '' = mặc định. */
+  function setMic(id) {
+    lsSet('pg_mic_device', id || '');
+    return retry();
+  }
+
+
+  // ═══════════════════════════════════════════════════════════════════════════
   //  MICRO "CHẾT", THỬ LẠI, CHẠM-GIỮ-ĐỂ-NÓI, NÓI THỬ, BẢNG DEBUG
   // ═══════════════════════════════════════════════════════════════════════════
   /** Không treo "Đang nghe" vô hạn: báo rõ + dải nhắc có nút "Thử lại". */
@@ -1539,8 +1781,7 @@
       pause('ptt');
       if (S.ctx && S.ctx.state !== 'running') { try { S.ctx.resume(); } catch (e) {} }
       var rec;
-      try { rec = S.mime ? new MediaRecorder(S.stream, { mimeType: S.mime }) : new MediaRecorder(S.stream); }
-      catch (e) { rec = new MediaRecorder(S.stream); }
+      rec = newRecorder();
       var chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       S.ptt = { rec: rec, chunks: chunks, start: now() };
@@ -1584,14 +1825,14 @@
           if (onLevel) { try { onLevel(lv, max); } catch (e) {} }
           if (now() - t0 >= ms) {
             clearInterval(iv);
-            resolve({ max: max, avg: n ? sum / n : 0, threshold: Math.max(CFG.vadMinRms, S.noise * 3),
+            resolve({ max: max, avg: n ? sum / n : 0, threshold: thrStart(),
                       ctx: S.ctx ? S.ctx.state : null, engine: debugInfo().engine });
           }
         }, 100);
       });
     };
     return S.enabled ? run() : enable().then(function (ok) {
-      return ok ? run() : { max: 0, avg: 0, threshold: CFG.vadMinRms, error: S.lastError };
+      return ok ? run() : { max: 0, avg: 0, threshold: CFG.vadStartMin, error: S.lastError };
     });
   }
 
@@ -1613,7 +1854,9 @@
 
   window.PGWake = {
     init: init, enable: enable, activate: activate, toggle: activate, disable: disable,   // toggle: tên cũ, giờ chỉ bật
-    retry: retry, pttStart: pttStart, pttStop: pttStop, micTest: micTest,
+    retry: retry, pttStart: pttStart, pttStop: pttStop, micTest: micTest, listMics: listMics, setMic: setMic,
+    /** Mức âm lượng hiện tại 0–1 (thanh âm lượng ở Voice HUD). */
+    get level() { return Math.min(1, S.levelNow / 0.15); },
     pause: pause, resume: resume,
     /** speak(text | [{text, lang}], {priority:'alert', ignoreMute, onDone}) — hàng đợi giọng đọc dùng chung */
     speak: function (text, opts) {
@@ -1635,6 +1878,7 @@
     get talking() { return S.enabled && (S.conv.open || S.busy || S.ttsActive); },
     get metrics() { return metricsSummary(); },
     _detectWake: detectWake,
+    _prepareAudio: prepareAudio,
     _isStop: isStop,
     _isExit: isExit,
     _cfg: CFG
