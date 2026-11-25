@@ -77,7 +77,42 @@ AUTO_IDLE_PURGE = 3600.0             # máy tự nhận không hoạt động 1 
 MAX_FAIL_PER_IP = 8
 MAX_FAIL_PER_DEVICE = 20
 
+class HeadAsGetMiddleware:
+    """
+    Trả lời HEAD như GET nhưng không gửi thân. FastAPI không tự hỗ trợ HEAD → trước đây mọi trang
+    trả 405, nên UptimeRobot / dịch vụ ping giữ Render khỏi ngủ (mặc định dùng HEAD) báo "lỗi".
+    Gửi xong phần đầu là kết thúc phản hồi; luồng SSE (không bao giờ hết) nhận "ngắt kết nối" và dừng.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            await self.app(scope, receive, send)
+            return
+        done = False
+
+        async def head_receive():
+            if done:
+                return {"type": "http.disconnect"}
+            return await receive()
+
+        async def head_send(message):
+            nonlocal done
+            if done:
+                return
+            if message["type"] == "http.response.body":
+                done = True
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+            else:
+                await send(message)
+
+        await self.app(dict(scope, method="GET"), head_receive, head_send)
+
+
 app = FastAPI(title="PostureGuard Cloud", version="15.1.0")
+app.add_middleware(HeadAsGetMiddleware)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
 
 with open(os.path.join(BASE, "static", "standby.jpg"), "rb") as f:
