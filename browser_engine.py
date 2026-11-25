@@ -34,6 +34,7 @@ ALERT_KINDS = ("alert", "timer_alert", "warning")
 def is_alert(a) -> bool:
     return a.kind in ALERT_KINDS and not getattr(a, "quiet", False)
 ACTIVE_WINDOW = 10.0          # có pose trong 10 giây gần nhất → coi trình duyệt đang giữ camera
+RECALIBRATE_ABSENT_SEC = 8.0  # vắng người lâu hơn → quên tư thế chuẩn cũ, ngồi lại thì hiệu chuẩn lại
 _METRIC_KEYS = ["head_tilt_deg", "neck_angle_deg", "shoulder_tilt_deg", "trunk_lean_deg", "hip_tilt_deg",
                 "elbow_angle_l_deg", "elbow_angle_r_deg", "posture_score", "head_tilt_signed_deg",
                 "shoulder_tilt_signed_deg", "trunk_lean_signed_deg", "hip_tilt_signed_deg", "head_rise_ratio"]
@@ -72,6 +73,7 @@ class BrowserEngine:
         self.last_pose = 0.0
         self.bad_since = None
         self.last_kp = None
+        self._absent_since = None
         self.stats = {
             "total_frames": 0, "total_bad_postures": 0, "total_alerts": 0,
             "last_status": "WAITING", "last_reason": "Chưa bật camera",
@@ -104,7 +106,12 @@ class BrowserEngine:
                 self.hysteresis.reset()
                 res = pa.analyze_keypoints(None, w, h, self.settings)
                 is_bad = False
+                # Vắng lâu → lần ngồi xuống sau có thể đổi máy/đổi chỗ đặt camera: hiệu chuẩn lại
+                self._absent_since = self._absent_since or now
+                if now - self._absent_since >= RECALIBRATE_ABSENT_SEC:
+                    self.calibrator.reset()
             else:
+                self._absent_since = None
                 smooth = self.smoother.smooth(kp, now, h)
                 res = pa.analyze_keypoints(smooth, w, h, self.settings, self.calibrator.baseline)
                 self.calibrator.feed(res, now)
@@ -152,6 +159,7 @@ class BrowserEngine:
         return self._count(self.fsm.on_timer_expired(now=now))
 
     def camera_on(self):
+        self.recalibrate()            # bật lại camera (có thể là máy khác / góc khác) → học lại tư thế chuẩn
         return self.fsm.camera_on_request()
 
     def camera_off(self):

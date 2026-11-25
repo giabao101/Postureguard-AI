@@ -143,11 +143,26 @@ def compute_score(severities: dict) -> int:
 # ═════════════════════════════════════════════════════════════════════════════
 #  HIỆU CHUẨN (BASELINE)
 # ═════════════════════════════════════════════════════════════════════════════
+# Độ lệch "tự nhiên" học được lúc hiệu chuẩn (camera đặt lệch một bên, điện thoại cầm nghiêng, dáng
+# quen của người dùng). Không trừ đi thì một phía chỉ cần nghiêng ít đã báo, phía kia phải nghiêng
+# rất nhiều. Chặn trần để lỡ hiệu chuẩn lúc đang hơi nghiêng cũng không "tắt" hẳn một phía.
+MAX_HEAD_OFFSET_DEG = 8.0
+MAX_SHOULDER_OFFSET_DEG = 6.0
+MAX_LATERAL_OFFSET = 0.25
+
+
+def _clamp(v: float, lim: float) -> float:
+    return max(-lim, min(lim, float(v)))
+
+
 @dataclass
 class Baseline:
     shoulder_ratio: float | None = None   # shoulder_width / frame_height khi ngồi đúng
     head_rise: float | None = None        # độ cao đầu trên đường vai / shoulder_width
     camera_roll_deg: float = 0.0          # góc nghiêng trục thân khi ngồi đúng (≈ camera roll)
+    head_tilt_deg: float = 0.0            # góc đầu–vai có dấu khi ngồi đúng (trừ đi → hai phía nhạy như nhau)
+    shoulder_tilt_deg: float = 0.0        # góc vai–thân có dấu khi ngồi đúng
+    head_lateral: float = 0.0             # đầu lệch ngang khỏi trục thân khi ngồi đúng (/ bề rộng vai)
 
     @property
     def calibrated(self) -> bool:
@@ -198,10 +213,18 @@ class BaselineCalibrator:
         if now - self._start < self.duration or len(self._samples) < 5:
             return False
         rolls = [s["torso_angle_deg"] for s in self._samples if s.get("torso_angle_deg") is not None]
+
+        def offset(key, lim):
+            vals = [s[key] for s in self._samples if s.get(key) is not None]
+            return _clamp(np.median(vals), lim) if len(vals) * 2 >= len(self._samples) else 0.0
+
         self.baseline = Baseline(
             shoulder_ratio=float(np.median([s["shoulder_ratio"] for s in self._samples])),
             head_rise=float(np.median([s["head_rise"] for s in self._samples])),
             camera_roll_deg=float(np.median(rolls)) if len(rolls) * 2 >= len(self._samples) else 0.0,
+            head_tilt_deg=offset("head_tilt_raw", MAX_HEAD_OFFSET_DEG),
+            shoulder_tilt_deg=offset("shoulder_tilt_raw", MAX_SHOULDER_OFFSET_DEG),
+            head_lateral=offset("head_lateral", MAX_LATERAL_OFFSET),
         )
         self._samples = []
         return True
@@ -389,7 +412,8 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
     for code, reason in (extra_alerts or {}).items():
         flag(code, 0.0, reason)
 
-    raw = {"shoulder_ratio": None, "head_rise": None, "torso_angle_deg": None}
+    raw = {"shoulder_ratio": None, "head_rise": None, "torso_angle_deg": None,
+           "head_tilt_raw": None, "shoulder_tilt_raw": None, "head_lateral": None}
 
     if not (vis[L_SH] and vis[R_SH]):
         # Không thấy rõ hai vai → không đủ cơ sở chấm hình học, chỉ giữ lỗi từ model
@@ -430,7 +454,9 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
 
     # ── C. Lệch vai (so với pháp tuyến trục thân) ────────────────────────────
     shoulder_line = line_angle_deg(xy[L_SH], xy[R_SH])
-    sh_signed = fold_deg(shoulder_line - torso_ref)
+    sh_raw = fold_deg(shoulder_line - torso_ref)
+    raw["shoulder_tilt_raw"] = sh_raw
+    sh_signed = sh_raw - base.shoulder_tilt_deg
     metrics["shoulder_tilt_signed_deg"] = round(sh_signed, 1)
     metrics["shoulder_tilt_deg"] = round(abs(sh_signed), 1)
     if abs(sh_signed) > thr["shoulder_tilt"]:
@@ -445,7 +471,9 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
     elif vis[L_EYE] and vis[R_EYE]:
         head_line = line_angle_deg(xy[L_EYE], xy[R_EYE])
     if head_line is not None:
-        head_signed = fold_deg(head_line - shoulder_line)
+        head_raw = fold_deg(head_line - shoulder_line)
+        raw["head_tilt_raw"] = head_raw
+        head_signed = head_raw - base.head_tilt_deg
         metrics["head_tilt_signed_deg"] = round(head_signed, 1)
         metrics["head_tilt_deg"] = round(abs(head_signed), 1)
         if abs(head_signed) > thr["head_tilt"]:
@@ -467,6 +495,8 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
         v = head_pt - sh_c
         rise = float(np.dot(v, up)) / unit                       # dọc theo trục thân
         lateral = float(v[0] * up[1] * -1 + v[1] * up[0]) / unit  # vuông góc trục thân
+        raw["head_lateral"] = lateral
+        lateral -= base.head_lateral                               # bỏ độ lệch tự nhiên khi hiệu chuẩn
         neck = math.degrees(math.atan2(abs(lateral), max(rise, 1e-6))) if rise > 0 else 90.0
         raw["head_rise"] = rise
         metrics["head_rise_ratio"] = round(rise, 3)

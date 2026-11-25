@@ -283,5 +283,52 @@ class TestChonNguoi(unittest.TestCase):
         self.assertIsNone(idx)
 
 
+class TestLechTuNhienHaiPhiaNhuNhau(unittest.TestCase):
+    """Camera điện thoại đặt lệch / dáng quen: lúc ngồi chuẩn đầu đã lệch 7° so với vai. Trước đây
+    nghiêng một phía 8° đã báo còn phía kia phải nghiêng 21° → hiệu chuẩn giờ học và trừ độ lệch đó."""
+
+    CENTER = (320, 230)
+
+    def _calibrated(self, natural_deg):
+        cal = pa.BaselineCalibrator(duration=3.0)
+        neutral = rotate(good_person(), natural_deg, self.CENTER, HEAD)
+        t = 0.0
+        while not cal.done and t < 10:
+            cal.feed(analyze(neutral, baseline=cal.baseline), t)
+            t += 0.2
+        self.assertTrue(cal.done)
+        return cal.baseline
+
+    def test_hoc_do_lech_dau(self):
+        b = self._calibrated(7)
+        self.assertAlmostEqual(b.head_tilt_deg, 7, delta=0.6)
+        r = analyze(rotate(good_person(), 7, self.CENTER, HEAD), baseline=b)
+        self.assertAlmostEqual(r.metrics["head_tilt_signed_deg"], 0, delta=0.6)
+        self.assertNotIn("HEAD_TILT", r.alerts)
+
+    def test_nghieng_trai_phai_cung_do_nhay(self):
+        b = self._calibrated(7)
+        for delta in (10, -10):                     # nghiêng 10° mỗi phía so với dáng chuẩn → chưa báo
+            r = analyze(rotate(good_person(), 7 + delta, self.CENTER, HEAD), baseline=b)
+            self.assertNotIn("HEAD_TILT", r.alerts, f"nghiêng {delta}°")
+        for delta, side in ((18, "trái"), (-18, "phải")):   # 18° mỗi phía → cả hai đều báo, đúng hướng
+            r = analyze(rotate(good_person(), 7 + delta, self.CENTER, HEAD), baseline=b)
+            self.assertIn("HEAD_TILT", r.alerts, f"nghiêng {delta}°")
+            self.assertIn(side, " ".join(r.reasons))
+            self.assertAlmostEqual(abs(r.metrics["head_tilt_signed_deg"]), 18, delta=1)
+
+    def test_do_lech_bi_chan_tran(self):
+        """Lỡ hiệu chuẩn khi đang nghiêng 12° → chỉ trừ tối đa 8°, phía kia vẫn báo được."""
+        b = self._calibrated(12)
+        self.assertAlmostEqual(b.head_tilt_deg, pa.MAX_HEAD_OFFSET_DEG, delta=0.01)
+        r = analyze(rotate(good_person(), 12 + 20, self.CENTER, HEAD), baseline=b)
+        self.assertIn("HEAD_TILT", r.alerts)
+
+    def test_chua_hieu_chuan_giu_nguyen_nhu_cu(self):
+        r = analyze(rotate(good_person(), 20, self.CENTER, HEAD))
+        self.assertGreater(r.metrics["head_tilt_signed_deg"], 15)
+        self.assertEqual(pa.Baseline().head_tilt_deg, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

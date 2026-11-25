@@ -9,7 +9,8 @@ build_message(metrics, alerts, score) → {"code", "text", "speech"}
   ÂM = sang PHẢI. Nhiều lỗi → đọc lỗi CHÍNH + 1 lỗi phụ. Mỗi câu ≤ 18 từ.
 
 WarningTracker.update(score, ...) → sự kiện hoặc None
-  • Điểm làm mượt (trung bình trượt 1 giây) < ngưỡng (mặc định 80) giữ liên tục ≥ 3 giây
+  • Điểm làm mượt (trung bình trượt 1 giây) < ngưỡng (mặc định 80) HOẶC có lỗi tư thế chính (không
+    tính lỗi tay) trong ≥ 60% mẫu của cửa sổ, giữ liên tục ≥ 3 giây
     → "warning" MỘT lần cho cả đợt; vẫn sai sau 30 giây → nhắc lại (repeat=True).
   • Sau ít nhất một cảnh báo, điểm ≥ ngưỡng liên tục ≥ 3 giây → "encourage" MỘT lần, kết thúc đợt.
   • Thời gian giữ tính từ mẫu THÔ đầu tiên của chuỗi điểm thấp (bộ lọc chỉ để xác nhận) → không
@@ -45,7 +46,11 @@ WARNING_DEFAULTS = {
     "good_confirm_sec": _cfg("GOOD_CONFIRM_SEC", 3.0),                 # tốt bao lâu thì động viên
     "alert_repeat_cooldown_sec": _cfg("ALERT_REPEAT_COOLDOWN_SEC", 30.0),  # vẫn sai → nhắc lại sau
     "alert_in_manual": _cfg("ALERT_IN_MANUAL", 0.0),                   # 1 = nhắc cả khi thủ công
+    "alert_on_error": _cfg("ALERT_ON_ERROR", 1.0),                     # 1 = có lỗi tư thế chính giữ 3 s cũng nhắc
 }
+# Lỗi nhẹ, hay gặp khi gõ phím / chống tay → chỉ trừ điểm, KHÔNG tự kích hoạt cảnh báo giọng nói
+MINOR_ALERTS = frozenset({"ARM_OVEREXTEND", "ARM_OVERBENT"})
+ERROR_SHARE = 0.6             # ≥ 60% mẫu trong cửa sổ làm mượt có lỗi chính → coi là đang ngồi sai
 SMOOTH_SEC = 1.0              # cửa sổ trung bình trượt của điểm
 CALIBRATION_SEC = 3.0         # bỏ qua 3 giây đầu sau khi người xuất hiện (hiệu chuẩn)
 CAMERA_WARMUP_SEC = 2.0       # bỏ qua 2 giây đầu sau khi bật camera
@@ -192,13 +197,16 @@ class WarningTracker:
                 "warning_active": self.episode_warned}
 
     def _smoothed(self) -> float:
-        return sum(s for _, s in self._samples) / len(self._samples)
+        return sum(s for _, s, _ in self._samples) / len(self._samples)
+
+    def _error_share(self) -> float:
+        return sum(1 for _, _, e in self._samples if e) / len(self._samples)
 
     def _run_start(self, now: float, want_low: bool, thr: float) -> float:
-        """Thời điểm mẫu thô đầu tiên của chuỗi cùng phía ngưỡng đang kết thúc ở `now`."""
+        """Thời điểm mẫu thô đầu tiên của chuỗi cùng phía (sai / tốt) đang kết thúc ở `now`."""
         start = now
-        for t, s in reversed(self._samples):
-            if (s < thr) != want_low:
+        for t, s, e in reversed(self._samples):
+            if (s < thr or e) != want_low:
                 break
             start = t
         return start
@@ -264,12 +272,14 @@ class WarningTracker:
                    or (camera_age is not None and camera_age < CAMERA_WARMUP_SEC))
 
         thr = self._s("alert_score_threshold")
-        self._samples.append((now, float(score)))
+        err = (self._s("alert_on_error") >= 0.5
+               and any(c not in MINOR_ALERTS for c in (alerts or [])))
+        self._samples.append((now, float(score), err))
         while self._samples and now - self._samples[0][0] > SMOOTH_SEC:
             self._samples.popleft()
         smooth = self._smoothed()
 
-        if smooth < thr:
+        if smooth < thr or self._error_share() >= ERROR_SHARE:
             if not self._low:
                 self._low = True
                 self._bad_since = self._run_start(now, True, thr)

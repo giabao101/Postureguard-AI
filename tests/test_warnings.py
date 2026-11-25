@@ -221,7 +221,7 @@ class TestTichHopFSM(unittest.TestCase):
         """Thủ công + 'nhắc cả khi thủ công': warning (3 s) nhắc trước, alert cũ (5 s) chạy nhưng im lặng."""
         from browser_engine import is_alert
         fsm = self._fsm(manual=True, alert_in_manual=1)
-        self._run(fsm, 95, 0.0, 3.5, False)                            # hiệu chuẩn, ngồi tốt
+        self._run(fsm, 95, 0.0, 3.5, False, alerts=())                 # hiệu chuẩn, ngồi tốt
         acts = self._run(fsm, 40, 3.5, 15.0, True)                     # sai nặng 11,5 giây
         spoken = [a for a in acts if is_alert(a)]                      # = số lần bíp + đọc
         self.assertEqual([a.kind for a in spoken], ["warning"])
@@ -337,6 +337,67 @@ class TestNoiDayDu(unittest.TestCase):
                 self.assertIn(needle, h)
         self.assertTrue(re.search(r"Ngưỡng cảnh báo \(điểm\)", h))
         self.assertTrue(re.search(r"Giữ bao lâu \(giây\)", h))
+
+
+class TestSaiTuTheBaGiayLaDoc(unittest.TestCase):
+    """Màn hình đã báo "Sai tư thế" (có lỗi chính) nhưng điểm 82–88 ≥ 80 → trước đây không đọc gì.
+    Giờ: lỗi tư thế chính giữ 3 giây → đọc cảnh báo, kể cả khi điểm chưa xuống dưới 80."""
+
+    M = {"head_tilt_signed_deg": -16}
+
+    def test_loi_chinh_diem_cao_van_nhac_sau_3s(self):
+        tr = warmed()
+        self.assertEqual(feed(tr, 85, 3.0, 5.9, metrics=self.M, alerts=["HEAD_TILT"]), [])
+        tr = warmed()
+        evs = feed(tr, 85, 3.0, 6.1, metrics=self.M, alerts=["HEAD_TILT"])
+        self.assertEqual(kinds(evs), ["warning"])
+        self.assertIn("nghiêng đầu sang phải", evs[0]["text"])
+
+    def test_loi_tay_khong_tu_nhac(self):
+        tr = warmed()
+        self.assertEqual(feed(tr, 91, 3.0, 20.0, alerts=["ARM_OVERBENT"]), [])
+
+    def test_loi_chop_nhay_khong_nhac(self):
+        """Lỗi chỉ xuất hiện 1/3 số khung (nhiễu) → không đủ 60% → không nhắc."""
+        tr = warmed()
+        evs = []
+        for i in range(150):
+            t = round(3.0 + i * STEP, 4)
+            ev = tr.update(88, self.M, ["HEAD_TILT"] if i % 3 == 0 else [], now=t, camera_age=100.0)
+            if ev:
+                evs.append(ev)
+        self.assertEqual(evs, [])
+
+    def test_tat_duoc_bang_cai_dat(self):
+        tr = warmed(alert_on_error=0)
+        self.assertEqual(feed(tr, 85, 3.0, 10.0, metrics=self.M, alerts=["HEAD_TILT"]), [])
+
+    def test_ngoi_dung_lai_thi_dong_vien(self):
+        tr = warmed()
+        evs = feed(tr, 85, 3.0, 6.5, metrics=self.M, alerts=["HEAD_TILT"])
+        evs += feed(tr, 95, 6.5, 10.0, alerts=[])
+        self.assertEqual(kinds(evs), ["warning", "encourage"])
+
+
+class TestHieuChuanLai(unittest.TestCase):
+    """Đổi máy / đổi chỗ đặt camera: vắng người ≥ 8 s hoặc bật lại camera → hiệu chuẩn lại."""
+
+    def test_vang_lau_thi_quen_hieu_chuan(self):
+        from browser_engine import BrowserEngine
+        eng = BrowserEngine(log=lambda *a: None, clock=lambda: 0.0)
+        eng.calibrator.baseline.shoulder_ratio = 0.3          # giả như đã hiệu chuẩn
+        eng.process_pose(None, 640, 480, now=1.0)
+        eng.process_pose(None, 640, 480, now=5.0)
+        self.assertTrue(eng.calibrator.done, "vắng 4 s: giữ hiệu chuẩn")
+        eng.process_pose(None, 640, 480, now=9.5)
+        self.assertFalse(eng.calibrator.done, "vắng 8,5 s: hiệu chuẩn lại")
+
+    def test_bat_camera_thi_hieu_chuan_lai(self):
+        from browser_engine import BrowserEngine
+        eng = BrowserEngine(log=lambda *a: None, clock=lambda: 0.0)
+        eng.calibrator.baseline.shoulder_ratio = 0.3
+        eng.camera_on()
+        self.assertFalse(eng.calibrator.done)
 
 
 if __name__ == "__main__":
