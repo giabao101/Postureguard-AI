@@ -91,6 +91,12 @@ class BrowserEngine:
                     except (TypeError, ValueError):
                         pass
 
+    def _warn_below(self) -> float:
+        try:
+            return float(self.settings.get("alert_score_threshold", pa.ENTER_BAD_SCORE))
+        except (TypeError, ValueError):
+            return float(pa.ENTER_BAD_SCORE)
+
     def recalibrate(self):
         with self.lock:
             self.calibrator.reset()
@@ -115,6 +121,9 @@ class BrowserEngine:
                 smooth = self.smoother.smooth(kp, now, h)
                 res = pa.analyze_keypoints(smooth, w, h, self.settings, self.calibrator.baseline)
                 self.calibrator.feed(res, now)
+                # Ngưỡng "sai" theo đúng ngưỡng cảnh báo trong Cài đặt (mặc định 80), thoát khi > +5
+                warn = self._warn_below()
+                self.hysteresis.enter_bad, self.hysteresis.exit_bad = warn, warn + 5
                 is_bad = self.hysteresis.update(res.score)
                 self.last_kp = smooth
             person = res.person_detected
@@ -137,7 +146,7 @@ class BrowserEngine:
                     self.stats["total_alerts"] += 1
         return {
             "score": res.score, "is_bad": is_bad, "person": person, "alerts": alerts,
-            "reason": reason, "calibrated": self.calibrator.done,
+            "reason": reason, "calibrated": self.calibrator.done, "warn_below": self._warn_below(),
             "calibration_progress": round(self.calibrator.progress(now), 2),
             "camera_active": self.fsm.camera_active,
             "keypoints": None if self.last_kp is None or not person else

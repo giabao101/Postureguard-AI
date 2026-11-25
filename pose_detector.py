@@ -4,7 +4,7 @@ pose_detector.py — Lớp vỏ YOLO cho thuật toán tư thế
 Luồng xử lý một khung hình:
   YOLO pose (khung thu nhỏ 416px) → TẤT CẢ người trong khung → chọn người gần tâm nhất
   → làm mượt One-Euro → posture_algorithms.analyze_keypoints → hiệu chuẩn 3s đầu
-  → hysteresis (xấu khi < 55, tốt lại khi > 70) → vẽ skeleton + HUD.
+  → hysteresis (xấu khi < 80, tốt lại khi > 85) → vẽ skeleton + HUD.
 
 Toàn bộ logic chấm điểm nằm ở posture_algorithms.py (thuần numpy, có test offline).
 File này chỉ lo phần YOLO + vẽ, nên mới cần ultralytics/cv2.

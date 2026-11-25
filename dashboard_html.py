@@ -733,7 +733,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <span><i style="background:var(--c1);color:var(--c1)"></i>Tốt</span>
           <span><i style="background:var(--c4);color:var(--c4)"></i>Cần chú ý</span>
           <span><i style="background:var(--c3);color:var(--c3)"></i>Sai tư thế</span>
-          <span>15 khớp phát sáng · số liệu thời gian thực</span>
+          <span>16 khớp phát sáng · khớp lỗi hiện đỏ khi điểm dưới 80</span>
         </div>
       </div>
     </div>
@@ -1044,10 +1044,24 @@ function initBounceEffects(){
 }
 
 /* ── MÔ HÌNH 3D: THẺ SỐ LIỆU (chạy cả khi chưa tải / không có WebGL) ──────── */
-var _TH_THR = {hd:25, nk:30, sh:20, tr:20, hp:15, el:160};
+/* Ngưỡng = đúng ngưỡng báo lỗi của thuật toán (cập nhật từ Cài đặt khi tải trang / khi lưu):
+   chạm ngưỡng → đỏ; từ 70% ngưỡng → hổ phách. Điểm dưới warnBelow (mặc định 80) → mọi khớp đang
+   hổ phách chuyển ĐỎ và cả mô hình đỏ (trước đây chỉ đỏ khi dưới 60). */
+var _TH_THR = {hd:14, nk:25, sh:12, tr:18, hp:10, elMax:145, elMin:60, warnBelow:80};
 var _thLast = {m:null, sc:100, sev:{}};
-function _thSev(v, thr){ var p = Math.abs(v) / thr * 100; return p < 60 ? 'ok' : (p < 90 ? 'warn' : 'bad'); }
-function _thScoreSev(sc){ return sc < 60 ? 'bad' : (sc < 80 ? 'warn' : 'ok'); }
+window._pgSetThresholds = function(s){
+  if(!s) return;
+  var map = {hd:'head_tilt', nk:'hunch_angle', sh:'shoulder_tilt', tr:'trunk_lean', hp:'hip_tilt',
+             elMax:'elbow_max', elMin:'elbow_min', warnBelow:'alert_score_threshold'};
+  for(var k in map){ var v = parseFloat(s[map[k]]); if(!isNaN(v) && v > 0) _TH_THR[k] = v; }
+  if(_thLast.m) window._setPostureMetrics(_thLast.m, _thLast.sc);
+};
+function _thSev(v, thr){ var p = Math.abs(v) / thr; return p >= 1 ? 'bad' : (p >= 0.7 ? 'warn' : 'ok'); }
+function _thElbowSev(a){
+  if(a > _TH_THR.elMax || a < _TH_THR.elMin) return 'bad';
+  return (a > _TH_THR.elMax - 10 || a < _TH_THR.elMin + 10) ? 'warn' : 'ok';
+}
+function _thScoreSev(sc){ return sc < _TH_THR.warnBelow ? 'bad' : (sc < _TH_THR.warnBelow + 5 ? 'warn' : 'ok'); }
 function _thCard(id, txt, sev){
   var c = document.getElementById(id); if(!c) return;
   var v = c.querySelector('.th-co-v');
@@ -1071,11 +1085,20 @@ function _thCards(m, sc){
     hp: one('co-hp', 'hp', deg(m.hip_tilt_deg))
   };
   var el = deg(m.elbow_angle_l_deg), er = deg(m.elbow_angle_r_deg);
-  sev.el = el == null ? 'ok' : _thSev(el, _TH_THR.el);
-  sev.er = er == null ? 'ok' : _thSev(er, _TH_THR.el);
+  // 0 = chưa thấy khuỷu tay (không phải góc thật) → không tô màu
+  sev.el = (el == null || el < 20) ? 'ok' : _thElbowSev(el);
+  sev.er = (er == null || er < 20) ? 'ok' : _thElbowSev(er);
+  var s = Math.round(sc == null ? 100 : sc);
+  if(s < _TH_THR.warnBelow){                 // điểm dưới ngưỡng cảnh báo → khớp đáng ngờ hiện ĐỎ
+    for(var k in sev) if(sev[k] === 'warn') sev[k] = 'bad';
+  }
   var worst = (sev.el === 'bad' || sev.er === 'bad') ? 'bad' : ((sev.el === 'warn' || sev.er === 'warn') ? 'warn' : 'ok');
   _thCard('co-el', (el == null ? '--' : Math.round(el) + '°') + ' · ' + (er == null ? '--' : Math.round(er) + '°'), worst);
-  var s = Math.round(sc == null ? 100 : sc);
+  if(s < _TH_THR.warnBelow){                 // cập nhật lại màu thẻ đã nâng lên đỏ
+    ['hd','nk','sh','tr','hp'].forEach(function(k){
+      var c = document.getElementById('co-' + k); if(c && sev[k] === 'bad') c.className = 'th-co bad';
+    });
+  }
   _thCard('co-sc', String(s), _thScoreSev(s));
   return sev;
 }
@@ -1422,13 +1445,15 @@ function initThree(){
   var particles = new THREE.Points(pgeo, partM); particles.frustumCulled = false; scene.add(particles);
 
   /* Khớp phát sáng kiểu marker mocap: lõi trắng + vòng + quầng; tô màu theo chỉ số liên quan */
-  var JN = ['neck','shoulderL','shoulderR','elbowL','elbowR','wristL','wristR','spineT','spineL',
+  var JN = ['head','neck','shoulderL','shoulderR','elbowL','elbowR','wristL','wristR','spineT','spineL',
             'hipL','hipR','kneeL','kneeR','ankleL','ankleR'];
-  var JK = {neck:'nk', shoulderL:'sh', shoulderR:'sh', elbowL:'el', elbowR:'er', spineT:'tr', spineL:'tr', hipL:'hp', hipR:'hp'};
+  // Chỉ số → khớp tô màu. Thêm khớp ĐẦU cho nghiêng đầu (trước đây nghiêng đầu không khớp nào đổi màu)
+  var JK = {head:'hd', neck:'nk', shoulderL:'sh', shoulderR:'sh', elbowL:'el', elbowR:'er', wristL:'el', wristR:'er',
+            spineT:'tr', spineL:'tr', hipL:'hp', hipR:'hp'};
   function jointLayer(refl){
     var g = new THREE.BufferGeometry(), n = JN.length, sz = new Float32Array(n);
     var pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3), col = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
-    JN.forEach(function(k, q){ sz[q] = /neck|shoulder|hip|spine/.test(k) ? 0.13 : 0.105; });
+    JN.forEach(function(k, q){ sz[q] = /head|neck|shoulder|hip|spine/.test(k) ? 0.13 : 0.105; });
     g.setAttribute('position', pos); g.setAttribute('aCol', col); g.setAttribute('aSz', new THREE.BufferAttribute(sz, 1));
     var m = new THREE.ShaderMaterial({
       uniforms:{uTime:uTime, uScale:uScale, uRefl:{value:refl ? 1 : 0}},
@@ -1559,10 +1584,13 @@ function initThree(){
   }
   function updateJoints(){
     var sev = _thLast.sev || {}, P = JL.pos.array, RP = JR.pos.array, Cc = JL.col.array, RC = JR.col.array;
+    // Có khớp lỗi → các khớp còn lại giữ màu xanh để khớp ĐỎ nổi bật trên thân đang đỏ
+    var anyBad = false; for(var sk in sev) if(sev[sk] === 'bad') anyBad = true;
+    var okCol = anyBad ? C_OK : col;
     for(var n = 0; n < JN.length; n++){
       AN[JN[n]].getWorldPosition(_p);
       P[n * 3] = RP[n * 3] = _p.x; P[n * 3 + 1] = _p.y; RP[n * 3 + 1] = -_p.y; P[n * 3 + 2] = RP[n * 3 + 2] = _p.z;
-      var key = JK[JN[n]], c = (key && sev[key] && sev[key] !== 'ok') ? SEVC[sev[key]] : col;
+      var key = JK[JN[n]], c = (key && sev[key] && sev[key] !== 'ok') ? SEVC[sev[key]] : okCol;
       Cc[n * 3] = RC[n * 3] = c.r; Cc[n * 3 + 1] = RC[n * 3 + 1] = c.g; Cc[n * 3 + 2] = RC[n * 3 + 2] = c.b;
     }
     JL.pos.needsUpdate = JR.pos.needsUpdate = JL.col.needsUpdate = JR.col.needsUpdate = true;
@@ -1580,8 +1608,9 @@ function initThree(){
     for(var key in cu) cu[key] += (tg[key] - cu[key]) * k;
     pose(BODY); pose(RBODY);
     root.rotation.set(rx, ry, 0); rroot.rotation.set(rx, ry, 0);
-    col.lerp(curSc < 60 ? C_BAD : (curSc < 80 ? C_WARN : C_OK), 1 - Math.pow(0.9, dt * 60));
-    applyColors(curSc < 60, t);
+    var wb = _TH_THR.warnBelow;                 // dưới ngưỡng cảnh báo (80) → đỏ, sát ngưỡng → hổ phách
+    col.lerp(curSc < wb ? C_BAD : (curSc < wb + 5 ? C_WARN : C_OK), 1 - Math.pow(0.9, dt * 60));
+    applyColors(curSc < wb, t);
     ringA.rotation.z = t * 0.12;
     var pk = (t * 0.45) % 1; ringB.scale.setScalar(1 + pk * 0.9); ringB.material.opacity = (1 - pk) * 0.45;
     scene.updateMatrixWorld();
@@ -2842,6 +2871,7 @@ function startPolling(){
         updateTimerDisplay(d.timer_active ? d.timer_remaining : null);
       }
       
+      if(d.settings && window._pgSetThresholds) window._pgSetThresholds(d.settings);
       if(!synced&&d.settings){
         synced=true; var sl=d.settings;
         syncSl('sl-hd','v-hd',sl.head_tilt,'°'); syncSl('sl-hn','v-hn',sl.hunch_angle,'°');

@@ -229,7 +229,7 @@ class TestDiemSo(unittest.TestCase):
 
     def test_hysteresis(self):
         h = pa.PostureHysteresis()
-        seq = [90, 60, 56, 54, 60, 68, 70, 71, 60]
+        seq = [95, 84, 81, 79, 82, 84, 85, 86, 82]        # vào xấu < 80, thoát > 85
         out = [h.update(s) for s in seq]
         self.assertEqual(out, [False, False, False, True, True, True, True, False, False])
 

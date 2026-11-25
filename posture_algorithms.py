@@ -72,9 +72,10 @@ SCORE_WEIGHTS = {
     "ARM_OVERBENT":   15,
 }
 
-# Hysteresis: vào trạng thái XẤU khi score < 55, chỉ thoát khi score > 70
-ENTER_BAD_SCORE = 55
-EXIT_BAD_SCORE = 70
+# Hysteresis: vào trạng thái XẤU khi score < 80 (cùng ngưỡng cảnh báo giọng nói), chỉ thoát khi
+# score > 85 — trước đây 55/70 nên điểm 60–79 vẫn hiện "tốt", khung xương không đỏ
+ENTER_BAD_SCORE = 80
+EXIT_BAD_SCORE = 85
 
 
 # ═════════════════════════════════════════════════════════════════════════════

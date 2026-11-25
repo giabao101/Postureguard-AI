@@ -14,6 +14,14 @@ const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmark
 // BlazePose (33 điểm) → COCO-17: mũi, mắt T/P, tai T/P, vai, khuỷu, cổ tay, hông, gối, cổ chân
 const COCO_FROM_BLAZE = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const BONES = [[3, 4], [5, 6], [3, 5], [4, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12]];
+// Mã lỗi → các khớp (chỉ số COCO) bị tô ĐỎ khi điểm dưới ngưỡng cảnh báo
+const HEAD_J = [0, 1, 2, 3, 4];
+const ALERT_JOINTS = {
+  HEAD_TILT: HEAD_J, HUNCHED_BACK: [...HEAD_J, 5, 6], LYING_ON_DESK: [...HEAD_J, 5, 6],
+  TOO_CLOSE: [...HEAD_J, 5, 6], SHOULDER_TILT: [5, 6], TRUNK_LEAN: [5, 6, 11, 12], HIP_TILT: [11, 12],
+  ARM_OVEREXTEND: [5, 6, 7, 8, 9, 10], ARM_OVERBENT: [5, 6, 7, 8, 9, 10],
+};
+const C_GOOD = '#00ff88', C_BAD = '#ff2d55';
 const DETECT_EVERY_MS = 100;   // ~10 lần nhận dạng/giây
 const SEND_EVERY_MS = 200;     // ~5 lần gửi/giây
 const SHARE_EVERY_MS = 200;    // ~5 ảnh/giây cho thiết bị đang xem (chỉ khi có người xem)
@@ -23,7 +31,7 @@ const S = {
   clientId: null, owner: true, source: null, wantOn: false,
   stream: null, landmarker: null, loading: null, running: false,
   lastDetect: 0, lastSend: 0, sending: false, latestKp: null, latestWH: [640, 480],
-  verdict: { is_bad: false, score: 100 }, timer: null,
+  verdict: { is_bad: false, score: 100, alerts: [], warnBelow: 80 }, timer: null,
   viewers: 0, lastShare: 0, sharing: false, shareCanvas: null,
 };
 
@@ -82,6 +90,41 @@ function toCoco(landmarks, w, h) {
   });
 }
 
+/**
+ * Khớp cần tô đỏ: điểm < ngưỡng cảnh báo (mặc định 80) → các khớp của lỗi đang mắc; điểm thấp mà
+ * không rõ lỗi nào → cả khung xương. Điểm ≥ ngưỡng → không khớp nào đỏ.
+ */
+function hotJoints(v) {
+  const hot = new Set();
+  if (v.score == null || v.score >= v.warnBelow) return hot;
+  for (const code of v.alerts || []) (ALERT_JOINTS[code] || []).forEach((j) => hot.add(j));
+  if (!hot.size) for (let j = 0; j < 13; j++) hot.add(j);
+  return hot;
+}
+
+/** Vẽ khung xương lên context g (sx, sy: hệ số thu nhỏ; lw: độ dày nét; r: bán kính khớp). */
+function paintSkeleton(g, kp, sx, sy, lw, r) {
+  const hot = hotJoints(S.verdict);
+  g.lineWidth = lw;
+  g.lineCap = 'round';
+  for (const [a, b] of BONES) {
+    if (kp[a][2] > 0.35 && kp[b][2] > 0.35) {
+      g.strokeStyle = hot.has(a) || hot.has(b) ? C_BAD : C_GOOD;
+      g.beginPath(); g.moveTo(kp[a][0] * sx, kp[a][1] * sy); g.lineTo(kp[b][0] * sx, kp[b][1] * sy); g.stroke();
+    }
+  }
+  for (let j = 0; j < 13; j++) {
+    const p = kp[j];
+    if (p[2] <= 0.35) continue;
+    const bad = hot.has(j);
+    g.save();
+    if (bad) { g.shadowColor = C_BAD; g.shadowBlur = r * 3; }
+    g.fillStyle = bad ? C_BAD : '#ffffff';
+    g.beginPath(); g.arc(p[0] * sx, p[1] * sy, bad ? r * 1.6 : r, 0, 6.283); g.fill();
+    g.restore();
+  }
+}
+
 function draw(kp, w, h) {
   const cv = $('bcc');
   if (!cv) return;
@@ -89,18 +132,7 @@ function draw(kp, w, h) {
   const g = cv.getContext('2d');
   g.clearRect(0, 0, w, h);
   if (!kp) return;
-  const bad = S.verdict.is_bad;
-  g.lineWidth = Math.max(2, w / 220);
-  g.strokeStyle = bad ? '#ff4d6d' : '#00ff88';
-  for (const [a, b] of BONES) {
-    if (kp[a][2] > 0.35 && kp[b][2] > 0.35) {
-      g.beginPath(); g.moveTo(kp[a][0], kp[a][1]); g.lineTo(kp[b][0], kp[b][1]); g.stroke();
-    }
-  }
-  g.fillStyle = '#ffffff';
-  for (const p of kp.slice(0, 13)) {
-    if (p[2] > 0.35) { g.beginPath(); g.arc(p[0], p[1], Math.max(3, w / 150), 0, 6.283); g.fill(); }
-  }
+  paintSkeleton(g, kp, 1, 1, Math.max(2, w / 220), Math.max(3, w / 150));
 }
 
 async function sendPose(kp, w, h) {
@@ -115,7 +147,8 @@ async function sendPose(kp, w, h) {
     if (r.status === 409) { S.owner = false; stop(); showNotOwner(); return; }
     if (!r.ok) return;
     const d = await r.json();
-    S.verdict = { is_bad: !!d.is_bad, score: d.score };
+    S.verdict = { is_bad: !!d.is_bad, score: d.score, alerts: d.alerts || [],
+                  warnBelow: typeof d.warn_below === 'number' ? d.warn_below : 80 };
     S.viewers = d.viewers || 0;
     if (!d.calibrated && d.person) msg(`Đang hiệu chuẩn — ngồi thẳng ${Math.round((d.calibration_progress || 0) * 100)}%`, 'info');
     else if (!d.person) msg('Chưa thấy bạn trong khung hình — ngồi vào giữa camera nhé.', 'info');
@@ -138,17 +171,9 @@ function shareFrame(v) {
   const g = cv.getContext('2d');
   g.drawImage(v, 0, 0, w, h);
   const kp = S.latestKp, sx = w / v.videoWidth, sy = h / v.videoHeight;
-  if (kp) {
-    g.lineWidth = 3;
-    g.strokeStyle = S.verdict.is_bad ? '#ff4d6d' : '#00ff88';
-    for (const [a, b] of BONES) {
-      if (kp[a][2] > 0.35 && kp[b][2] > 0.35) {
-        g.beginPath(); g.moveTo(kp[a][0] * sx, kp[a][1] * sy); g.lineTo(kp[b][0] * sx, kp[b][1] * sy); g.stroke();
-      }
-    }
-  }
+  if (kp) paintSkeleton(g, kp, sx, sy, 3, 3);
   g.fillStyle = 'rgba(4,12,24,.75)'; g.fillRect(8, 8, 150, 26);
-  g.fillStyle = S.verdict.is_bad ? '#ff4d6d' : '#00ff88';
+  g.fillStyle = S.verdict.score != null && S.verdict.score < S.verdict.warnBelow ? C_BAD : C_GOOD;
   g.font = 'bold 15px system-ui,sans-serif';
   g.fillText(`Điểm: ${S.verdict.score ?? '--'}`, 16, 27);
   cv.toBlob(async (blob) => {
