@@ -35,7 +35,7 @@ class Config:
     CONFIDENCE_THRESHOLD = 0.45
 
     # Ngưỡng tư thế (giá trị mặc định; người dùng chỉnh được trên dashboard)
-    HEAD_TILT_THRESHOLD_DEG = 14.0
+    HEAD_TILT_THRESHOLD_DEG = 10.0
     HUNCHOVER_ANGLE_THRESHOLD_DEG = 25.0
     # Bề rộng vai / CHIỀU CAO khung hình khi chưa hiệu chuẩn (trước đây là / chiều rộng = 0,52).
     # Sau 3 giây ngồi đúng đầu tiên, hệ thống dùng baseline × 1,3 thay cho hằng số này.
@@ -49,7 +49,8 @@ class Config:
     ALERT_HOLD_SEC = float(os.getenv("ALERT_HOLD_SEC", "3"))                       # giữ bao lâu thì nhắc
     GOOD_CONFIRM_SEC = float(os.getenv("GOOD_CONFIRM_SEC", "3"))                   # tốt bao lâu thì động viên
     ALERT_REPEAT_COOLDOWN_SEC = float(os.getenv("ALERT_REPEAT_COOLDOWN_SEC", "30"))  # vẫn sai → nhắc lại sau
-    ALERT_IN_MANUAL = float(os.getenv("ALERT_IN_MANUAL", "0"))                     # 1 = nhắc cả khi thủ công
+    # 1 = nhắc cả khi thủ công (mặc định: bấm "Bật Camera" tự chuyển sang thủ công, tắt nhắc là mất cảnh báo)
+    ALERT_IN_MANUAL = float(os.getenv("ALERT_IN_MANUAL", "1"))
 
     XIAOZHI_WEBHOOK_URL = os.getenv("XIAOZHI_WEBHOOK_URL", "")
     ENABLE_BROWSER_AUDIO_TTS = True

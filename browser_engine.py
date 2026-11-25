@@ -22,8 +22,8 @@ from posture_messages import WARNING_DEFAULTS
 
 DEFAULT_SETTINGS = {
     "required_duration": 5.0, "cooldown_sec": 10.0, "good_posture_duration": 3.0,
-    "head_tilt": 14.0, "hunch_angle": 25.0, "slouch_drop": 0.25, "shoulder_tilt": 12.0,
-    "trunk_lean": 18.0, "hip_tilt": 10.0, "elbow_max": 145.0, "elbow_min": 60.0,
+    "head_tilt": 10.0, "hunch_angle": 25.0, "slouch_drop": 0.25, "shoulder_tilt": 8.0,
+    "trunk_lean": 10.0, "hip_tilt": 10.0, "elbow_max": 145.0, "elbow_min": 60.0,
     "too_close_ratio": 0.70, "too_close_factor": 1.30, "timer_duration": 45,
     **WARNING_DEFAULTS,
 }

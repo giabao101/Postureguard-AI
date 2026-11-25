@@ -74,8 +74,11 @@ class TestBoChamDiem(unittest.TestCase):
         self.e.camera_on()
         feed(self.e, self.clock, good_person(), 4)                 # hiệu chuẩn
         acts = feed(self.e, self.clock, hunched(), 7)
-        self.assertEqual([a.kind for a in acts], ["alert"])
+        # Bật cam bằng tay = thủ công, giờ mặc định VẪN nhắc: "warning" ở giây 3, "alert" cũ (giây 5)
+        # chạy nhưng im lặng → cả đợt chỉ một lần nhắc
+        self.assertEqual([a.kind for a in acts], ["warning", "alert"])
         self.assertIn("HUNCHED_BACK", acts[0].alerts)
+        self.assertTrue(acts[1].quiet)
         self.assertEqual(self.e.snapshot()["total_alerts"], 1)
 
     def test_cam_bien_bat_cam_ai_thay_tot_thi_tat(self):

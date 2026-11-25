@@ -84,7 +84,7 @@ settings = {
     "good_posture_duration": 3.0,
     "head_tilt": float(Config.HEAD_TILT_THRESHOLD_DEG),
     "hunch_angle": float(Config.HUNCHOVER_ANGLE_THRESHOLD_DEG),
-    "slouch_drop": 0.25, "shoulder_tilt": 12.0, "trunk_lean": 18.0, "hip_tilt": 10.0,
+    "slouch_drop": 0.25, "shoulder_tilt": 8.0, "trunk_lean": 10.0, "hip_tilt": 10.0,
     "elbow_max": 145.0, "elbow_min": 60.0,
     "too_close_ratio": float(Config.TOO_CLOSE_SHOULDER_RATIO), "too_close_factor": 1.30,
     **WARNING_DEFAULTS,

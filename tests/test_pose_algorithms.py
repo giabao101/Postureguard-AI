@@ -136,7 +136,7 @@ class TestLoiTuThe(unittest.TestCase):
 
     def test_lech_hong(self):
         kp = good_person()
-        kp[pa.L_HIP, 1] += 30
+        kp[pa.R_HIP, 1] -= 30          # hông phải nhô lên = hông trái thấp hơn (vẫn nằm trong khung)
         r = analyze(kp)
         self.assertIn("HIP_TILT", r.alerts)
         self.assertGreater(r.metrics["hip_tilt_signed_deg"], 0)
@@ -166,12 +166,14 @@ class TestBatBienKichThuocVaCamera(unittest.TestCase):
             kp[i, 1] += 32
         self.assertIn("HUNCHED_BACK", analyze(scale(kp, 0.5)).alerts)
 
-    def test_camera_nghieng_10_do(self):
-        r = analyze(rotate(good_person(), 10, (W / 2, H / 2)))
+    def test_camera_nghieng_8_do(self):
+        """Chưa hiệu chuẩn thì không tách được camera nghiêng với người nghiêng (ngưỡng thân 10°);
+        camera nghiêng 8° chưa báo, đầu / vai vẫn đo đúng 0°. Sau hiệu chuẩn: xem test kế tiếp."""
+        r = analyze(rotate(good_person(), 8, (W / 2, H / 2)))
         self.assertEqual(r.alerts, [], r.reasons)
         self.assertAlmostEqual(r.metrics["head_tilt_signed_deg"], 0, delta=0.5)
         self.assertAlmostEqual(r.metrics["shoulder_tilt_signed_deg"], 0, delta=0.5)
-        self.assertAlmostEqual(r.metrics["trunk_lean_signed_deg"], 10, delta=0.5)
+        self.assertAlmostEqual(r.metrics["trunk_lean_signed_deg"], 8, delta=0.5)
 
     def test_camera_nghieng_sau_hieu_chuan_ve_0(self):
         rotated = rotate(good_person(), 10, (W / 2, H / 2))
@@ -324,10 +326,75 @@ class TestLechTuNhienHaiPhiaNhuNhau(unittest.TestCase):
         r = analyze(rotate(good_person(), 12 + 20, self.CENTER, HEAD), baseline=b)
         self.assertIn("HEAD_TILT", r.alerts)
 
+    def test_chua_hieu_chuan_van_do_duoc(self):
+        r = analyze(rotate(good_person(), 20, self.CENTER, HEAD))
+        self.assertGreater(r.metrics["head_tilt_signed_deg"], 15)
+
     def test_chua_hieu_chuan_giu_nguyen_nhu_cu(self):
         r = analyze(rotate(good_person(), 20, self.CENTER, HEAD))
         self.assertGreater(r.metrics["head_tilt_signed_deg"], 15)
         self.assertEqual(pa.Baseline().head_tilt_deg, 0.0)
+
+
+def no_hips(kp, conf=0.0):
+    """Camera điện thoại đặt trên bàn: không thấy hông (hoặc MediaPipe đoán hông với độ tin cậy thấp)."""
+    out = kp.copy()
+    out[[pa.L_HIP, pa.R_HIP], 2] = conf
+    return out
+
+
+class TestNghiengNguoiKhongThayHong(unittest.TestCase):
+    """Lỗi thật trên điện thoại: hông ngoài khung nhưng được đoán mò → nghiêng phải báo, nghiêng trái không.
+    Giờ không có hông chắc chắn thì đo bằng đường vai + độ dịch ngang của vai → hai phía y hệt nhau."""
+
+    PIVOT = (320, 560)                    # hông thật nằm dưới mép khung
+
+    def _calibrated(self, hip_conf=0.0):
+        cal = pa.BaselineCalibrator(duration=3.0)
+        t = 0.0
+        while not cal.done and t < 10:
+            cal.feed(analyze(no_hips(good_person(), hip_conf), baseline=cal.baseline), t)
+            t += 0.2
+        self.assertTrue(cal.done)
+        return cal.baseline
+
+    def _lean(self, deg, base, hip_conf=0.0):
+        kp = rotate(good_person(), deg, self.PIVOT, UPPER)
+        return analyze(no_hips(kp, hip_conf), baseline=base)
+
+    def test_nghieng_trai_phai_doi_xung(self):
+        base = self._calibrated()
+        left, right = self._lean(12, base), self._lean(-12, base)
+        self.assertIn("TRUNK_LEAN", left.alerts)
+        self.assertIn("TRUNK_LEAN", right.alerts)
+        self.assertIn("trái", " ".join(left.reasons))
+        self.assertIn("phải", " ".join(right.reasons))
+        self.assertAlmostEqual(left.metrics["trunk_lean_signed_deg"], -right.metrics["trunk_lean_signed_deg"], delta=0.5)
+        self.assertLess(left.score, 80)
+        self.assertLess(right.score, 80)
+
+    def test_nghieng_rat_nhe_khong_bao(self):
+        base = self._calibrated()
+        for d in (4, -4):
+            self.assertNotIn("TRUNK_LEAN", self._lean(d, base).alerts, f"{d}°")
+
+    def test_hong_doan_mo_bi_bo_qua(self):
+        """Hông đoán mò (độ tin cậy 0,45) kéo lệch trục thân một phía → phải bị bỏ qua."""
+        base = self._calibrated(hip_conf=0.45)
+        kp = rotate(good_person(), 12, self.PIVOT, UPPER)
+        kp = no_hips(kp, 0.45)
+        kp[[pa.L_HIP, pa.R_HIP], 0] += 60          # hông đoán lệch hẳn sang một bên
+        r = analyze(kp, baseline=base)
+        self.assertIn("TRUNK_LEAN", r.alerts)
+        self.assertIn("trái", " ".join(r.reasons))
+
+    def test_dich_ca_nguoi_khong_nghieng_chi_bao_nhe(self):
+        """Ngồi lệch chỗ (dịch ngang, không nghiêng) → chỉ nửa phần dịch tính vào nghiêng thân."""
+        base = self._calibrated()
+        kp = good_person()
+        kp[:, 0] += 25
+        r = analyze(no_hips(kp), baseline=base)
+        self.assertLess(abs(r.metrics["trunk_lean_signed_deg"]), 6)
 
 
 if __name__ == "__main__":

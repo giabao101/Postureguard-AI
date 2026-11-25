@@ -193,10 +193,11 @@ class TestKhongCanhBao(unittest.TestCase):
         self.assertFalse(any(evs))
 
     def test_che_do_thu_cong(self):
+        """Mặc định nhắc cả khi thủ công (bấm "Bật Camera" là sang thủ công); tắt được bằng cài đặt."""
         tr = warmed()
-        self.assertEqual(feed(tr, 50, 3.0, 20.0, manual=True), [])
-        tr = warmed(alert_in_manual=1)
         self.assertEqual(kinds(feed(tr, 50, 3.0, 7.0, manual=True)), ["warning"])
+        tr = warmed(alert_in_manual=0)
+        self.assertEqual(feed(tr, 50, 3.0, 20.0, manual=True), [])
 
 
 class TestTichHopFSM(unittest.TestCase):
@@ -377,6 +378,66 @@ class TestSaiTuTheBaGiayLaDoc(unittest.TestCase):
         evs = feed(tr, 85, 3.0, 6.5, metrics=self.M, alerts=["HEAD_TILT"])
         evs += feed(tr, 95, 6.5, 10.0, alerts=[])
         self.assertEqual(kinds(evs), ["warning", "encourage"])
+
+
+class TestDoiKieuSai(unittest.TestCase):
+    """Nghiêng phải đã được nhắc, chuyển sang nghiêng trái (chưa ngồi đúng lại) → nhắc câu mới đúng hướng."""
+
+    def test_nghieng_phai_roi_trai_nhac_hai_cau(self):
+        tr = warmed()
+        right = {"trunk_lean_signed_deg": -14}
+        left = {"trunk_lean_signed_deg": 14}
+        evs = feed(tr, 72, 3.0, 7.0, metrics=right, alerts=["TRUNK_LEAN"])
+        self.assertEqual(kinds(evs), ["warning"])
+        self.assertIn("nghiêng người sang phải", evs[0]["text"])
+        self.assertEqual(feed(tr, 72, 7.0, 9.9, metrics=left, alerts=["TRUNK_LEAN"]), [])   # chưa đủ 3 s
+        evs = feed(tr, 72, 9.9, 10.5, metrics=left, alerts=["TRUNK_LEAN"])
+        self.assertEqual(kinds(evs), ["warning"])
+        self.assertIn("nghiêng người sang trái", evs[0]["text"])
+
+    def test_cung_kieu_khong_nhac_lai_som(self):
+        tr = warmed()
+        m = {"trunk_lean_signed_deg": 14}
+        self.assertEqual(kinds(feed(tr, 72, 3.0, 25.0, metrics=m, alerts=["TRUNK_LEAN"])), ["warning"])
+
+    def test_kieu_doi_chop_nhay_khong_nhac(self):
+        """Hướng đổi qua lại mỗi giây (nhiễu) → không kiểu nào giữ đủ 3 s → không nhắc thêm."""
+        tr = warmed()
+        evs = feed(tr, 72, 3.0, 7.0, metrics={"trunk_lean_signed_deg": -14}, alerts=["TRUNK_LEAN"])
+        for k in range(8):
+            m = {"trunk_lean_signed_deg": 14 if k % 2 == 0 else -14}
+            evs += feed(tr, 72, 7.0 + k, 8.0 + k, metrics=m, alerts=["TRUNK_LEAN"])
+        self.assertEqual(kinds(evs), ["warning"])
+
+
+class TestDauCuoiDienThoai(unittest.TestCase):
+    """Như điện thoại thật: khớp gửi lên BrowserEngine 5 lần/giây, không thấy hông. Ngồi thẳng (hiệu chuẩn)
+    → nghiêng TRÁI 12° → phải nhắc "sang trái"; rồi nghiêng PHẢI 12° → nhắc câu mới "sang phải"."""
+
+    def test_nghieng_trai_roi_phai_deu_duoc_nhac(self):
+        from browser_engine import BrowserEngine
+        from tests_helpers_pose import good_person, rotate, UPPER, no_hips
+        eng = BrowserEngine(log=lambda *a: None, clock=lambda: 0.0)
+        eng.camera_on()
+        spoken = []
+
+        def run(deg, t0, t1):
+            t = t0
+            while t < t1:
+                kp = no_hips(rotate(good_person(), deg, (320, 560), UPPER))
+                _, acts = eng.process_pose(kp, 640, 480, now=t)
+                spoken.extend(a for a in acts if a.kind == "warning")
+                t = round(t + 0.2, 3)
+
+        run(0, 0.0, 5.0)
+        self.assertTrue(eng.calibrator.done)
+        self.assertEqual(spoken, [])
+        run(12, 5.0, 10.0)
+        self.assertEqual(len(spoken), 1)
+        self.assertIn("sang trái", spoken[0].message["text"])
+        run(-12, 10.0, 16.0)
+        self.assertEqual(len(spoken), 2)
+        self.assertIn("sang phải", spoken[1].message["text"])
 
 
 class TestHieuChuanLai(unittest.TestCase):

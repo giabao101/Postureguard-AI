@@ -742,11 +742,11 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
       <div class="set-g">
         <div>
           <div class="sg-ttl">— ĐẦU & CỔ —</div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng đầu tối đa</span><span class="sl-v" id="v-hd">14°</span></div><input type="range" id="sl-hd" min="5" max="45" value="14" oninput="document.getElementById('v-hd').textContent=this.value+'°'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng đầu tối đa</span><span class="sl-v" id="v-hd">10°</span></div><input type="range" id="sl-hd" min="5" max="45" value="10" oninput="document.getElementById('v-hd').textContent=this.value+'°'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Gù lưng / cong cổ</span><span class="sl-v" id="v-hn">25°</span></div><input type="range" id="sl-hn" min="5" max="60" value="25" oninput="document.getElementById('v-hn').textContent=this.value+'°'"></div>
           <div class="sg-ttl" style="margin-top:13px">— VAI & THÂN —</div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Lệch vai tối đa</span><span class="sl-v" id="v-sh">12°</span></div><input type="range" id="sl-sh" min="3" max="40" value="12" oninput="document.getElementById('v-sh').textContent=this.value+'°'"></div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng thân</span><span class="sl-v" id="v-tr">18°</span></div><input type="range" id="sl-tr" min="5" max="45" value="18" oninput="document.getElementById('v-tr').textContent=this.value+'°'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Lệch vai tối đa</span><span class="sl-v" id="v-sh">8°</span></div><input type="range" id="sl-sh" min="3" max="40" value="8" oninput="document.getElementById('v-sh').textContent=this.value+'°'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng thân</span><span class="sl-v" id="v-tr">10°</span></div><input type="range" id="sl-tr" min="5" max="45" value="10" oninput="document.getElementById('v-tr').textContent=this.value+'°'"></div>
         </div>
         <div>
           <div class="sg-ttl">— HÔNG & TAY —</div>
@@ -758,7 +758,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="sg-ttl" style="margin-top:13px">— CẢNH BÁO THEO ĐIỂM —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Ngưỡng cảnh báo (điểm)</span><span class="sl-v" id="v-as">80</span></div><input type="range" id="sl-as" min="50" max="95" value="80" oninput="document.getElementById('v-as').textContent=this.value"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Giữ bao lâu (giây)</span><span class="sl-v" id="v-ah">3s</span></div><input type="range" id="sl-ah" min="1" max="10" step="0.5" value="3" oninput="document.getElementById('v-ah').textContent=this.value+'s'"></div>
-          <label class="sl-row" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc cả khi ở chế độ thủ công</label>
+          <label class="sl-row" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" checked style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc cả khi ở chế độ thủ công</label>
           <button class="btn-sv" onclick="saveSettings()">💾 Lưu Tất Cả Ngưỡng</button>
         </div>
       </div>
@@ -1047,7 +1047,7 @@ function initBounceEffects(){
 /* Ngưỡng = đúng ngưỡng báo lỗi của thuật toán (cập nhật từ Cài đặt khi tải trang / khi lưu):
    chạm ngưỡng → đỏ; từ 70% ngưỡng → hổ phách. Điểm dưới warnBelow (mặc định 80) → mọi khớp đang
    hổ phách chuyển ĐỎ và cả mô hình đỏ (trước đây chỉ đỏ khi dưới 60). */
-var _TH_THR = {hd:14, nk:25, sh:12, tr:18, hp:10, elMax:145, elMin:60, warnBelow:80};
+var _TH_THR = {hd:10, nk:25, sh:8, tr:10, hp:10, elMax:145, elMin:60, warnBelow:80};
 var _thLast = {m:null, sc:100, sev:{}};
 window._pgSetThresholds = function(s){
   if(!s) return;
@@ -1670,7 +1670,7 @@ function speakAlert(reason){
  *   warning / alert → đọc câu có hướng trái/phải;  encourage → câu động viên;  timer_alert → hết giờ.
  * Lịch sử + banner lấy từ alert_text / warning_active trong /api/stats.
  */
-var _pgPrevWarn=false, _pgGoodText='', _pgGoodUntil=0;
+var _pgPrevWarn=false, _pgPrevText='', _pgGoodText='', _pgGoodUntil=0;
 function _onPostureEvent(a){
   if(a.kind==='timer_alert'){ speakVI('Hết giờ làm việc rồi, đứng dậy đi lại và nghỉ ngơi một chút nhé.'); return; }
   if(a.kind==='encourage'){
@@ -2843,7 +2843,9 @@ function startPolling(){
       if(bad||warn) setAlert(true,(warn&&d.alert_text)||d.last_reason);
       else setAlert(false,Date.now()<_pgGoodUntil?_pgGoodText:'');
       if('warning_active' in d){
-        if(warn&&!_pgPrevWarn) addHist(d.alert_text||d.last_reason||'Sai tư thế');
+        // Mỗi câu nhắc mới (kể cả đổi kiểu sai giữa đợt: nghiêng phải → nghiêng trái) ghi một dòng lịch sử
+        if(warn&&(!_pgPrevWarn||(d.alert_text&&d.alert_text!==_pgPrevText))) addHist(d.alert_text||d.last_reason||'Sai tư thế');
+        _pgPrevText=warn?(d.alert_text||''):'';
       }else if(bad&&prevSt!=='BAD_POSTURE'){       // server cũ (chưa có cảnh báo theo điểm)
         addHist(d.last_reason||'Sai tu the'); if(!d.alert && !('alert' in d)) speakAlert(d.last_reason);
       }

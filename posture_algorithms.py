@@ -41,12 +41,12 @@ L_SH, R_SH, L_EL, R_EL, L_WR, R_WR, L_HIP, R_HIP = 5, 6, 7, 8, 9, 10, 11, 12
 DEFAULT_HEAD_RISE = 0.42
 
 DEFAULT_THRESHOLDS = {
-    "head_tilt":        14.0,   # độ — tai-tai so với đường vai
+    "head_tilt":        10.0,   # độ — tai-tai so với đường vai (nghiêng nhẹ cũng tính là sai)
     "hunch_angle":      25.0,   # độ — trục tai→vai lệch khỏi trục thân
     "slouch_drop":      0.25,   # đầu thấp hơn baseline 25% → gù
     "lying_rise":       0.12,   # tai gần ngang vai (< 0,12 bề rộng vai) → gục bàn
-    "shoulder_tilt":    12.0,   # độ — đường vai so với pháp tuyến trục thân
-    "trunk_lean":       18.0,   # độ — trục thân so với góc camera hiệu chuẩn
+    "shoulder_tilt":     8.0,   # độ — đường vai so với pháp tuyến trục thân
+    "trunk_lean":       10.0,   # độ — trục thân so với góc camera hiệu chuẩn
     "hip_tilt":         10.0,   # độ — đường hông so với góc camera hiệu chuẩn
     "elbow_max":       145.0,   # độ — lớn hơn → duỗi tay quá xa
     "elbow_min":        60.0,   # độ — nhỏ hơn → gập tay quá mức
@@ -150,6 +150,19 @@ def compute_score(severities: dict) -> int:
 MAX_HEAD_OFFSET_DEG = 8.0
 MAX_SHOULDER_OFFSET_DEG = 6.0
 MAX_LATERAL_OFFSET = 0.25
+MAX_SHOULDER_LINE_DEG = 10.0     # điện thoại cầm/dựng hơi nghiêng: học tối đa 10°
+
+# Hông: camera điện thoại / laptop đặt trên bàn thường KHÔNG thấy hông nhưng MediaPipe vẫn đoán một vị
+# trí sát mép dưới (độ tin cậy thấp). Trục thân tính từ hông đoán mò lệch mỗi bên một kiểu → nghiêng
+# một phía nhạy, phía kia gần như không báo. Chỉ dùng hông khi chắc chắn và nằm hẳn trong khung.
+HIP_VIS = 0.6
+HIP_EDGE = 1.0
+# Không có hông: chiều dài thân ước lượng ≈ 1,4 × bề rộng vai (đổi độ dịch ngang của vai ra góc nghiêng)
+TORSO_PER_SHOULDER = 1.4
+# Lỗi kiểu "nghiêng" được phép có mặt khi hiệu chuẩn (ngưỡng thấp → camera hơi nghiêng cũng chạm ngưỡng);
+# độ lệch học được vẫn bị chặn trần nên không "tắt" hẳn một phía
+CALIB_TOLERATED = frozenset({"HEAD_TILT", "SHOULDER_TILT", "TRUNK_LEAN", "HIP_TILT", "ARM_OVEREXTEND", "ARM_OVERBENT"})
+CALIB_MAX_TILT_DEG = 15.0
 
 
 def _clamp(v: float, lim: float) -> float:
@@ -164,6 +177,8 @@ class Baseline:
     head_tilt_deg: float = 0.0            # góc đầu–vai có dấu khi ngồi đúng (trừ đi → hai phía nhạy như nhau)
     shoulder_tilt_deg: float = 0.0        # góc vai–thân có dấu khi ngồi đúng
     head_lateral: float = 0.0             # đầu lệch ngang khỏi trục thân khi ngồi đúng (/ bề rộng vai)
+    shoulder_line_deg: float = 0.0        # góc đường vai so với phương ngang ẢNH khi ngồi đúng (không thấy hông)
+    shoulder_cx: float | None = None      # tâm vai theo chiều ngang / bề rộng khung khi ngồi đúng
 
     @property
     def calibrated(self) -> bool:
@@ -203,7 +218,10 @@ class BaselineCalibrator:
         if self.done:
             return False
         raw = result.raw
-        if (not result.person_detected or result.alerts
+        tilt_big = any(abs(raw.get(k) or 0.0) > CALIB_MAX_TILT_DEG
+                       for k in ("head_tilt_raw", "shoulder_line_deg", "trunk_vs_roll_deg"))
+        if (not result.person_detected or tilt_big
+                or any(c not in CALIB_TOLERATED for c in result.alerts)
                 or raw.get("shoulder_ratio") is None or raw.get("head_rise") is None):
             self._samples = []
             self._start = None
@@ -226,6 +244,9 @@ class BaselineCalibrator:
             head_tilt_deg=offset("head_tilt_raw", MAX_HEAD_OFFSET_DEG),
             shoulder_tilt_deg=offset("shoulder_tilt_raw", MAX_SHOULDER_OFFSET_DEG),
             head_lateral=offset("head_lateral", MAX_LATERAL_OFFSET),
+            shoulder_line_deg=offset("shoulder_line_deg", MAX_SHOULDER_LINE_DEG),
+            shoulder_cx=float(np.median([s["shoulder_cx"] for s in self._samples]))
+            if all(s.get("shoulder_cx") is not None for s in self._samples) else None,
         )
         self._samples = []
         return True
@@ -414,7 +435,8 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
         flag(code, 0.0, reason)
 
     raw = {"shoulder_ratio": None, "head_rise": None, "torso_angle_deg": None,
-           "head_tilt_raw": None, "shoulder_tilt_raw": None, "head_lateral": None}
+           "head_tilt_raw": None, "shoulder_tilt_raw": None, "head_lateral": None,
+           "shoulder_line_deg": None, "shoulder_cx": None, "trunk_vs_roll_deg": None}
 
     if not (vis[L_SH] and vis[R_SH]):
         # Không thấy rõ hai vai → không đủ cơ sở chấm hình học, chỉ giữ lỗi từ model
@@ -429,35 +451,54 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
 
     sh_c = (xy[L_SH] + xy[R_SH]) / 2.0
     shoulder_w = float(np.linalg.norm(xy[L_SH] - xy[R_SH]))
-    hips = bool(vis[L_HIP] and vis[R_HIP])
+    hips = bool(vis[L_HIP] and vis[R_HIP]
+                and kp[L_HIP, 2] >= HIP_VIS and kp[R_HIP, 2] >= HIP_VIS
+                and max(xy[L_HIP, 1], xy[R_HIP, 1]) < HIP_EDGE * max(frame_h, 1.0))
     hip_c = (xy[L_HIP] + xy[R_HIP]) / 2.0 if hips else None
     torso_len = float(np.linalg.norm(sh_c - hip_c)) if hips else 0.0
 
     # Đơn vị chuẩn hoá: bề rộng vai, chặn dưới 0,6×thân để không phóng đại khi quay nghiêng
     unit = max(shoulder_w, 0.6 * torso_len, 1e-3 * max(frame_h, 1.0))
 
-    # ── Trục thân & góc camera ───────────────────────────────────────────────
+    shoulder_line = line_angle_deg(xy[L_SH], xy[R_SH])
+    raw["shoulder_line_deg"] = shoulder_line
+    raw["shoulder_cx"] = float(sh_c[0]) / max(float(frame_w), 1.0)
+    roll = float(base.camera_roll_deg)
+
+    # ── D. Nghiêng thân ──────────────────────────────────────────────────────
+    #   Thấy hông: trục hông→vai so với góc camera hiệu chuẩn.
+    #   Không thấy hông: trung bình của (1) đường vai xoay bao nhiêu so với lúc hiệu chuẩn và
+    #   (2) tâm vai dịch ngang bao nhiêu (đổi ra góc với thân dài 1,4 × vai). Cả hai đo y hệt nhau cho
+    #   hai phía → nghiêng trái / phải nhạy như nhau. Dương = sang TRÁI người dùng.
     torso_raw = torso_angle_deg(sh_c, hip_c) if hips else None
     raw["torso_angle_deg"] = torso_raw
-    roll = float(base.camera_roll_deg)
-    torso_ref = torso_raw if torso_raw is not None else roll
-    up = np.array([math.sin(math.radians(torso_ref)), -math.cos(math.radians(torso_ref))])
-
-    # ── D. Nghiêng thân (so với góc camera hiệu chuẩn) ───────────────────────
     if torso_raw is not None:
         trunk_signed = wrap_deg(torso_raw - roll)
-        metrics["trunk_lean_signed_deg"] = round(trunk_signed, 1)
-        metrics["trunk_lean_deg"] = round(abs(trunk_signed), 1)
-        if abs(trunk_signed) > thr["trunk_lean"]:
-            side = "trái" if trunk_signed > 0 else "phải"
-            flag("TRUNK_LEAN", _excess(abs(trunk_signed), thr["trunk_lean"]),
-                 f"Thân người nghiêng sang {side} {abs(trunk_signed):.0f}°")
+        torso_ref = torso_raw
+        sh_raw = fold_deg(shoulder_line - torso_ref)
+        raw["shoulder_tilt_raw"] = sh_raw
+        sh_signed = sh_raw - base.shoulder_tilt_deg
+    else:
+        line_dev = fold_deg(shoulder_line - base.shoulder_line_deg)
+        if base.shoulder_cx is not None and base.shoulder_ratio:
+            shift = (float(sh_c[0]) - base.shoulder_cx * frame_w) / (base.shoulder_ratio * frame_h)
+            shift_deg = math.degrees(math.atan2(shift, TORSO_PER_SHOULDER))
+            trunk_signed = 0.5 * (line_dev + shift_deg)
+            sh_signed = 0.5 * (line_dev - shift_deg)          # vai lệch mà thân không dịch = nhún một vai
+        else:                                               # chưa hiệu chuẩn: chỉ còn góc đường vai
+            trunk_signed, sh_signed = line_dev, 0.0
+        torso_ref = roll + trunk_signed
+    raw["trunk_vs_roll_deg"] = trunk_signed
+    up = np.array([math.sin(math.radians(torso_ref)), -math.cos(math.radians(torso_ref))])
+
+    metrics["trunk_lean_signed_deg"] = round(trunk_signed, 1)
+    metrics["trunk_lean_deg"] = round(abs(trunk_signed), 1)
+    if abs(trunk_signed) > thr["trunk_lean"]:
+        side = "trái" if trunk_signed > 0 else "phải"
+        flag("TRUNK_LEAN", _excess(abs(trunk_signed), thr["trunk_lean"]),
+             f"Thân người nghiêng sang {side} {abs(trunk_signed):.0f}°")
 
     # ── C. Lệch vai (so với pháp tuyến trục thân) ────────────────────────────
-    shoulder_line = line_angle_deg(xy[L_SH], xy[R_SH])
-    sh_raw = fold_deg(shoulder_line - torso_ref)
-    raw["shoulder_tilt_raw"] = sh_raw
-    sh_signed = sh_raw - base.shoulder_tilt_deg
     metrics["shoulder_tilt_signed_deg"] = round(sh_signed, 1)
     metrics["shoulder_tilt_deg"] = round(abs(sh_signed), 1)
     if abs(sh_signed) > thr["shoulder_tilt"]:

@@ -45,12 +45,13 @@ WARNING_DEFAULTS = {
     "alert_hold_sec": _cfg("ALERT_HOLD_SEC", 3.0),                     # giữ bao lâu thì nhắc
     "good_confirm_sec": _cfg("GOOD_CONFIRM_SEC", 3.0),                 # tốt bao lâu thì động viên
     "alert_repeat_cooldown_sec": _cfg("ALERT_REPEAT_COOLDOWN_SEC", 30.0),  # vẫn sai → nhắc lại sau
-    "alert_in_manual": _cfg("ALERT_IN_MANUAL", 0.0),                   # 1 = nhắc cả khi thủ công
+    "alert_in_manual": _cfg("ALERT_IN_MANUAL", 1.0),                   # 1 = nhắc cả khi thủ công (mặc định)
     "alert_on_error": _cfg("ALERT_ON_ERROR", 1.0),                     # 1 = có lỗi tư thế chính giữ 3 s cũng nhắc
 }
 # Lỗi nhẹ, hay gặp khi gõ phím / chống tay → chỉ trừ điểm, KHÔNG tự kích hoạt cảnh báo giọng nói
 MINOR_ALERTS = frozenset({"ARM_OVEREXTEND", "ARM_OVERBENT"})
-ERROR_SHARE = 0.6             # ≥ 60% mẫu trong cửa sổ làm mượt có lỗi chính → coi là đang ngồi sai
+ERROR_SHARE = 0.5             # ≥ 50% mẫu trong cửa sổ làm mượt có lỗi chính → coi là đang ngồi sai
+TYPE_CHANGE_GAP_SEC = 4.0     # đổi kiểu sai (vd nghiêng phải → nghiêng trái) → nhắc câu mới, cách câu trước ≥ 4 s
 SMOOTH_SEC = 1.0              # cửa sổ trung bình trượt của điểm
 CALIBRATION_SEC = 3.0         # bỏ qua 3 giây đầu sau khi người xuất hiện (hiệu chuẩn)
 CAMERA_WARMUP_SEC = 2.0       # bỏ qua 2 giây đầu sau khi bật camera
@@ -127,7 +128,7 @@ def build_message(metrics: dict | None, alerts=None, score=None) -> dict:
     metrics = metrics or {}
     codes = _primary_codes(alerts)
     if not codes:
-        return {"code": "GENERIC", "text": GENERIC_TEXT, "speech": _speech(GENERIC_TEXT)}
+        return {"code": "GENERIC", "text": GENERIC_TEXT, "speech": _speech(GENERIC_TEXT), "kind": "GENERIC"}
     main = codes[0]
     if len(codes) == 1:
         text = _PHRASES[main][2].format(dir=_dir(main, metrics))
@@ -135,7 +136,8 @@ def build_message(metrics: dict | None, alerts=None, score=None) -> dict:
         sub = codes[1]
         text = (f"Bạn đang {_PHRASES[main][1].format(dir=_dir(main, metrics))} và "
                 f"{_PHRASES[sub][1].format(dir=_dir(sub, metrics))}, {_PHRASES[main][3]}.")
-    return {"code": main, "text": text, "speech": _speech(text)}
+    # "kind" = kiểu sai (lỗi chính + hướng): đổi kiểu giữa đợt → nhắc câu mới
+    return {"code": main, "text": text, "speech": _speech(text), "kind": main + _dir(main, metrics)}
 
 
 def encourage_message(rng=random) -> dict:
@@ -174,6 +176,9 @@ class WarningTracker:
         self._good_since = None
         self._person_since = None
         self._absent_since = None
+        self._kind = None                  # kiểu sai đang thấy + từ lúc nào (phải giữ đủ 3 s)
+        self._kind_since = None
+        self.warned_kind = None            # kiểu sai của câu nhắc gần nhất
         self.episode_warned = False        # đợt sai hiện tại đã được nhắc
         self.pending_encourage = False     # đã nhắc ít nhất 1 lần, chờ người dùng ngồi tốt lại
         self.last_warning_at = float("-inf")
@@ -218,6 +223,7 @@ class WarningTracker:
         self.pending_encourage = True
         self.last_warning_at = now
         self.last_message = message
+        self.warned_kind = message.get("kind", message.get("code"))
 
     def finish(self, now: float | None = None) -> dict | None:
         """Camera sắp tắt vì người dùng đã ngồi tốt ổn định → câu động viên còn nợ (nếu có)."""
@@ -237,6 +243,7 @@ class WarningTracker:
             self.pending_encourage = True
             self.last_warning_at = now
             self.last_message = msg
+            self.warned_kind = msg.get("kind", msg["code"])
             self.warnings_sent += 1
         else:
             self.episode_warned = False
@@ -279,7 +286,8 @@ class WarningTracker:
             self._samples.popleft()
         smooth = self._smoothed()
 
-        if smooth < thr or self._error_share() >= ERROR_SHARE:
+        bad_now = smooth < thr or self._error_share() >= ERROR_SHARE
+        if bad_now:
             if not self._low:
                 self._low = True
                 self._bad_since = self._run_start(now, True, thr)
@@ -289,18 +297,29 @@ class WarningTracker:
                 self._good_since = self._run_start(now, False, thr)
             self._low = False
             self._bad_since = None
+            self._kind = self._kind_since = None
+
+        msg = None
+        if self._low and bad_now:
+            msg = build_message(metrics, alerts, score)
+            if msg["kind"] != self._kind:
+                self._kind, self._kind_since = msg["kind"], now
 
         if warming:
             return None
         if self._low:
+            hold = self._s("alert_hold_sec")
             held = now - self._bad_since
-            if held < self._s("alert_hold_sec"):
+            if held < hold or msg is None:
                 return None
             if not self.episode_warned:
-                return self._event("warning", build_message(metrics, alerts, score), score, alerts, now)
+                return self._event("warning", msg, score, alerts, now)
+            # Đổi kiểu sai giữa đợt (vd nghiêng phải → nghiêng trái) và giữ kiểu mới đủ 3 s → nhắc câu mới
+            if (self._kind != self.warned_kind and now - self._kind_since >= hold
+                    and now - self.last_warning_at >= TYPE_CHANGE_GAP_SEC):
+                return self._event("warning", msg, score, alerts, now)
             if now - self.last_warning_at >= self._s("alert_repeat_cooldown_sec"):
-                return self._event("warning", build_message(metrics, alerts, score), score, alerts, now,
-                                   repeat=True)
+                return self._event("warning", msg, score, alerts, now, repeat=True)
             return None
 
         if now - self._good_since >= self._s("good_confirm_sec"):
