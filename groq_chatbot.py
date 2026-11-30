@@ -21,6 +21,7 @@ from collections import OrderedDict
 
 from dotenv import load_dotenv
 
+import deeptutor_client
 import math_speech
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
@@ -511,6 +512,44 @@ _history = ChatHistory()
 MAX_HISTORY_TURNS = _history.max_turns
 
 
+_POSTURE_WORDS = re.compile(r"tư thế|ngồi|lưng|cổ|vai|điểm|posture|gù|nghiêng|camera|cảnh báo", re.I)
+
+
+def _posture_hint(context: dict, user_message: str) -> str:
+    """Số liệu tư thế hiện tại cho DeepTutor — chỉ gửi khi câu hỏi liên quan hoặc đang ngồi sai."""
+    context = context or {}
+    bad = str(context.get("status")) == "BAD_POSTURE"
+    if not bad and not _POSTURE_WORDS.search(user_message or ""):
+        return ""
+    return ("[Dữ liệu từ hệ thống PostureGuard — chỉ dùng nếu câu hỏi liên quan: điểm tư thế hiện tại "
+            f"{context.get('posture_score', 100)}/100, trạng thái {context.get('status', 'UNKNOWN')}, "
+            f"lỗi: {context.get('reason') or 'không có'}, camera "
+            f"{'đang bật' if context.get('camera_active') else 'đang tắt'}.]")
+
+
+VOICE_MAX_SENTENCES = 4
+VOICE_MAX_CHARS = 480
+
+
+def _short_for_voice(speech: str) -> str:
+    """Giọng nói: tối đa 4 câu / ~480 ký tự (gia sư hay trả lời dài; màn hình vẫn hiện đủ)."""
+    s = (speech or "").strip()
+    if len(s) <= VOICE_MAX_CHARS:
+        return s
+    parts = re.split(r"(?<=[.!?…])\s+", s)
+    out = ""
+    for p in parts[:VOICE_MAX_SENTENCES]:
+        if out and len(out) + len(p) + 1 > VOICE_MAX_CHARS:
+            break
+        out = f"{out} {p}".strip()
+    return out or s[:VOICE_MAX_CHARS].rsplit(" ", 1)[0] + "…"
+
+
+def assistant_provider() -> str:
+    """Trợ lý đang dùng cho chat chữ / giọng nói: "deeptutor" (có DEEPTUTOR_URL) hoặc "groq"."""
+    return "deeptutor" if deeptutor_client.enabled() else "groq"
+
+
 def _chat_once(model: str, messages: list, temperature: float, max_tokens: int) -> str:
     resp = _get_client().chat.completions.create(model=model, messages=messages,
                                                  temperature=temperature, max_tokens=max_tokens)
@@ -560,10 +599,19 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
                 last_err, last_model = e, model
                 print(f"[GroqChat] ❌ Model ảnh '{model}' lỗi: {type(e).__name__}")
     else:
+        # DeepTutor (gia sư) trước; tắt / lỗi / quá lâu → dùng Groq như cũ
+        if deeptutor_client.enabled():
+            try:
+                reply_raw = deeptutor_client.ask(user_message, session_id, language=user_lang, voice=voice,
+                                                 context_hint=_posture_hint(context, user_message))
+            except deeptutor_client.DeepTutorError as e:
+                print(f"[DeepTutor] ⚠️ {e} → chuyển sang Groq")
+            except Exception as e:                       # không để lỗi lạ làm hỏng chat
+                print(f"[DeepTutor] ⚠️ Lỗi không lường trước ({type(e).__name__}) → chuyển sang Groq")
         messages = [{"role": "system", "content": system_prompt}]
         messages += _history.get(session_id)
         messages.append({"role": "user", "content": user_message})
-        for model in [GROQ_MODEL] + [m for m in FALLBACK_MODELS if m != GROQ_MODEL]:
+        for model in ([] if reply_raw else [GROQ_MODEL] + [m for m in FALLBACK_MODELS if m != GROQ_MODEL]):
             try:
                 reply_raw = _chat_once(model, messages, 0.6, max_tokens)
                 if model != GROQ_MODEL:
@@ -589,6 +637,8 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
             reply_raw = _strip_think_tags(_translate_to_vietnamese(reply_raw))
         reply_display = _normalize_display(reply_raw)
         reply_speech = to_speech(reply_raw, read_math=read_math)
+        if voice:
+            reply_speech = _short_for_voice(reply_speech)
 
     if is_image_only:
         hist_prompt = "[Đã gửi ảnh]"
@@ -637,3 +687,4 @@ def generate_health_report(week_stats: dict) -> str:
 
 def reset_history(session_id: str = "default"):
     _history.reset(session_id)
+    deeptutor_client.reset_session(session_id)

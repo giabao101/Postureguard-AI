@@ -23,7 +23,8 @@ from fastapi.responses import StreamingResponse
 import posture_memory
 import voice_command
 import wake_engine
-from groq_chatbot import get_chat_response, reset_history, transcribe_audio
+import deeptutor_client
+from groq_chatbot import assistant_provider, get_chat_response, reset_history, transcribe_audio
 
 # ── Wearable (smartwatch đẩy dữ liệu), tách theo máy ─────────────────────────
 _wearable_lock = threading.Lock()
@@ -91,9 +92,17 @@ def create_common_router(get_context: Callable[[Request], dict],
     def _sid(req: Request, raw: str) -> str:
         return f"{user_of(req)}:{(raw or 'default').strip()[:64]}"
 
+    @router.get("/api/assistant")
+    async def assistant_endpoint(check: int = 0):
+        """Trợ lý đang dùng: {"provider": "deeptutor"|"groq"}; ?check=1 thử kết nối DeepTutor."""
+        out = {"success": True, "provider": assistant_provider()}
+        if check:
+            out["deeptutor"] = await asyncio.to_thread(deeptutor_client.status)
+        return out
+
     @router.post("/api/chat")
     async def chat_endpoint(req: Request):
-        """Tin nhắn (+ tuỳ chọn 1 ảnh data URL) → Groq; trả về bản hiển thị + bản đọc."""
+        """Tin nhắn (+ tuỳ chọn 1 ảnh data URL) → DeepTutor (nếu cấu hình) / Groq; trả về bản hiển thị + bản đọc."""
         try:
             data = await req.json()
         except Exception:

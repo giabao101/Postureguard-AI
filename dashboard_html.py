@@ -781,7 +781,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 <div id="chatBubbleWrap">
   <div id="chatPanel">
     <div class="ch chat-panel-hd">
-      <span class="cht"><span class="chat-hd-ic">🤖</span>TRỢ LÝ AI (Groq)</span>
+      <span class="cht"><span class="chat-hd-ic">🤖</span>TRỢ LÝ AI <span id="chatProvider">(Groq)</span></span>
       <span style="display:flex;align-items:center;gap:8px">
         <span class="chs"><span class="chat-status-dot"></span><span id="chat-status">Sẵn sàng</span></span>
         <span id="chatPanelClose" onclick="toggleChatPanel()" title="Đóng">✕</span>
@@ -2249,6 +2249,14 @@ function _bounceChatBubble(){
   });
 }
 
+/* Tên trợ lý trên khung chat: DeepTutor (gia sư, khi server có DEEPTUTOR_URL) hoặc Groq */
+(function(){
+  fetch('/api/assistant', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      var el = document.getElementById('chatProvider');
+      if(el && d && d.provider) el.textContent = d.provider === 'deeptutor' ? '(DeepTutor)' : '(Groq)';
+    }).catch(function(){});
+})();
 function toggleChatPanel(){
   var panel = document.getElementById('chatPanel');
   var bubble = document.getElementById('chatBubble');

@@ -2,6 +2,7 @@
 fastapi>=0.110
 uvicorn[standard]>=0.29
 groq>=0.11.0
+websockets>=12          # gọi trợ lý gia sư DeepTutor (tuỳ chọn, DEEPTUTOR_URL)
 python-dotenv>=1.0.1
 langdetect>=1.0.9
 numpy>=1.24
