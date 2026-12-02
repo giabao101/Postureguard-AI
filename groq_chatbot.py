@@ -520,6 +520,80 @@ _POSTURE_ROUTE = re.compile(
     r"cột sống|posture|cảnh báo|camera|buzzer|cảm biến|hẹn giờ|nghỉ giải lao|báo cáo sức kho", re.I)
 
 
+# ═════════════════════════════════════════════════════════════════════════════
+#  GIA SƯ — "huấn luyện bằng ngữ cảnh": vai trò + quy trình dạy + ví dụ mẫu + hồ sơ người học
+# ═════════════════════════════════════════════════════════════════════════════
+_STUDY_HINT = re.compile(
+    r"giải|bài tập|bài toán|phương trình|bất phương trình|hệ phương trình|đạo hàm|tích phân|nguyên hàm|"
+    r"hàm số|đồ thị|giới hạn|lượng giác|hình học|tam giác|đường tròn|vectơ|vector|xác suất|tổ hợp|"
+    r"công thức|định lý|định luật|chứng minh|tính (giá trị|diện tích|thể tích|chu vi|vận tốc|lực|khối lượng)|"
+    r"hóa học|hoá học|phản ứng|cân bằng phương trình|mol|nguyên tử|vật lý|vật lí|dao động|điện trở|"
+    r"sinh học|tế bào|di truyền|ngữ pháp|từ vựng|tiếng anh|dịch câu|thì hiện tại|văn học|phân tích (bài|đoạn)|"
+    r"nghị luận|lịch sử|địa lý|địa lí|ôn tập|ôn thi|đề thi|đề kiểm tra|kiểm tra (giúp|lời giải)|"
+    r"lý thuyết|khái niệm|giảng|học bài|làm bài|quiz|trắc nghiệm|\$|\\frac|\^\d|=\s*0", re.I)
+
+
+def is_study_question(text: str) -> bool:
+    t = text or ""
+    return bool(_STUDY_HINT.search(t)) and not _POSTURE_ROUTE.search(t)
+
+
+TUTOR_PROMPT_TEMPLATE = """Bạn là GIA SƯ của PostureGuard — kiên nhẫn, rõ ràng, khích lệ, dạy theo chương trình \
+GDPT 2018 của Việt Nam. Người học: {learner}.
+{voice_rule}
+CÁCH DẠY:
+- Bài tập học sinh tự làm: KHÔNG đưa đáp án cuối ngay. Nêu hướng đi, làm mẫu bước đầu, rồi hỏi MỘT câu gợi mở \
+để học sinh làm tiếp. Chỉ giải trọn khi học sinh nói "giải luôn", "cho đáp án", hoặc đã thử 2 lần vẫn bí.
+- Khái niệm / lý thuyết: giải thích ngắn bằng lời dễ hiểu, 1 ví dụ gần gũi, kết thúc bằng 1 câu hỏi kiểm tra \
+xem đã hiểu chưa.
+- Học sinh gửi lời giải / đáp án: nói rõ ĐÚNG hay SAI, chỉ ra đúng chỗ sai (bước nào, vì sao), khen cụ thể \
+điều làm tốt, rồi cho 1 bài tương tự để luyện.
+- Chỉnh độ khó và thuật ngữ đúng cấp lớp; dưới lớp 10 tránh kiến thức vượt chương trình.
+- Câu hỏi mơ hồ: hỏi lại đúng MỘT câu ngắn. Không bịa số liệu, công thức; không chắc thì nói rõ.
+- Tiếng Việt có dấu, xưng "mình" gọi "bạn". Không Markdown đậm, không bảng. Công thức dùng LaTeX $...$ \
+(hoá học $\\ce{{...}}$); bài nhiều bước viết "Bước 1: ...", "Bước 2: ...". Tối đa khoảng 10 câu.
+{posture_rule}
+HỒ SƠ HỌC TẬP (dùng để cá nhân hoá, nhắc lại chủ đề yếu khi liên quan):
+{learning_context}
+
+VÍ DỤ CÁCH TRẢ LỜI:
+Học sinh: Giải phương trình x^2 - 5x + 6 = 0
+Gia sư: Đây là phương trình bậc hai $ax^2+bx+c=0$ với $a=1, b=-5, c=6$. Bước 1: tính $\\Delta=b^2-4ac$. \
+Bạn thử tính $\\Delta$ xem bằng bao nhiêu nhé?
+<<META {{"subject":"Toán","topic":"Phương trình bậc hai","kind":"exercise","correct":null}}>>
+Học sinh: Delta = 1, nghiệm là 2 và 3
+Gia sư: Chính xác! $\\Delta=25-24=1$ nên $x_1=\\frac{{5+1}}{{2}}=3$, $x_2=\\frac{{5-1}}{{2}}=2$. Bạn tính rất gọn. \
+Thử bài này nhé: $x^2-7x+10=0$.
+<<META {{"subject":"Toán","topic":"Phương trình bậc hai","kind":"answer_check","correct":true}}>>
+
+BẮT BUỘC: dòng CUỐI CÙNG của mỗi câu trả lời là thẻ
+<<META {{"subject":"<môn: Toán|Vật lí|Hoá học|Sinh học|Ngữ văn|Tiếng Anh|Lịch sử|Địa lí|Tin học|Khác>","topic":"<chủ đề ngắn, ≤ 6 từ>","kind":"<concept|exercise|answer_check|question>","correct":<true|false|null>}}>>
+"correct" chỉ true/false khi bạn vừa chấm lời giải của học sinh; còn lại null. Thẻ này hệ thống tự ẩn."""
+
+
+def _build_tutor_prompt(context: dict, user_id: str, voice: bool) -> str:
+    import learning
+    try:
+        prof = learning.get_profile(user_id)
+        lctx = learning.learning_context(user_id)
+    except Exception as e:                                 # CSDL lỗi → vẫn dạy được, chỉ thiếu cá nhân hoá
+        print(f"[Tutor] ⚠️ Không đọc được hồ sơ học tập: {type(e).__name__}")
+        prof, lctx = {"grade": "", "subjects": "", "goals": ""}, "Chưa có lịch sử học."
+    learner = learning.grade_name(prof["grade"]) or "chưa rõ lớp (hỏi lớp mấy nếu cần để chỉnh độ khó)"
+    if prof["subjects"]:
+        learner += f"; môn ưu tiên: {prof['subjects']}"
+    if prof["goals"]:
+        learner += f"; mục tiêu: {prof['goals']}"
+    voice_rule = ("Đây là hội thoại GIỌNG NÓI: tối đa 3 câu ngắn, đọc công thức bằng lời, không ký hiệu LaTeX; "
+                  "vẫn giữ cách dạy gợi mở và vẫn gắn thẻ META cuối.\n") if voice else ""
+    posture_rule = ""
+    if str((context or {}).get("status")) == "BAD_POSTURE":
+        posture_rule = (f"Người học đang ngồi sai ({(context or {}).get('reason') or 'tư thế chưa chuẩn'}): mở đầu bằng "
+                        "MỘT câu nhắc ngồi thẳng thật ngắn rồi mới dạy.\n")
+    return TUTOR_PROMPT_TEMPLATE.format(learner=learner, voice_rule=voice_rule, posture_rule=posture_rule,
+                                        learning_context=lctx)
+
+
 def _route_to_deeptutor(user_message: str, voice: bool) -> bool:
     """Kết hợp: DeepTutor cho câu hỏi học tập; Groq cho giọng nói (nhanh) và câu hỏi về tư thế."""
     if not deeptutor_client.enabled():
@@ -570,10 +644,35 @@ def _chat_once(model: str, messages: list, temperature: float, max_tokens: int) 
     return (resp.choices[0].message.content or "").strip()
 
 
+TUTOR_SESSION_SEC = 600          # đang học (≤ 10 phút từ lượt gia sư trước) → câu tiếp theo vẫn là gia sư
+_tutor_sessions: dict = {}
+_tutor_lock = threading.Lock()
+
+
+def _use_tutor(mode: str, session_id: str, user_message: str, now: float) -> bool:
+    """mode: "tutor" (bật tay), "chat" (tắt), "auto" — câu học tập hoặc đang trong phiên học."""
+    if mode == "chat" or _POSTURE_ROUTE.search(user_message or ""):
+        return False
+    if mode == "tutor" or is_study_question(user_message):
+        return True
+    with _tutor_lock:
+        last = _tutor_sessions.get(session_id)
+    return last is not None and now - last <= TUTOR_SESSION_SEC
+
+
+def _mark_tutor(session_id: str, now: float):
+    with _tutor_lock:
+        _tutor_sessions[session_id] = now
+        if len(_tutor_sessions) > 500:                      # dọn phiên cũ
+            for k in [k for k, t in _tutor_sessions.items() if now - t > TUTOR_SESSION_SEC]:
+                _tutor_sessions.pop(k, None)
+
+
 def get_chat_response(user_message: str, context: dict, session_id: str = "default",
                       image_data_url: str = None, memory_context: str = None,
-                      wearable: dict = None, read_math: bool = False, voice: bool = False):
-    """Trả về (reply_display, reply_speech)."""
+                      wearable: dict = None, read_math: bool = False, voice: bool = False,
+                      user_id: str = "default", mode: str = "auto"):
+    """Trả về (reply_display, reply_speech). mode: "auto" | "tutor" | "chat" (vai gia sư)."""
     is_image_only = False
     if not user_message or not user_message.strip():
         if not image_data_url:
@@ -596,10 +695,16 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
             parts.append(f"SpO2 {wearable['spo2']}%")
         wearable_text = ", ".join(parts) or None
 
-    system_prompt = _build_system_prompt(context, language=user_lang, memory_context=memory_context,
-                                         wearable_context=wearable_text, voice=voice)
+    now = time.time()
+    tutor = _use_tutor(mode, session_id, user_message, now) and user_lang == "vi"
+    if tutor:
+        system_prompt = _build_tutor_prompt(context, user_id, voice)
+    else:
+        system_prompt = _build_system_prompt(context, language=user_lang, memory_context=memory_context,
+                                             wearable_context=wearable_text, voice=voice)
     reply_raw, last_err, last_model = None, None, None
-    max_tokens = 350 if voice else 700
+    max_tokens = (450 if voice else 900) if tutor else (350 if voice else 700)
+    via_deeptutor = False
 
     if image_data_url:
         messages = [{"role": "system", "content": system_prompt},
@@ -607,7 +712,7 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
                                                  {"type": "image_url", "image_url": {"url": image_data_url}}]}]
         for model in [VISION_MODEL] + [m for m in VISION_FALLBACKS if m != VISION_MODEL]:
             try:
-                reply_raw = _chat_once(model, messages, 0.4, 600)
+                reply_raw = _chat_once(model, messages, 0.4, 900 if tutor else 600)
                 break
             except Exception as e:
                 last_err, last_model = e, model
@@ -618,6 +723,7 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
             try:
                 reply_raw = deeptutor_client.ask(user_message, session_id, language=user_lang, voice=voice,
                                                  context_hint=_posture_hint(context, user_message))
+                via_deeptutor = True
             except deeptutor_client.DeepTutorError as e:
                 print(f"[DeepTutor] ⚠️ {e} → chuyển sang Groq")
             except Exception as e:                       # không để lỗi lạ làm hỏng chat
@@ -627,7 +733,7 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
         messages.append({"role": "user", "content": user_message})
         for model in ([] if reply_raw else [GROQ_MODEL] + [m for m in FALLBACK_MODELS if m != GROQ_MODEL]):
             try:
-                reply_raw = _chat_once(model, messages, 0.6, max_tokens)
+                reply_raw = _chat_once(model, messages, 0.5 if tutor else 0.6, max_tokens)
                 if model != GROQ_MODEL:
                     print(f"[GroqChat] ⚠️ Model chính lỗi, đã dùng model dự phòng '{model}'.")
                 break
@@ -646,6 +752,14 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
         reply_display = reply_speech = err
     else:
         reply_raw = _strip_think_tags(reply_raw)
+        if tutor and not via_deeptutor:
+            import learning
+            reply_raw, meta = learning.split_meta(reply_raw)     # thẻ META → nhật ký học, không hiện ra
+            try:
+                learning.record_from_meta(user_id, meta)
+            except Exception as e:
+                print(f"[Tutor] ⚠️ Không ghi được nhật ký học: {type(e).__name__}")
+            _mark_tutor(session_id, now)
         if user_lang == "vi" and _looks_non_vietnamese(reply_raw):
             print("[GroqChat] ⚠️ Câu trả lời không phải tiếng Việt → dịch lại")
             reply_raw = _strip_think_tags(_translate_to_vietnamese(reply_raw))
@@ -697,6 +811,94 @@ def generate_health_report(week_stats: dict) -> str:
             lines.append(f"Lỗi bạn hay gặp nhất là {top3}.")
         lines.append("Mỗi 30 phút bạn đứng dậy giãn cơ 2 phút, tập plank và kéo giãn cột sống mỗi ngày nhé.")
         return " ".join(lines)
+
+
+def _chat_any(messages: list, temperature: float, max_tokens: int) -> str:
+    """Gọi Groq với model chính rồi lần lượt model dự phòng. Ném lỗi cuối nếu tất cả đều lỗi."""
+    last = None
+    for model in [GROQ_MODEL] + [m for m in FALLBACK_MODELS if m != GROQ_MODEL]:
+        try:
+            out = _strip_think_tags(_chat_once(model, messages, temperature, max_tokens))
+            if out:
+                return out
+        except Exception as e:
+            last = e
+            print(f"[GroqChat] ❌ Model '{model}' lỗi: {type(e).__name__}")
+            if "401" in str(e):
+                break
+    if last:
+        raise last
+    return ""
+
+
+def observer_chat(prompt: str) -> str:
+    """Quan sát viên viết báo cáo tuần (learning.generate_report gọi)."""
+    return _chat_any([{"role": "user", "content": prompt}], 0.4, 1100)
+
+
+QUIZ_PROMPT = """Bạn là gia sư ra đề ôn tập cho {learner}, theo chương trình GDPT 2018 của Việt Nam.
+Soạn {n} câu trắc nghiệm về chủ đề: "{topic}"{subject_hint}. Độ khó tăng dần, đúng cấp lớp, mỗi câu 4 lựa chọn,
+đúng MỘT đáp án. Công thức viết LaTeX $...$. Lời giải thích ngắn (1–2 câu) vì sao đáp án đúng.
+CHỈ trả về JSON hợp lệ, không thêm chữ nào khác, đúng cấu trúc:
+{{"subject":"<môn>","topic":"<chủ đề ngắn>","questions":[{{"q":"<câu hỏi>","options":["A","B","C","D"],"answer":<0-3>,"explain":"<giải thích>"}}]}}"""
+
+
+def _extract_json(text: str):
+    import json
+    t = (text or "").strip()
+    t = re.sub(r"^```(?:json)?|```$", "", t, flags=re.M).strip()
+    a, b = t.find("{"), t.rfind("}")
+    if a < 0 or b <= a:
+        return None
+    try:
+        return json.loads(t[a:b + 1])
+    except ValueError:
+        return None
+
+
+def _valid_quiz(d, n: int):
+    if not isinstance(d, dict) or not isinstance(d.get("questions"), list):
+        return None
+    qs = []
+    for q in d["questions"][:n]:
+        try:
+            opts = [str(o)[:200] for o in q["options"]][:4]
+            ans = int(q["answer"])
+            if len(opts) == 4 and 0 <= ans < 4 and str(q["q"]).strip():
+                qs.append({"q": str(q["q"])[:400], "options": opts, "answer": ans,
+                           "explain": str(q.get("explain") or "")[:400]})
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not qs:
+        return None
+    return {"subject": str(d.get("subject") or "Khác")[:40], "topic": str(d.get("topic") or "")[:80],
+            "questions": qs}
+
+
+def generate_quiz(topic: str, user_id: str = "default", n: int = 5, subject: str = "") -> dict | None:
+    """Đề trắc nghiệm ôn tập theo lớp của người học. None nếu AI lỗi / trả sai định dạng."""
+    import learning
+    n = max(1, min(10, int(n or 5)))
+    try:
+        prof = learning.get_profile(user_id)
+    except Exception:
+        prof = {"grade": "", "subjects": ""}
+    learner = learning.grade_name(prof.get("grade")) or "học sinh phổ thông"
+    if not (topic or "").strip():
+        topic = "kiến thức vừa học gần đây"
+    prompt = QUIZ_PROMPT.format(learner=learner, n=n, topic=str(topic)[:100],
+                                subject_hint=f" (môn {subject[:40]})" if subject else "")
+    for _ in range(2):                                   # trả sai JSON → thử lại một lần
+        try:
+            quiz = _valid_quiz(_extract_json(_chat_any([{"role": "user", "content": prompt}], 0.5, 1800)), n)
+        except Exception as e:
+            print(f"[Quiz] ⚠️ Lỗi gọi AI: {type(e).__name__}")
+            return None
+        if quiz:
+            if not quiz["topic"]:
+                quiz["topic"] = str(topic)[:80]
+            return quiz
+    return None
 
 
 def reset_history(session_id: str = "default"):

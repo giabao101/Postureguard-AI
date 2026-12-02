@@ -397,7 +397,7 @@ def _ask_llm(query: str, context: dict, session_id: str, read_math: bool, memory
         display, speech = get_chat_response(
             query, context=context, session_id=session_id,
             memory_context=posture_memory.get_sessions_for_prompt(5, user_id=memory_user),
-            read_math=read_math, voice=True)
+            read_math=read_math, voice=True, user_id=memory_user)
     except Exception as e:
         print(f"[Voice] LLM error: {type(e).__name__}")
         display = speech = ""

@@ -240,6 +240,83 @@ body.wake-banner-on #hero{padding-top:106px}
 .chat-typing span:nth-child(3){animation-delay:.3s}
 @keyframes typingB{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
 .chat-chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 12px 10px}
+.chat-chip.on{border-color:var(--c2);color:var(--c2);background:rgba(0,255,136,.1)}
+/* Gia sư & báo cáo tuần */
+.wr-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.wr-prof,.wr-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.wr-prof label,.wr-prof .wr-f{display:flex;flex-direction:column;gap:4px;font:11px/1.2 var(--mono);color:var(--txm)}
+.wr-grow{flex:1;min-width:140px}
+.wr-prof .gsel{min-width:130px}
+.wr-prof input{min-height:36px;padding:8px 12px;border-radius:12px;color:var(--tx);font:13px/1.2 var(--sans);
+  background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);outline:none;transition:border-color .2s,box-shadow .2s}
+.wr-prof input:focus{border-color:rgba(0,229,255,.6);box-shadow:0 0 0 3px rgba(0,229,255,.14)}
+.wr-bar .gsel{flex:1;min-width:150px}
+/* Ô chọn kiểu liquid glass (thay giao diện <select> gốc; <select> vẫn giữ giá trị + sự kiện change) */
+.gsel{position:relative;display:block}
+.gsel>select{position:absolute;inset:0;opacity:0;pointer-events:none}
+.gsel-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:8px 12px;
+  border-radius:12px;color:var(--tx);font:13px/1.2 var(--sans);text-align:left;cursor:pointer;
+  background:linear-gradient(135deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 55%,rgba(0,229,255,.05));
+  border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.25),0 6px 18px rgba(0,0,0,.28);
+  transition:border-color .2s,box-shadow .2s,background .2s}
+.gsel-btn:hover{border-color:rgba(0,229,255,.45)}
+.gsel-btn:focus-visible,.gsel.open .gsel-btn{outline:none;border-color:rgba(0,229,255,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 0 3px rgba(0,229,255,.14),0 8px 22px rgba(0,0,0,.32)}
+.gsel-val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsel-val.ph{color:var(--txm)}
+.gsel-chev{flex-shrink:0;width:10px;height:10px;border-right:2px solid var(--c1);border-bottom:2px solid var(--c1);
+  transform:translateY(-3px) rotate(45deg);transition:transform .25s;opacity:.85}
+.gsel.open .gsel-chev{transform:translateY(2px) rotate(225deg)}
+.gsel-panel{position:fixed;z-index:9000;display:flex;flex-direction:column;padding:6px;border-radius:16px;
+  background:linear-gradient(160deg,rgba(30,58,88,.62),rgba(8,18,34,.72));border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 22px 48px rgba(0,0,0,.5),0 0 30px rgba(0,229,255,.1);
+  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top center;pointer-events:none;
+  transition:opacity .18s ease,transform .22s cubic-bezier(.2,.9,.3,1.2)}
+/* Danh sách cuộn KHÔNG có thanh cuộn: mép trên/dưới mờ dần khi còn nội dung */
+.gsel-list{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none;min-height:0}
+.gsel-list::-webkit-scrollbar{display:none}
+.gsel-list.fade-b{-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.gsel-list.fade-t{-webkit-mask-image:linear-gradient(transparent,#000 34px);mask-image:linear-gradient(transparent,#000 34px)}
+.gsel-list.fade-t.fade-b{-webkit-mask-image:linear-gradient(transparent,#000 34px,#000 calc(100% - 34px),transparent);
+  mask-image:linear-gradient(transparent,#000 34px,#000 calc(100% - 34px),transparent)}
+/* Dạng lưới (data-cols): mỗi lựa chọn là một nút bo tròn, hiện hết một lần */
+.gsel-list.grid{display:grid;gap:6px;padding:2px}
+.gsel-list.grid .gsel-opt{justify-content:center;margin:0;padding:10px 6px;border-radius:12px;text-align:center;
+  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.035)}
+.gsel-list.grid .gsel-opt.act{border-color:rgba(0,229,255,.45);background:rgba(0,229,255,.1)}
+.gsel-list.grid .gsel-opt[aria-selected="true"]{border-color:rgba(0,255,136,.55);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 14px rgba(0,255,136,.18)}
+.gsel-list.grid .gsel-opt[aria-selected="true"]::after{display:none}
+.gsel-panel.up{transform-origin:bottom center;transform:translateY(6px) scale(.97)}
+.gsel-panel.show{opacity:1;transform:none;pointer-events:auto}
+.gsel-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin:2px 0;border-radius:11px;
+  color:var(--tx);font:13px/1.3 var(--sans);cursor:pointer;transition:background .15s}
+.gsel-opt:hover,.gsel-opt.act{background:rgba(255,255,255,.08)}
+.gsel-opt[aria-selected="true"]{background:linear-gradient(90deg,rgba(0,229,255,.24),rgba(0,255,136,.12));color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.gsel-opt[aria-selected="true"]::after{content:'';width:5px;height:10px;border-right:2px solid var(--c2);border-bottom:2px solid var(--c2);
+  transform:rotate(45deg) translate(-2px,-2px)}
+.gsel-opt.ph{color:var(--txm)}
+@media (prefers-reduced-motion:reduce){.gsel-panel,.gsel-chev{transition:none}}
+.wr-btn{background:rgba(0,229,255,.1);border:1px solid rgba(0,229,255,.45);color:var(--c1);border-radius:8px;padding:8px 12px;font:600 12px/1 var(--mono);cursor:pointer;white-space:nowrap}
+.wr-btn:disabled{opacity:.5;cursor:wait}
+.wr-stats{display:flex;gap:6px;flex-wrap:wrap}
+.wr-stat{font:11px/1 var(--mono);padding:6px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--txm)}
+.wr-stat b{color:var(--c1);font-weight:700}
+.wr-text{white-space:pre-wrap;font:13.5px/1.6 var(--sans,system-ui);color:var(--tx);max-height:420px;overflow:auto;padding-right:4px}
+/* Ôn tập trắc nghiệm trong khung chat */
+.qz{border:1px solid rgba(0,229,255,.35);border-radius:12px;padding:10px 12px;background:rgba(0,229,255,.05);display:flex;flex-direction:column;gap:10px;max-width:100%}
+.qz-h{font:700 12px/1.3 var(--mono);color:var(--c1)}
+.qz-q{font:13.5px/1.5 var(--sans,system-ui);color:var(--tx)}
+.qz-o{display:block;width:100%;text-align:left;margin-top:5px;padding:7px 9px;border-radius:8px;border:1px solid var(--bd);background:rgba(255,255,255,.03);color:var(--tx);font:13px/1.4 var(--sans,system-ui);cursor:pointer}
+.qz-o:disabled{cursor:default}
+.qz-o.ok{border-color:var(--c2);background:rgba(0,255,136,.12)}
+.qz-o.bad{border-color:#ff4d6d;background:rgba(255,77,109,.12)}
+.qz-x{font:12px/1.5 var(--sans,system-ui);color:var(--txm);margin-top:5px}
+.qz-sum{font:700 13px/1.4 var(--mono);color:var(--c2)}
 .chat-chip{font:10px/1 var(--mono);padding:5px 10px;border-radius:99px;border:1px solid var(--bd);color:var(--txm);background:rgba(255,255,255,.03);cursor:pointer;transition:all .2s;white-space:nowrap}
 .chat-chip:hover{border-color:var(--c1);color:var(--c1);background:rgba(0,229,255,.09);transform:translateY(-1px)}
 .chat-input-wrap{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--bd);align-items:center}
@@ -622,6 +699,29 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         <div class="ch"><span class="cht">📋 LỊCH SỬ CẢNH BÁO</span><span class="chs" id="h-cnt">0 cảnh báo</span></div>
         <div class="hist" id="hist"><div style="text-align:center;padding:18px;color:var(--txf);font:12px/1 var(--mono)">Chưa có cảnh báo...</div></div>
       </div>
+      <div class="card" id="wr-card">
+        <div class="ch"><span class="cht">🎓 GIA SƯ &amp; BÁO CÁO TUẦN</span><span class="chs" id="wr-store"></span></div>
+        <div class="wr-body">
+          <div class="wr-prof">
+            <div class="wr-f"><span id="lp-grade-lb">Lớp</span>
+              <select id="lp-grade" class="glass-select" data-cols="3" aria-labelledby="lp-grade-lb">
+                <option value="">— chọn —</option>
+                <option value="6">Lớp 6</option><option value="7">Lớp 7</option><option value="8">Lớp 8</option>
+                <option value="9">Lớp 9</option><option value="10">Lớp 10</option><option value="11">Lớp 11</option>
+                <option value="12">Lớp 12</option><option value="DH">Đại học</option><option value="KHAC">Tự học</option>
+              </select>
+            </div>
+            <label class="wr-grow">Môn ưu tiên<input id="lp-subjects" maxlength="120" placeholder="vd: Toán, Tiếng Anh"></label>
+            <button class="wr-btn" onclick="saveLearner(this)">Lưu</button>
+          </div>
+          <div class="wr-bar">
+            <select id="wr-week" class="glass-select" onchange="showWeekly(this.value)" aria-label="Chọn tuần"></select>
+            <button class="wr-btn" id="wr-gen" onclick="genWeekly('current')">✍️ Viết báo cáo tuần này</button>
+          </div>
+          <div class="wr-stats" id="wr-stats"></div>
+          <div class="wr-text" id="wr-text">Quan sát viên tổng hợp tư thế ngồi + việc học mỗi tuần. Hỏi gia sư trong khung chat 🤖 và làm bài ôn tập 📝 để có dữ liệu nhé.</div>
+        </div>
+      </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:11px">
       <div class="card">
@@ -816,7 +916,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
       <div class="chat-chip" onclick="askChip(this)">📊 Tư thế của tôi thế nào?</div>
       <div class="chat-chip" onclick="askChip(this)">💡 Mẹo ngồi đúng tư thế</div>
       <div class="chat-chip" onclick="askChip(this)">⏰ Khi nào nên nghỉ giải lao?</div>
-      <div class="chat-chip" onclick="askHealthReport()">📈 Báo cáo sức khỏe 7 ngày</div>
+      <div class="chat-chip" id="tutorChip" onclick="cycleTutorMode()" title="Tự động: câu hỏi học tập sẽ do gia sư trả lời">🎓 Gia sư: Tự động</div>
+      <div class="chat-chip" onclick="startQuiz()" title="Gõ chủ đề vào ô chat rồi bấm, hoặc bấm để ôn chủ đề vừa học">📝 Ôn tập trắc nghiệm</div>
+      <div class="chat-chip" onclick="askWeeklyReport()">📈 Báo cáo tuần</div>
     </div>
     <div class="chat-img-preview-wrap" id="chat-img-preview-wrap">
       <img id="chat-img-preview" src="" alt="preview">
@@ -2335,7 +2437,7 @@ function sendChat(){
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({message: text, session_id: _chatSessionId, image: imageToSend || undefined,
-                          read_math: !!window._readMathEnabled})
+                          read_math: !!window._readMathEnabled, mode: _tutorMode})
   })
   .then(function(r){ return r.json(); })
   .then(function(d){
@@ -2563,6 +2665,303 @@ function sendFeedback(el, useful){
   })
   .catch(function(){});
 }
+
+/* ── GIA SƯ: chế độ, ôn tập trắc nghiệm ─────────────────────────────────── */
+var _TUTOR_MODES = {auto:'🎓 Gia sư: Tự động', tutor:'🎓 Gia sư: Luôn bật', chat:'🎓 Gia sư: Tắt'};
+var _tutorMode = 'auto';
+try{ _tutorMode = localStorage.getItem('pg_tutor_mode') || 'auto'; }catch(e){}
+if(!_TUTOR_MODES[_tutorMode]) _tutorMode = 'auto';
+function _syncTutorChip(){
+  var c = document.getElementById('tutorChip'); if(!c) return;
+  c.textContent = _TUTOR_MODES[_tutorMode];
+  c.classList.toggle('on', _tutorMode === 'tutor');
+}
+function cycleTutorMode(){
+  _tutorMode = {auto:'tutor', tutor:'chat', chat:'auto'}[_tutorMode] || 'auto';
+  try{ localStorage.setItem('pg_tutor_mode', _tutorMode); }catch(e){}
+  _syncTutorChip();
+  addChatBubble(_tutorMode === 'tutor' ? '🎓 Đã bật gia sư: mọi câu hỏi sẽ được dạy theo từng bước, gợi ý trước khi cho đáp án.'
+              : _tutorMode === 'chat' ? '💬 Đã tắt gia sư: trợ lý trả lời ngắn gọn như bình thường.'
+              : '🎓 Gia sư tự động: câu hỏi học tập sẽ được gia sư hướng dẫn, câu khác trả lời bình thường.', 'bot');
+}
+var _lastQuizTopic = '';
+function _renderMath(el){
+  if(!window.renderMathInElement) return;
+  try{ renderMathInElement(el, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError:false}); }catch(e){}
+}
+function startQuiz(){
+  var inp = document.getElementById('chat-input');
+  var topic = (inp && inp.value || '').trim();
+  if(!topic) topic = window.prompt('Bạn muốn ôn chủ đề gì? (vd: Phương trình bậc hai, Thì hiện tại hoàn thành)', _lastQuizTopic) || '';
+  topic = topic.trim();
+  if(!topic) return;
+  if(inp) inp.value = '';
+  _lastQuizTopic = topic;
+  addChatBubble('📝 Ôn tập: ' + topic, 'user');
+  sv('chat-status', 'Gia sư đang soạn đề...'); showTyping();
+  fetch('/api/tutor/quiz', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+                            body: JSON.stringify({topic: topic, n: 5})})
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    hideTyping(); sv('chat-status', 'Sẵn sàng');
+    if(!d.success || !d.quiz){ addChatBubble('⚠️ ' + (d.error || 'Chưa tạo được đề.'), 'bot'); return; }
+    _renderQuiz(d.quiz);
+  })
+  .catch(function(){ hideTyping(); sv('chat-status', 'Sẵn sàng'); addChatBubble('⚠️ Không kết nối được để tạo đề.', 'bot'); });
+}
+function _renderQuiz(quiz){
+  var log = document.getElementById('chat-log'); if(!log) return;
+  var row = document.createElement('div'); row.className = 'chat-row';
+  var av = document.createElement('div'); av.className = 'chat-av chat-av-bot'; av.textContent = '🎓';
+  var col = document.createElement('div'); col.className = 'chat-bcol';
+  var box = document.createElement('div'); box.className = 'qz';
+  var h = document.createElement('div'); h.className = 'qz-h';
+  h.textContent = 'ÔN TẬP · ' + (quiz.subject || '') + (quiz.topic ? ' · ' + quiz.topic : '') + ' · ' + quiz.questions.length + ' câu';
+  box.appendChild(h);
+  var results = new Array(quiz.questions.length), done = 0;
+  quiz.questions.forEach(function(q, qi){
+    var wrap = document.createElement('div');
+    var qq = document.createElement('div'); qq.className = 'qz-q'; qq.textContent = 'Câu ' + (qi + 1) + ': ' + q.q;
+    wrap.appendChild(qq);
+    var btns = [];
+    q.options.forEach(function(opt, oi){
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'qz-o';
+      b.textContent = 'ABCD'.charAt(oi) + '. ' + opt;
+      b.onclick = function(){
+        if(results[qi] !== undefined) return;
+        results[qi] = (oi === q.answer); done++;
+        btns.forEach(function(x, xi){ x.disabled = true; if(xi === q.answer) x.classList.add('ok'); });
+        if(oi !== q.answer) b.classList.add('bad');
+        if(q.explain){ var x = document.createElement('div'); x.className = 'qz-x'; x.textContent = '💡 ' + q.explain; wrap.appendChild(x); _renderMath(x); }
+        if(done === quiz.questions.length) _finishQuiz(quiz, results, box);
+      };
+      btns.push(b); wrap.appendChild(b);
+    });
+    box.appendChild(wrap);
+  });
+  col.appendChild(box); row.appendChild(av); row.appendChild(col); log.appendChild(row);
+  _renderMath(box);
+  log.scrollTop = log.scrollHeight;
+}
+function _finishQuiz(quiz, results, box){
+  var ok = results.filter(Boolean).length, n = results.length;
+  var s = document.createElement('div'); s.className = 'qz-sum';
+  s.textContent = '🏁 Kết quả: đúng ' + ok + '/' + n + (ok === n ? ' — xuất sắc!' : ok >= n * 0.6 ? ' — khá tốt, ôn thêm câu sai nhé.' : ' — mình cùng ôn lại chủ đề này nhé.');
+  box.appendChild(s);
+  speakVI('Bạn làm đúng ' + ok + ' trên ' + n + ' câu.');
+  fetch('/api/tutor/quiz/result', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+    body: JSON.stringify({subject: quiz.subject, topic: quiz.topic, results: results})}).catch(function(){});
+}
+
+/* ── HỒ SƠ NGƯỜI HỌC + BÁO CÁO TUẦN (QUAN SÁT VIÊN) ───────────────────────── */
+var _weekly = [];
+function loadLearner(){
+  fetch('/api/learner', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
+  .then(function(d){
+    if(!d || !d.profile) return;
+    var g = document.getElementById('lp-grade'), s = document.getElementById('lp-subjects');
+    if(g) g.value = d.profile.grade || ''; if(s) s.value = d.profile.subjects || '';
+    gsRefresh('lp-grade');
+  }).catch(function(){});
+}
+function saveLearner(btn){
+  var g = document.getElementById('lp-grade'), s = document.getElementById('lp-subjects');
+  function flash(t){ if(!btn) return; btn.textContent = t; setTimeout(function(){ btn.textContent = 'Lưu'; }, 2000); }
+  fetch('/api/learner', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+    body: JSON.stringify({grade: g ? g.value : '', subjects: s ? s.value : ''})})
+  .then(function(r){ return r.json(); })
+  .then(function(d){ flash(d.success ? '✓ Đã lưu' : '⚠️ Lỗi'); })
+  .catch(function(){ flash('⚠️ Lỗi'); });
+}
+function _wrStats(st){
+  var box = document.getElementById('wr-stats'); if(!box) return;
+  box.innerHTML = '';
+  if(!st || !st.posture) return;
+  var p = st.posture, s = st.study || {};
+  [['Ngồi', (p.present_minutes || 0) + ' phút'], ['Điểm TB', p.avg_score == null ? '--' : p.avg_score],
+   ['Bị nhắc', (p.alerts || 0) + ' lần'], ['Lượt học', s.events || 0],
+   ['Ôn tập', s.quiz_total ? (s.quiz_correct + '/' + s.quiz_total) : '--']].forEach(function(it){
+    var c = document.createElement('span'); c.className = 'wr-stat';
+    c.appendChild(document.createTextNode(it[0] + ' '));
+    var b = document.createElement('b'); b.textContent = String(it[1]); c.appendChild(b);
+    box.appendChild(c);
+  });
+}
+function showWeekly(week){
+  var r = _weekly.filter(function(x){ return x.week === week; })[0];
+  var t = document.getElementById('wr-text'); if(!t) return;
+  if(!r){ t.textContent = 'Tuần này chưa có báo cáo — bấm "Viết báo cáo tuần này" để quan sát viên tổng hợp đến hiện tại.'; _wrStats(null); return; }
+  t.textContent = r.report; _wrStats(r.stats);
+}
+function loadWeekly(selectWeek){
+  return fetch('/api/reports/weekly', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
+  .then(function(d){
+    if(!d || !d.success) return null;
+    _weekly = d.reports || [];
+    var st = document.getElementById('wr-store');
+    if(st) st.textContent = d.storage === 'postgres' ? 'lưu lâu dài' : 'lưu tạm';
+    var sel = document.getElementById('wr-week'); if(!sel) return d;
+    sel.innerHTML = '';
+    var weeks = _weekly.slice();
+    if(!weeks.some(function(x){ return x.week === d.current_week; })) weeks.unshift({week: d.current_week, label: d.current_label + ' (đang diễn ra)'});
+    weeks.forEach(function(w){ var o = document.createElement('option'); o.value = w.week; o.textContent = w.label; sel.appendChild(o); });
+    var pick = selectWeek || (_weekly[0] ? _weekly[0].week : d.current_week);
+    sel.value = pick; gsRefresh('wr-week'); showWeekly(pick);
+    return d;
+  }).catch(function(){ return null; });
+}
+function genWeekly(week){
+  var b = document.getElementById('wr-gen'); if(b){ b.disabled = true; b.textContent = '⏳ Đang viết…'; }
+  return fetch('/api/reports/weekly/generate', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+    body: JSON.stringify({week: week || 'current'})})
+  .then(function(r){ return r.json(); })
+  .then(function(d){ return loadWeekly(d && d.report ? d.report.week : null).then(function(){ return d; }); })
+  .catch(function(){ return null; })
+  .finally(function(){ if(b){ b.disabled = false; b.textContent = '✍️ Viết báo cáo tuần này'; } });
+}
+function askWeeklyReport(){
+  var card = document.getElementById('wr-card');
+  if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
+  sv('chat-status', 'Quan sát viên đang tổng hợp...'); showTyping();
+  loadWeekly().then(function(d){
+    var have = _weekly[0];
+    var p = have ? Promise.resolve({report: have}) : genWeekly('current');
+    return p.then(function(x){
+      hideTyping(); sv('chat-status', 'Sẵn sàng');
+      var rep = x && x.report && x.report.report;
+      if(!rep){ addChatBubble('⚠️ Chưa có dữ liệu để viết báo cáo tuần. Hãy học cùng gia sư và bật camera theo dõi tư thế nhé!', 'bot'); return; }
+      addChatBubble('📈 BÁO CÁO TUẦN — ' + (x.report.label || '') + '\n\n' + rep, 'bot');
+      var first = rep.split(/\n\s*\n/).slice(0, 2).join(' ');
+      speakVI('Đây là báo cáo tuần của bạn. ' + first);
+    });
+  }).catch(function(){ hideTyping(); sv('chat-status', 'Sẵn sàng'); });
+}
+/* ── Ô CHỌN KIỂU LIQUID GLASS ────────────────────────────────────────────────
+   Thay phần hiển thị của <select class="glass-select"> (danh sách gốc của trình duyệt nền trắng, không tô được).
+   <select> vẫn ở đó, ẩn: giữ giá trị, sự kiện change, form. Danh sách gắn vào <body> (thẻ .card cắt phần tràn),
+   tự mở lên trên khi gần đáy màn hình. Bàn phím: ↑ ↓ Home End Enter Space Esc Tab. */
+function glassSelect(sel){
+  if(!sel || sel._gs) return sel && sel._gs;
+  var wrap = document.createElement('div'); wrap.className = 'gsel';
+  sel.parentNode.insertBefore(wrap, sel); wrap.appendChild(sel);
+  sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+  var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'gsel-btn';
+  btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+  ['aria-label', 'aria-labelledby'].forEach(function(a){ if(sel.getAttribute(a)) btn.setAttribute(a, sel.getAttribute(a)); });
+  var val = document.createElement('span'); val.className = 'gsel-val';
+  var chev = document.createElement('span'); chev.className = 'gsel-chev'; chev.setAttribute('aria-hidden', 'true');
+  btn.appendChild(val); btn.appendChild(chev); wrap.appendChild(btn);
+  var panel = document.createElement('div'); panel.className = 'gsel-panel'; panel.setAttribute('role', 'listbox');
+  panel.id = 'gsel-' + (sel.id || Math.random().toString(36).slice(2));
+  btn.setAttribute('aria-controls', panel.id);
+  var list = document.createElement('div'); list.className = 'gsel-list';
+  var cols = parseInt(sel.getAttribute('data-cols') || '0', 10);
+  if(cols > 1){ list.classList.add('grid'); list.style.gridTemplateColumns = 'repeat(' + cols + ',minmax(0,1fr))'; }
+  panel.appendChild(list);
+  document.body.appendChild(panel);
+  var open = false, active = -1;                     // active = vị trí trong danh sách hiển thị
+  list.addEventListener('scroll', fade, {passive: true});
+
+  function fade(){                                    // mép mờ thay cho thanh cuộn
+    list.classList.toggle('fade-t', list.scrollTop > 2);
+    list.classList.toggle('fade-b', list.scrollTop + list.clientHeight < list.scrollHeight - 2);
+  }
+  function items(){ return list.children; }
+  function posOf(optIndex){                           // chỉ số <option> → vị trí hiển thị
+    var it = items();
+    for(var p = 0; p < it.length; p++) if(it[p]._i === optIndex) return p;
+    return 0;
+  }
+  function render(){
+    var cur = sel.options[sel.selectedIndex];
+    val.textContent = cur ? cur.textContent : '';
+    val.classList.toggle('ph', !cur || cur.value === '');
+    list.innerHTML = '';
+    Array.prototype.forEach.call(sel.options, function(op, i){
+      if(cols > 1 && op.value === '') return;         // lưới: bỏ ô "— chọn —"
+      var d = document.createElement('div');
+      d.className = 'gsel-opt' + (op.value === '' ? ' ph' : '');
+      d.id = panel.id + '-' + i; d._i = i; d.setAttribute('role', 'option');
+      d.setAttribute('aria-selected', i === sel.selectedIndex ? 'true' : 'false');
+      d.textContent = op.textContent;
+      d.addEventListener('mousedown', function(e){ e.preventDefault(); });   // giữ focus ở nút
+      d.addEventListener('click', function(){ choose(i); });
+      d.addEventListener('mousemove', function(){ setActive(posOf(i), false); });
+      list.appendChild(d);
+    });
+    if(open) setActive(active < 0 ? posOf(sel.selectedIndex) : active, false);
+  }
+  function setActive(p, scroll){
+    var it = items();
+    if(!it.length) return;
+    p = Math.max(0, Math.min(it.length - 1, p));
+    if(it[active]) it[active].classList.remove('act');
+    active = p; it[p].classList.add('act');
+    btn.setAttribute('aria-activedescendant', it[p].id);
+    if(scroll !== false) it[p].scrollIntoView({block: 'nearest'});
+  }
+  function place(){
+    var r = btn.getBoundingClientRect(), vh = window.innerHeight;
+    var w = Math.max(r.width, cols > 1 ? Math.min(320, window.innerWidth - 16) : 160);
+    var want = Math.min(300, list.scrollHeight + 14), below = vh - r.bottom - 10, above = r.top - 10;
+    var up = below < Math.min(want, 180) && above > below;
+    panel.classList.toggle('up', up);
+    panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    panel.style.width = w + 'px';
+    if(up){ panel.style.top = ''; panel.style.bottom = (vh - r.top + 6) + 'px'; panel.style.maxHeight = Math.min(300, above) + 'px'; }
+    else { panel.style.bottom = ''; panel.style.top = (r.bottom + 6) + 'px'; panel.style.maxHeight = Math.min(300, below) + 'px'; }
+    fade();
+  }
+  function show(){
+    if(open) return;
+    open = true; active = -1; render();
+    wrap.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    place(); setActive(posOf(sel.selectedIndex)); fade();
+    requestAnimationFrame(function(){ if(open) panel.classList.add('show'); });   // đã đóng ngay (phím nhanh) → không hiện lại
+  }
+  function hide(){
+    if(!open) return;
+    open = false; wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+    panel.classList.remove('show'); btn.removeAttribute('aria-activedescendant');
+  }
+  function choose(i){
+    if(i !== sel.selectedIndex){ sel.selectedIndex = i; sel.dispatchEvent(new Event('change', {bubbles: true})); }
+    render(); hide(); btn.focus();
+  }
+  btn.addEventListener('click', function(){ open ? hide() : show(); });
+  btn.addEventListener('keydown', function(e){
+    var n = items().length, k = e.key, row = cols > 1 ? cols : 1;
+    var step = {ArrowDown: row, ArrowUp: -row, ArrowRight: cols > 1 ? 1 : 0, ArrowLeft: cols > 1 ? -1 : 0}[k];
+    if(step !== undefined && (step !== 0 || k === 'ArrowDown' || k === 'ArrowUp')){
+      if(step === 0) return;
+      e.preventDefault();
+      if(!open){ show(); return; }
+      setActive((active < 0 ? posOf(sel.selectedIndex) : active) + step);
+    }else if(k === 'Enter' || k === ' '){
+      e.preventDefault();
+      if(open && active >= 0 && items()[active]) choose(items()[active]._i); else show();
+    }else if(open && (k === 'Home' || k === 'End')){
+      e.preventDefault(); setActive(k === 'Home' ? 0 : n - 1);
+    }else if(k === 'Escape' || k === 'Tab'){
+      hide();
+    }
+  });
+  document.addEventListener('pointerdown', function(e){
+    if(open && !wrap.contains(e.target) && !panel.contains(e.target)) hide();
+  });
+  window.addEventListener('resize', function(){ if(open) place(); });
+  window.addEventListener('scroll', function(e){ if(open && !panel.contains(e.target)) hide(); }, true);
+  sel.addEventListener('change', render);
+  sel._gs = {refresh: render, open: show, close: hide};
+  render();
+  return sel._gs;
+}
+function gsRefresh(id){ var s = document.getElementById(id); if(s && s._gs) s._gs.refresh(); }
+Array.prototype.forEach.call(document.querySelectorAll('select.glass-select'), glassSelect);
+
+_syncTutorChip();
+loadLearner();
+loadWeekly();
 
 /* ── Priority #2: Báo cáo sức khỏe 7 ngày từ GROQ ── */
 function askHealthReport(){

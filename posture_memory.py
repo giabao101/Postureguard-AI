@@ -4,24 +4,21 @@ posture_memory.py — Bộ nhớ dài hạn + Health Analytics cho PostureGuard 
 Priority #1: Lưu user_id, timestamp, yolo_errors, groq_advice_given, user_feedback
 Priority #2: Tổng hợp log 7 ngày → số liệu cho GROQ sinh báo cáo sức khỏe
 
-Dùng SQLite (không cần cài server DB, chạy local ngay). Khi cần PostgreSQL,
-chỉ việc thay connection string — các hàm giữ nguyên interface.
+Lưu qua storage.py: Postgres (Neon, DATABASE_URL — còn nguyên khi Render deploy lại) hoặc SQLite
+(mặc định, chạy local ngay). Các hàm giữ nguyên interface.
 """
 
-import os
 import json
-import sqlite3
-import threading
+import time
 from collections import Counter, defaultdict
-from contextlib import contextmanager
 from datetime import datetime
 from statistics import mean
 
-DB_PATH = os.getenv("POSTURE_DB_PATH") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "posture_memory.db")
+import storage
 
-DEFAULT_USER = "default"  # app hiện tại đơn ngườ i dùng — mở rộng multi-user sau này
-_lock = threading.Lock()
+DB_PATH = storage.sqlite_path()   # giữ cho tương thích (bản SQLite)
+
+DEFAULT_USER = "default"  # app hiện tại đơn người dùng — mở rộng multi-user sau này
 
 VIETNAMESE_ERROR_NAMES = {
     "HEAD_TILT":      "nghiêng đầu",
@@ -37,68 +34,69 @@ VIETNAMESE_ERROR_NAMES = {
 }
 
 
-@contextmanager
-def _conn():
-    """Mở kết nối, commit khi xong (rollback nếu lỗi) và LUÔN đóng — tránh rò file handle khi chạy 24/7."""
-    conn = sqlite3.connect(DB_PATH, timeout=10, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    try:
-        with conn:
-            yield conn
-    finally:
-        conn.close()
+_ready: set = set()
+
+
+def _ensure():
+    """Tạo bảng một lần cho mỗi nơi lưu (lỡ chưa gọi init_db lúc khởi động — vd chạy test, đổi DB)."""
+    key = storage.database_url() or storage.sqlite_path()
+    if key not in _ready:
+        init_db()
 
 
 def init_db():
     """Tạo bảng posture_logs nếu chưa có. Gọi 1 lần lúc startup."""
-    with _lock, _conn() as c:
-        c.execute(
-            """CREATE TABLE IF NOT EXISTS posture_logs(
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id TEXT NOT NULL,
-                timestamp REAL NOT NULL,
-                yolo_errors TEXT NOT NULL DEFAULT '[]',
-                posture_score INTEGER NOT NULL DEFAULT 100,
-                groq_advice_given TEXT,
-                user_feedback TEXT,
-                created_at TEXT NOT NULL
-            )"""
-        )
-        c.execute(
-            "CREATE INDEX IF NOT EXISTS idx_logs_user_ts "
-            "ON posture_logs(user_id, timestamp)"
-        )
-    print(f"[Memory] ✅ DB sẵn sàng: {DB_PATH}")
+    _ready.add(storage.database_url() or storage.sqlite_path())
+    storage.ddl(
+        """CREATE TABLE IF NOT EXISTS posture_logs(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            timestamp REAL NOT NULL,
+            yolo_errors TEXT NOT NULL DEFAULT '[]',
+            posture_score INTEGER NOT NULL DEFAULT 100,
+            groq_advice_given TEXT,
+            user_feedback TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS posture_logs(
+            id BIGSERIAL PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            timestamp DOUBLE PRECISION NOT NULL,
+            yolo_errors TEXT NOT NULL DEFAULT '[]',
+            posture_score INTEGER NOT NULL DEFAULT 100,
+            groq_advice_given TEXT,
+            user_feedback TEXT,
+            created_at TEXT NOT NULL
+        )""")
+    storage.execute("CREATE INDEX IF NOT EXISTS idx_logs_user_ts ON posture_logs(user_id, timestamp)")
+    where = "Postgres (DATABASE_URL)" if storage.is_postgres() else storage.sqlite_path()
+    print(f"[Memory] ✅ DB sẵn sàng: {where}")
 
 
 # ── Priority #1: Ghi log ─────────────────────────────────────────────────────
 def log_posture_errors(errors: list, score: int, advice: str = None,
                        user_id: str = DEFAULT_USER) -> int:
     """Lưu 1 lần bị nhắc nhở sai tư thế vào bộ nhớ dài hạn."""
-    import time as _t
-    now = _t.time()
-    with _lock, _conn() as c:
-        cur = c.execute(
-            "INSERT INTO posture_logs(user_id, timestamp, yolo_errors, "
-            "posture_score, groq_advice_given, created_at) VALUES(?,?,?,?,?,?)",
-            (user_id, now, json.dumps(list(errors or []), ensure_ascii=False),
-             int(score), advice, datetime.fromtimestamp(now).isoformat())
-        )
-        return cur.lastrowid
+    _ensure()
+    now = time.time()
+    return storage.insert(
+        "INSERT INTO posture_logs(user_id, timestamp, yolo_errors, "
+        "posture_score, groq_advice_given, created_at) VALUES(?,?,?,?,?,?)",
+        (user_id, now, json.dumps(list(errors or []), ensure_ascii=False),
+         int(score), advice, datetime.fromtimestamp(now).isoformat()))
 
 
 def set_feedback(useful: bool, user_id: str = DEFAULT_USER) -> bool:
     """User bấm 'hữu ích'/'không hữu ích' → gắn feedback vào log gần nhất."""
-    with _lock, _conn() as c:
-        row = c.execute(
-            "SELECT id FROM posture_logs WHERE user_id=? AND user_feedback IS NULL "
-            "ORDER BY timestamp DESC LIMIT 1", (user_id,)
-        ).fetchone()
-        if not row:
-            return False
-        c.execute("UPDATE posture_logs SET user_feedback=? WHERE id=?",
-                  ("useful" if useful else "not_useful", row["id"]))
-        return True
+    _ensure()
+    rows = storage.query(
+        "SELECT id FROM posture_logs WHERE user_id=? AND user_feedback IS NULL "
+        "ORDER BY timestamp DESC LIMIT 1", (user_id,))
+    if not rows:
+        return False
+    storage.execute("UPDATE posture_logs SET user_feedback=? WHERE id=?",
+                    ("useful" if useful else "not_useful", rows[0]["id"]))
+    return True
 
 
 # ── Priority #1: Ngữ cảnh cho prompt GROQ ────────────────────────────────────
@@ -107,12 +105,10 @@ def get_sessions_for_prompt(n: int = 5, user_id: str = DEFAULT_USER) -> str:
     Tóm tắt N buổi (ngày) gần nhất → text block nhúng vào system prompt GROQ.
     Định dạng: '[2026-09-07] Lỗi thường gặp: gù lưng 3 lần... Điểm TB: 72/100.'
     """
-    with _lock, _conn() as c:
-        rows = c.execute(
-            "SELECT timestamp, yolo_errors, posture_score, groq_advice_given "
-            "FROM posture_logs WHERE user_id=? ORDER BY timestamp DESC LIMIT 500",
-            (user_id,)
-        ).fetchall()
+    _ensure()
+    rows = storage.query(
+        "SELECT timestamp, yolo_errors, posture_score, groq_advice_given "
+        "FROM posture_logs WHERE user_id=? ORDER BY timestamp DESC LIMIT 500", (user_id,))
 
     if not rows:
         return "Chưa có dữ liệu buổi tập trước."
@@ -141,15 +137,17 @@ def get_sessions_for_prompt(n: int = 5, user_id: str = DEFAULT_USER) -> str:
 
 
 # ── Priority #2: Thống kê 7 ngày cho báo cáo sức khỏe ────────────────────────
-def get_weekly_stats(days: int = 7, user_id: str = DEFAULT_USER) -> dict:
-    import time as _t
-    since = _t.time() - days * 86400
-    with _lock, _conn() as c:
-        rows = c.execute(
-            "SELECT timestamp, yolo_errors, posture_score, groq_advice_given, "
-            "user_feedback FROM posture_logs WHERE user_id=? AND timestamp>=? "
-            "ORDER BY timestamp ASC", (user_id, since)
-        ).fetchall()
+def get_weekly_stats(days: int = 7, user_id: str = DEFAULT_USER,
+                     since: float = None, until: float = None) -> dict:
+    """Thống kê các lần bị nhắc trong [since, until) (mặc định: `days` ngày gần nhất)."""
+    _ensure()
+    since = time.time() - days * 86400 if since is None else since
+    until = float("inf") if until is None else until
+    rows = storage.query(
+        "SELECT timestamp, yolo_errors, posture_score, groq_advice_given, "
+        "user_feedback FROM posture_logs WHERE user_id=? AND timestamp>=? "
+        "ORDER BY timestamp ASC", (user_id, since))
+    rows = [r for r in rows if r["timestamp"] < until]
 
     if not rows:
         return {"total_logs": 0}

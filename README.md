@@ -26,7 +26,11 @@ esp32_ai/
 │   ├── posture_algorithms.py    Thuật toán tư thế: chuẩn hoá theo cơ thể, bù camera nghiêng,
 │   │                            làm mượt One-Euro, hiệu chuẩn 3 giây, chấm điểm, hysteresis
 │   ├── camera_fsm.py            Máy trạng thái bật/tắt camera & cảnh báo (cảm biến → AI xác nhận → nhắc)
-│   ├── groq_chatbot.py          Trợ lý AI (Groq): trả lời tiếng Việt tự nhiên, xem ảnh, nhận giọng nói
+│   ├── groq_chatbot.py          Trợ lý AI (Groq): trả lời tiếng Việt tự nhiên, xem ảnh, nhận giọng nói;
+│   │                            vai GIA SƯ (dạy từng bước theo lớp, gợi ý trước khi cho đáp án, ra đề ôn tập)
+│   ├── learning.py              Hồ sơ người học, nhật ký học, thời gian ngồi theo ngày, BÁO CÁO TUẦN của
+│   │                            quan sát viên (tư thế + học tập + kế hoạch tuần tới)
+│   ├── storage.py               CSDL dùng chung: Neon Postgres (DATABASE_URL, lưu lâu dài) hoặc SQLite
 │   ├── deeptutor_client.py      Gia sư DeepTutor (tuỳ chọn, DEEPTUTOR_URL): câu hỏi học tập trong chat hỏi
 │   │                            DeepTutor qua WebSocket; giọng nói + câu hỏi tư thế dùng Groq; lỗi → Groq
 │   ├── deploy/deeptutor/        Bộ cài DeepTutor 24/24 trên Oracle Cloud Always Free (Docker + Caddy

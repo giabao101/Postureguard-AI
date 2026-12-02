@@ -53,6 +53,7 @@ try:
 except ImportError:
     pass
 
+import learning
 import posture_memory
 from api_common import create_common_router, sse_response
 from browser_engine import BrowserEngine, validate_keypoints
@@ -352,6 +353,14 @@ def _queue(dev: Device, cmd: str, **data):
         dev.commands.append({"cmd": cmd, **data, "ts": time.time()})
 
 
+async def _track_presence(user_id: str, person: bool, score, is_bad: bool, now: float):
+    """Thời gian ngồi + điểm theo ngày cho báo cáo tuần (gom trong bộ nhớ, ghi CSDL mỗi phút)."""
+    try:
+        await asyncio.to_thread(learning.presence.add, user_id, person, score, is_bad, now)
+    except Exception as e:
+        print(f"[Learning] ⚠️ {type(e).__name__}")
+
+
 # ── Hẹn giờ & xử lý action của FSM ───────────────────────────────────────────
 def _log_alert(dev_id: str, types: list, score: int, reason: str):
     try:
@@ -424,6 +433,7 @@ def _purge_idle_auto(now: float | None = None):
 @app.on_event("startup")
 def _startup():
     posture_memory.init_db()
+    learning.init_db()
     threading.Thread(target=_timer_loop, daemon=True, name="timer").start()
     if not DEVICE_TOKEN:
         print("⚠️  Chưa đặt DEVICE_TOKEN — ESP32 (và PC Mini nếu dùng) sẽ bị từ chối.")
@@ -540,6 +550,9 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         dev.commands.clear()
         sd = dev.sensor if dev.sensor_fresh(now) else None
         sensor_ts = dev.sensor_seen if sd else None
+    st = str(stats.get("last_status") or "")
+    await _track_presence(dev.id, st in ("GOOD_POSTURE", "BAD_POSTURE"),
+                          (stats.get("last_metrics") or {}).get("posture_score"), st == "BAD_POSTURE", now)
     for a in body.get("alerts") or []:
         try:
             await asyncio.to_thread(posture_memory.log_posture_errors,
@@ -837,6 +850,7 @@ async def browser_pose(req: Request, dev: Device = Depends(require_device)):
         raise HTTPException(400, f"Dữ liệu tư thế không hợp lệ: {e}")
     result, actions = dev.engine.process_pose(kp, w, h, now=now)
     _handle_actions(dev, actions)
+    await _track_presence(dev.id, bool(result.get("person")), result.get("score"), bool(result.get("is_bad")), now)
     result.update(success=True, owner=True, camera_active=dev.engine.fsm.camera_active, viewers=dev.viewers())
     return result
 

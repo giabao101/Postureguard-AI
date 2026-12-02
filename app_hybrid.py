@@ -29,6 +29,7 @@ from posture_messages import WARNING_DEFAULTS
 from dashboard_html import DASHBOARD_HTML
 from api_common import create_common_router, sse_response
 import hardware
+import learning
 import posture_memory
 from notifications import start_notifier
 
@@ -512,6 +513,7 @@ app.include_router(create_common_router(lambda req: _chat_context(),
 @app.on_event("startup")
 def startup_event():
     posture_memory.init_db()
+    learning.init_db()
     start_notifier()
     for target, name in ((webcam_loop, "webcam"), (arduino_serial_loop, "arduino"),
                          (_voice_worker, "tts"), (_alert_worker, "alert"), (timer_check_loop, "timer")):

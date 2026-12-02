@@ -13,6 +13,8 @@ services:
         value: 3.11.9
       - key: GROQ_API_KEY
         sync: false          # điền tay trên Render (bí mật)
+      - key: DATABASE_URL
+        sync: false          # Neon Postgres (postgresql://…?sslmode=require) — giữ lịch sử, báo cáo tuần qua mỗi lần deploy
       - key: DEEPTUTOR_URL
         sync: false          # gia sư DeepTutor trên Oracle: https://<tên miền>/pg ; trống = chỉ dùng Groq
       - key: DEEPTUTOR_KEY

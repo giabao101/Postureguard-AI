@@ -12,4 +12,5 @@ fastapi>=0.110
 uvicorn[standard]>=0.29
 groq>=0.11.0
 websockets>=12          # trợ lý gia sư DeepTutor chạy cùng máy (tuỳ chọn, DEEPTUTOR_URL)
+psycopg[binary]>=3.2    # lưu chung CSDL Neon Postgres với bản web (tuỳ chọn, DATABASE_URL)
 langdetect>=1.0.9

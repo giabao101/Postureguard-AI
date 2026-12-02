@@ -13,6 +13,7 @@ bộ nhớ tư thế, dữ liệu wearable đều tách riêng theo máy.
 
 import asyncio
 import json
+import re
 import threading
 import time
 from typing import Callable
@@ -20,6 +21,7 @@ from typing import Callable
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
+import learning
 import posture_memory
 import voice_command
 import wake_engine
@@ -117,7 +119,8 @@ def create_common_router(get_context: Callable[[Request], dict],
             get_chat_response, user_msg, get_context(req),
             session_id=_sid(req, data.get("session_id")), image_data_url=image,
             memory_context=posture_memory.get_sessions_for_prompt(5, user_id=user),
-            wearable=get_wearable_snapshot(user), read_math=_truthy(data.get("read_math", False)))
+            wearable=get_wearable_snapshot(user), read_math=_truthy(data.get("read_math", False)),
+            user_id=user, mode=str(data.get("mode") or "auto") if data.get("mode") in ("auto", "tutor", "chat") else "auto")
         return {"success": True, "reply": reply, "reply_speech": speech}
 
     @router.post("/api/chat/reset")
@@ -223,6 +226,84 @@ def create_common_router(get_context: Callable[[Request], dict],
         from groq_chatbot import generate_health_report
         report = await asyncio.to_thread(generate_health_report, wk)
         return {"success": True, "stats": wk, "report": report}
+
+    # ── Gia sư: hồ sơ người học + ôn tập trắc nghiệm ──────────────────────────
+    @router.get("/api/learner")
+    async def learner_get(req: Request):
+        prof = await asyncio.to_thread(learning.get_profile, user_of(req))
+        return {"success": True, "profile": prof, "grades": learning.GRADES}
+
+    @router.post("/api/learner")
+    async def learner_set(req: Request):
+        try:
+            data = await req.json()
+        except Exception:
+            return {"success": False, "error": "Payload không hợp lệ"}
+        try:
+            prof = await asyncio.to_thread(learning.set_profile, user_of(req), data.get("grade"),
+                                           data.get("subjects"), data.get("goals"))
+        except ValueError as e:
+            return {"success": False, "error": str(e)}
+        return {"success": True, "profile": prof}
+
+    @router.post("/api/tutor/quiz")
+    async def tutor_quiz(req: Request):
+        """{"topic", "subject", "n"} → đề trắc nghiệm theo lớp của người học (có đáp án để chấm ngay)."""
+        try:
+            data = await req.json()
+        except Exception:
+            data = {}
+        from groq_chatbot import generate_quiz
+        quiz = await asyncio.to_thread(generate_quiz, str(data.get("topic") or ""), user_of(req),
+                                       data.get("n") or 5, str(data.get("subject") or ""))
+        if not quiz:
+            return {"success": False, "error": "Chưa tạo được đề, bạn thử lại hoặc đổi chủ đề nhé."}
+        return {"success": True, "quiz": quiz}
+
+    @router.post("/api/tutor/quiz/result")
+    async def tutor_quiz_result(req: Request):
+        """{"subject", "topic", "results": [true/false…]} → ghi nhật ký học (dùng cho báo cáo tuần)."""
+        try:
+            data = await req.json()
+        except Exception:
+            return {"success": False, "error": "Payload không hợp lệ"}
+        results = [bool(x) for x in (data.get("results") or [])][:20]
+        user = user_of(req)
+        for ok in results:
+            await asyncio.to_thread(learning.record_event, user, data.get("subject"), data.get("topic"), "quiz", ok)
+        return {"success": True, "correct": sum(results), "total": len(results)}
+
+    # ── Quan sát viên: báo cáo tuần ──────────────────────────────────────────
+    @router.get("/api/reports/weekly")
+    async def weekly_reports(req: Request, limit: int = 8):
+        """Danh sách báo cáo tuần; tuần trước chưa có mà có số liệu → quan sát viên tự viết."""
+        user = user_of(req)
+        try:
+            await asyncio.to_thread(learning.ensure_last_week, user)
+        except Exception as e:
+            print(f"[Observer] ⚠️ Không tự viết được báo cáo tuần trước: {type(e).__name__}")
+        reports = await asyncio.to_thread(learning.list_reports, user, max(1, min(30, limit)))
+        cur = learning.week_key()
+        return {"success": True, "reports": reports, "current_week": cur, "current_label": learning.week_label(cur),
+                "storage": learning.storage.backend_name()}
+
+    @router.post("/api/reports/weekly/generate")
+    async def weekly_generate(req: Request):
+        """{"week": "current" | "last" | "2026-W48"} → viết (lại) báo cáo tuần đó."""
+        try:
+            data = await req.json()
+        except Exception:
+            data = {}
+        cur = learning.week_key()
+        week = str(data.get("week") or "current")
+        if week == "current":
+            week = cur
+        elif week == "last":
+            week = learning.previous_week(cur)
+        elif not re.fullmatch(r"\d{4}-W\d{2}", week):
+            return {"success": False, "error": "Tuần không hợp lệ"}
+        rep = await asyncio.to_thread(learning.generate_report, user_of(req), week)
+        return {"success": True, "report": rep}
 
     @router.post("/api/wearable")
     async def wearable_push(req: Request):
