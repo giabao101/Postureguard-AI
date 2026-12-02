@@ -131,6 +131,8 @@ body.wake-banner-on #hero{padding-top:106px}
 .card:hover{border-color:rgba(0,229,255,.12);box-shadow:0 6px 24px rgba(0,0,0,.4)}
 .ch{padding:10px 15px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;min-height:38px}
 .cht{font:700 10px/1 var(--mono);letter-spacing:.07em;display:flex;align-items:center;gap:6px}
+.dt-open{font:700 11px/1 var(--mono);color:var(--c1);text-decoration:none;padding:6px 9px;border:1px solid rgba(0,229,255,.45);border-radius:999px;background:rgba(0,229,255,.08);white-space:nowrap}
+.dt-open:hover{background:rgba(0,229,255,.18)}
 .chs{font:11px/1 var(--mono);color:var(--txm)}
 /* GRID LAYOUTS */
 .g2{display:grid;gap:12px}
@@ -783,6 +785,8 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="ch chat-panel-hd">
       <span class="cht"><span class="chat-hd-ic">🤖</span>TRỢ LÝ AI <span id="chatProvider">(Groq)</span></span>
       <span style="display:flex;align-items:center;gap:8px">
+        <a id="dtOpen" class="dt-open" hidden target="_blank" rel="noopener noreferrer"
+           title="Mở gia sư DeepTutor đầy đủ: tài liệu của bạn, quiz, lộ trình học, giải bài từng bước">📚 Gia sư</a>
         <span class="chs"><span class="chat-status-dot"></span><span id="chat-status">Sẵn sàng</span></span>
         <span id="chatPanelClose" onclick="toggleChatPanel()" title="Đóng">✕</span>
       </span>
@@ -2254,7 +2258,10 @@ function _bounceChatBubble(){
   fetch('/api/assistant', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
     .then(function(d){
       var el = document.getElementById('chatProvider');
-      if(el && d && d.provider) el.textContent = d.provider === 'deeptutor' ? '(DeepTutor)' : '(Groq)';
+      if(el && d && d.provider) el.textContent = d.provider === 'deeptutor' ? '(DeepTutor + Groq)' : '(Groq)';
+      // Nút mở giao diện DeepTutor đầy đủ — chỉ nhận địa chỉ http(s)
+      var a = document.getElementById('dtOpen');
+      if(a && d && /^https?:\/\//i.test(d.web_url || '')){ a.href = d.web_url; a.hidden = false; }
     }).catch(function(){});
 })();
 function toggleChatPanel(){

@@ -14,9 +14,13 @@ services:
       - key: GROQ_API_KEY
         sync: false          # điền tay trên Render (bí mật)
       - key: DEEPTUTOR_URL
-        sync: false          # trợ lý gia sư DeepTutor: https://<tunnel tới cổng 8001>; trống = dùng Groq
+        sync: false          # gia sư DeepTutor trên Oracle: https://<tên miền>/pg ; trống = chỉ dùng Groq
+      - key: DEEPTUTOR_KEY
+        sync: false          # khoá bí mật do deploy/deeptutor/setup.sh in ra
+      - key: DEEPTUTOR_WEB_URL
+        sync: false          # https://<tên miền> — nút "📚 Gia sư" mở giao diện DeepTutor
       - key: DEEPTUTOR_TOKEN
-        sync: false          # token khi DeepTutor bật đăng nhập (bí mật, tuỳ chọn)
+        sync: false          # tuỳ chọn, khi DeepTutor bật đăng nhập riêng
       - key: DEVICE_TOKEN
         sync: false          # điền tay trên Render (bí mật)
       - key: GROQ_MODEL

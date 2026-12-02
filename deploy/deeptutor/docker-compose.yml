@@ -1,0 +1,36 @@
+# DeepTutor đầy đủ (giao diện + server + kho tri thức) chạy 24/24 trên máy chủ đám mây (Oracle Cloud
+# Always Free, Ubuntu ARM). Caddy đứng trước: tự cấp HTTPS, bắt đăng nhập cho giao diện, và mở một kênh
+# riêng /pg/ws cho PostureGuard (Render) khi có khoá bí mật. Chạy bằng setup.sh (tự sinh Caddyfile).
+services:
+  deeptutor:
+    image: ghcr.io/hkuds/deeptutor:1.7.4   # cố định phiên bản: DeepTutor đổi giao thức khá thường xuyên
+    container_name: deeptutor
+    restart: unless-stopped
+    volumes:
+      - deeptutor-data:/app/data           # cài đặt, tài liệu, phiên học, bộ nhớ — còn nguyên khi cập nhật
+    expose:
+      - "3782"                             # giao diện (chỉ trong mạng docker, KHÔNG mở ra Internet)
+      - "8001"                             # backend
+    networks: [dt]
+
+  caddy:
+    image: caddy:2
+    container_name: deeptutor-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data                   # chứng chỉ HTTPS
+      - caddy-config:/config
+    depends_on: [deeptutor]
+    networks: [dt]
+
+volumes:
+  deeptutor-data: {}
+  caddy-data: {}
+  caddy-config: {}
+
+networks:
+  dt: {}

@@ -27,8 +27,10 @@ esp32_ai/
 │   │                            làm mượt One-Euro, hiệu chuẩn 3 giây, chấm điểm, hysteresis
 │   ├── camera_fsm.py            Máy trạng thái bật/tắt camera & cảnh báo (cảm biến → AI xác nhận → nhắc)
 │   ├── groq_chatbot.py          Trợ lý AI (Groq): trả lời tiếng Việt tự nhiên, xem ảnh, nhận giọng nói
-│   ├── deeptutor_client.py      Gia sư DeepTutor (tuỳ chọn, DEEPTUTOR_URL): chat + giọng nói hỏi DeepTutor
-│   │                            qua WebSocket, lỗi/chậm → tự quay về Groq
+│   ├── deeptutor_client.py      Gia sư DeepTutor (tuỳ chọn, DEEPTUTOR_URL): câu hỏi học tập trong chat hỏi
+│   │                            DeepTutor qua WebSocket; giọng nói + câu hỏi tư thế dùng Groq; lỗi → Groq
+│   ├── deploy/deeptutor/        Bộ cài DeepTutor 24/24 trên Oracle Cloud Always Free (Docker + Caddy
+│   │                            HTTPS + đăng nhập) — hướng dẫn trong deploy/deeptutor/README.md
 │   ├── math_speech.py           Đọc công thức Toán/Lý/Hoá thành câu nói tiếng Việt
 │   ├── wake_engine.py           Từ khoá đánh thức ("Xin chào", "Trợ lý ơi") + hội thoại rảnh tay
 │   ├── voice_command.py         Lớp tương thích cho API giọng nói cũ

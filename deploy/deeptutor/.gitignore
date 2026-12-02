@@ -1,0 +1,4 @@
+# Sinh ra trên máy chủ bởi setup.sh — chứa khoá / mật khẩu, KHÔNG commit
+.pg_key
+.basic_auth
+Caddyfile

@@ -94,8 +94,9 @@ def create_common_router(get_context: Callable[[Request], dict],
 
     @router.get("/api/assistant")
     async def assistant_endpoint(check: int = 0):
-        """Trợ lý đang dùng: {"provider": "deeptutor"|"groq"}; ?check=1 thử kết nối DeepTutor."""
-        out = {"success": True, "provider": assistant_provider()}
+        """Trợ lý đang dùng: {"provider": "deeptutor"|"groq", "web_url"}; ?check=1 thử kết nối DeepTutor."""
+        out = {"success": True, "provider": assistant_provider(), "web_url": deeptutor_client.web_url(),
+               "voice_provider": "deeptutor" if deeptutor_client.voice_enabled() else "groq"}
         if check:
             out["deeptutor"] = await asyncio.to_thread(deeptutor_client.status)
         return out

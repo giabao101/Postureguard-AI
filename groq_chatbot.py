@@ -513,6 +513,20 @@ MAX_HISTORY_TURNS = _history.max_turns
 
 
 _POSTURE_WORDS = re.compile(r"tư thế|ngồi|lưng|cổ|vai|điểm|posture|gù|nghiêng|camera|cảnh báo", re.I)
+# Câu hỏi về CHÍNH hệ thống / tư thế của người dùng → Groq (có số liệu realtime, trả lời nhanh).
+# Hẹp hơn _POSTURE_WORDS để câu học tập ("điểm A", "góc nghiêng của mặt phẳng") vẫn sang gia sư.
+_POSTURE_ROUTE = re.compile(
+    r"tư thế|ngồi (thẳng|sai|đúng|lệch|gù|lâu|nghiêng)|gù lưng|đau (lưng|cổ|vai)|mỏi (cổ|vai|lưng|mắt)|"
+    r"cột sống|posture|cảnh báo|camera|buzzer|cảm biến|hẹn giờ|nghỉ giải lao|báo cáo sức kho", re.I)
+
+
+def _route_to_deeptutor(user_message: str, voice: bool) -> bool:
+    """Kết hợp: DeepTutor cho câu hỏi học tập; Groq cho giọng nói (nhanh) và câu hỏi về tư thế."""
+    if not deeptutor_client.enabled():
+        return False
+    if voice and not deeptutor_client.voice_enabled():
+        return False
+    return not _POSTURE_ROUTE.search(user_message or "")
 
 
 def _posture_hint(context: dict, user_message: str) -> str:
@@ -599,8 +613,8 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
                 last_err, last_model = e, model
                 print(f"[GroqChat] ❌ Model ảnh '{model}' lỗi: {type(e).__name__}")
     else:
-        # DeepTutor (gia sư) trước; tắt / lỗi / quá lâu → dùng Groq như cũ
-        if deeptutor_client.enabled():
+        # Câu hỏi học tập → DeepTutor (gia sư) trước; tắt / lỗi / quá lâu → dùng Groq như cũ
+        if _route_to_deeptutor(user_message, voice):
             try:
                 reply_raw = deeptutor_client.ask(user_message, session_id, language=user_lang, voice=voice,
                                                  context_hint=_posture_hint(context, user_message))

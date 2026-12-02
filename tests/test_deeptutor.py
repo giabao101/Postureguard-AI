@@ -50,6 +50,7 @@ class FakeDeepTutor:
 
     def _serve(self, ws):
         self.path = ws.request.path
+        self.headers = ws.request.headers          # Headers: tra cứu không phân biệt hoa thường
         for raw in ws:
             msg = json.loads(raw)
             self.received.append(msg)
@@ -82,7 +83,8 @@ class FakeDeepTutor:
 
 
 def env(**kw):
-    base = {"DEEPTUTOR_URL": "", "DEEPTUTOR_TOKEN": "", "DEEPTUTOR_TIMEOUT": "10", "DEEPTUTOR_VOICE_TIMEOUT": "5"}
+    base = {"DEEPTUTOR_URL": "", "DEEPTUTOR_TOKEN": "", "DEEPTUTOR_KEY": "", "DEEPTUTOR_WEB_URL": "",
+            "DEEPTUTOR_VOICE": "0", "DEEPTUTOR_TIMEOUT": "10", "DEEPTUTOR_VOICE_TIMEOUT": "5"}
     base.update(kw)
     return mock.patch.dict(os.environ, base)
 
@@ -152,6 +154,15 @@ class TestGiaoThuc(unittest.TestCase):
             dt.ask("x?", "a")
         self.assertEqual(st, {"enabled": True, "reachable": True})
         self.assertEqual(self.srv.path, "/ws?token=bi-mat")
+        self.assertNotIn("X-PostureGuard-Key", self.srv.headers)
+
+    def test_khoa_caddy_gui_trong_header(self):
+        """Bộ cài Oracle: Caddy chỉ mở /pg/ws khi header X-PostureGuard-Key đúng khoá."""
+        with env(DEEPTUTOR_URL=self.srv.url + "/pg", DEEPTUTOR_KEY="khoa-bi-mat"):
+            self.assertEqual(dt.status(), {"enabled": True, "reachable": True})
+            dt.ask("x?", "a")
+        self.assertEqual(self.srv.path, "/pg/ws")
+        self.assertEqual(self.srv.headers.get("X-PostureGuard-Key"), "khoa-bi-mat")
         with env():
             self.assertEqual(dt.status(), {"enabled": False, "reachable": False})
 
@@ -184,13 +195,44 @@ class TestTichHopChat(unittest.TestCase):
         self.assertEqual(self.groq_calls, [])
         self.assertNotIn("PostureGuard", self.srv.received[0]["content"])   # câu không liên quan tư thế
 
-    def test_cau_hoi_tu_the_kem_so_lieu(self):
+    def test_cau_hoi_tu_the_di_groq(self):
+        """Kết hợp: hỏi về tư thế / hệ thống → Groq (có số liệu realtime, nhanh), không sang gia sư."""
         with env(DEEPTUTOR_URL=self.srv.url):
-            gc.get_chat_response("Tư thế của tôi thế nào?", {"posture_score": 72, "status": "BAD_POSTURE",
-                                                             "reason": "Thân người nghiêng sang trái"})
+            for q in ("Tư thế của tôi thế nào?", "Sao tôi hay đau lưng khi ngồi lâu?", "Tắt cảnh báo giúp tôi"):
+                gc.get_chat_response(q, {"posture_score": 72})
+        self.assertEqual(self.srv.received, [])
+        self.assertEqual(len(self.groq_calls), 3)
+
+    def test_cau_hoc_tap_co_chu_giong_tu_the_van_sang_gia_su(self):
+        with env(DEEPTUTOR_URL=self.srv.url):
+            gc.get_chat_response("Tìm toạ độ điểm A, góc nghiêng của đường thẳng d", {})
+        self.assertEqual(len(self.srv.received), 1)
+
+    def test_dang_ngoi_sai_hoi_hoc_tap_kem_so_lieu(self):
+        with env(DEEPTUTOR_URL=self.srv.url):
+            gc.get_chat_response("Giải phương trình x^2 - 4 = 0", {"posture_score": 72, "status": "BAD_POSTURE",
+                                                                   "reason": "Thân người nghiêng sang trái"})
         sent = self.srv.received[0]["content"]
         self.assertIn("72/100", sent)
         self.assertIn("nghiêng sang trái", sent)
+
+    def test_giong_noi_mac_dinh_dung_groq(self):
+        with env(DEEPTUTOR_URL=self.srv.url):
+            gc.get_chat_response("Giải thích đạo hàm", {}, voice=True)
+            self.assertFalse(dt.voice_enabled())
+        self.assertEqual(self.srv.received, [])
+        self.assertTrue(self.groq_calls)
+
+    def test_nut_gia_su_va_api(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        import api_common
+        app = FastAPI()
+        app.include_router(api_common.create_common_router(lambda r: {}, lambda r, a, d: None))
+        with env(DEEPTUTOR_URL=self.srv.url + "/pg", DEEPTUTOR_KEY="k", DEEPTUTOR_WEB_URL="https://1-2-3-4.sslip.io/"):
+            d = TestClient(app).get("/api/assistant").json()
+        self.assertEqual((d["provider"], d["voice_provider"], d["web_url"]),
+                         ("deeptutor", "groq", "https://1-2-3-4.sslip.io"))
 
     def test_deeptutor_tat_thi_dung_groq(self):
         with env(DEEPTUTOR_URL="http://127.0.0.1:1"):
@@ -213,7 +255,7 @@ class TestTichHopChat(unittest.TestCase):
 
     def test_giong_noi_rut_gon(self):
         long = ". ".join(f"Câu số {i} giải thích thêm về đạo hàm và ứng dụng của nó" for i in range(12)) + "."
-        with mock.patch.object(dt, "ask", return_value=long), env(DEEPTUTOR_URL=self.srv.url):
+        with mock.patch.object(dt, "ask", return_value=long), env(DEEPTUTOR_URL=self.srv.url, DEEPTUTOR_VOICE="1"):
             reply, speech = gc.get_chat_response("Giảng kỹ về đạo hàm", {}, voice=True)
         self.assertGreater(len(reply), len(speech))
         self.assertLessEqual(len(speech), gc.VOICE_MAX_CHARS + 1)

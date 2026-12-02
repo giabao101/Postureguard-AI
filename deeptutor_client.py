@@ -14,8 +14,12 @@ Câu trả lời = nội dung sự kiện "result" (nếu có), nếu không th�
 Mỗi phiên chat của web (session_id của PostureGuard) gắn với MỘT phiên DeepTutor → hỏi tiếp vẫn nhớ.
 
 Cấu hình (.env / biến môi trường Render, KHÔNG hardcode):
-  DEEPTUTOR_URL       http://127.0.0.1:8001 (PC chạy DeepTutor) hoặc https://<tunnel> — trống = tắt
+  DEEPTUTOR_URL       https://<máy chủ>/pg (bộ cài deploy/deeptutor: Caddy mở /pg/ws khi có khoá)
+                      hoặc http://127.0.0.1:8001 (cùng máy) — trống = tắt, chỉ dùng Groq
+  DEEPTUTOR_KEY       khoá bí mật gửi trong header X-PostureGuard-Key (Caddy chặn nếu sai/thiếu)
   DEEPTUTOR_TOKEN     tuỳ chọn: token đăng nhập khi DeepTutor bật xác thực (gửi ?token=)
+  DEEPTUTOR_WEB_URL   địa chỉ giao diện DeepTutor đầy đủ (nút "Gia sư DeepTutor" trên dashboard)
+  DEEPTUTOR_VOICE     1 = giọng nói cũng hỏi DeepTutor (mặc định 0: giọng nói dùng Groq cho nhanh)
   DEEPTUTOR_TIMEOUT   giây chờ câu trả lời chat (mặc định 60); giọng nói dùng DEEPTUTOR_VOICE_TIMEOUT (25)
   DEEPTUTOR_CAPABILITY mặc định "chat"
 Không log nội dung câu hỏi / câu trả lời ở mức INFO.
@@ -52,6 +56,9 @@ def config() -> dict:
     return {
         "url": _env("DEEPTUTOR_URL").rstrip("/"),
         "token": _env("DEEPTUTOR_TOKEN"),
+        "key": _env("DEEPTUTOR_KEY"),
+        "web_url": _env("DEEPTUTOR_WEB_URL").rstrip("/"),
+        "voice": _env("DEEPTUTOR_VOICE", "0") in ("1", "true", "yes", "on"),
         "timeout": num("DEEPTUTOR_TIMEOUT", 60),
         "voice_timeout": num("DEEPTUTOR_VOICE_TIMEOUT", 25),
         "capability": _env("DEEPTUTOR_CAPABILITY", "chat") or "chat",
@@ -60,6 +67,16 @@ def config() -> dict:
 
 def enabled() -> bool:
     return bool(config()["url"])
+
+
+def voice_enabled() -> bool:
+    """Giọng nói có hỏi DeepTutor không (mặc định KHÔNG: Groq trả lời nhanh hơn nhiều)."""
+    cfg = config()
+    return bool(cfg["url"]) and cfg["voice"]
+
+
+def web_url() -> str:
+    return config()["web_url"]
 
 
 def ws_url(base: str, token: str = "") -> str:
@@ -112,19 +129,27 @@ def reset_session(key: str):
     _sessions.reset(key)
 
 
-def _connect(url: str, timeout: float):
+KEY_HEADER = "X-PostureGuard-Key"
+
+
+def _headers(cfg: dict) -> dict:
+    return {KEY_HEADER: cfg["key"]} if cfg.get("key") else {}
+
+
+def _connect(url: str, timeout: float, headers: dict | None = None):
     from websockets.sync.client import connect          # import muộn: test offline không cần mạng
-    return connect(url, open_timeout=min(10.0, timeout), close_timeout=2, max_size=8 * 1024 * 1024)
+    return connect(url, open_timeout=min(10.0, timeout), close_timeout=2, max_size=8 * 1024 * 1024,
+                   additional_headers=headers or None)
 
 
-def _run_turn(url: str, payload: dict, timeout: float, connect=None) -> tuple[str, str]:
+def _run_turn(url: str, payload: dict, timeout: float, connect=None, headers=None) -> tuple[str, str]:
     """Gửi một lượt, chờ tới "done". Trả về (câu trả lời, session_id DeepTutor)."""
     deadline = time.monotonic() + timeout
     connect = connect or _connect
     pieces: list[str] = []
     result_text, session_id = "", payload.get("session_id") or ""
     try:
-        conn = connect(url, timeout)
+        conn = connect(url, timeout, headers)
     except Exception as e:                               # tắt máy, sai địa chỉ, tunnel chết…
         raise DeepTutorError(f"Không kết nối được DeepTutor ({type(e).__name__})") from e
     with conn as ws:
@@ -196,7 +221,7 @@ def ask(question: str, session_key: str = "default", *, language: str = "vi", vo
     sid = _sessions.get(session_key)
     t0 = time.monotonic()
     try:
-        text, new_sid = _run_turn(url, payload(sid), timeout, connect)
+        text, new_sid = _run_turn(url, payload(sid), timeout, connect, _headers(cfg))
     except DeepTutorError:
         if not sid:
             raise
@@ -205,7 +230,7 @@ def ask(question: str, session_key: str = "default", *, language: str = "vi", vo
         left = timeout - (time.monotonic() - t0)
         if left < 3:
             raise
-        text, new_sid = _run_turn(url, payload(None), left, connect)
+        text, new_sid = _run_turn(url, payload(None), left, connect, _headers(cfg))
     if new_sid:
         _sessions.set(session_key, new_sid)
     return text
@@ -217,7 +242,7 @@ def status(connect=None) -> dict:
     if not cfg["url"]:
         return {"enabled": False, "reachable": False}
     try:
-        with (connect or _connect)(ws_url(cfg["url"], cfg["token"]), 6.0) as ws:
+        with (connect or _connect)(ws_url(cfg["url"], cfg["token"]), 6.0, _headers(cfg)) as ws:
             ws.send(json.dumps({"type": "ping", "protocol_version": PROTOCOL_VERSION}))
             ev = json.loads(ws.recv(timeout=6.0))
             ok = isinstance(ev, dict) and ev.get("type") == "pong"
