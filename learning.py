@@ -78,6 +78,14 @@ def init_db():
             score_sum DOUBLE PRECISION NOT NULL DEFAULT 0, bad_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
             PRIMARY KEY(user_id, day))""")
     storage.ddl(
+        """CREATE TABLE IF NOT EXISTS answer_feedback(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, ts REAL NOT NULL, useful INTEGER NOT NULL,
+            kind TEXT, subject TEXT, topic TEXT)""",
+        """CREATE TABLE IF NOT EXISTS answer_feedback(
+            id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, ts DOUBLE PRECISION NOT NULL, useful INTEGER NOT NULL,
+            kind TEXT, subject TEXT, topic TEXT)""")
+    storage.execute("CREATE INDEX IF NOT EXISTS idx_fb_user_ts ON answer_feedback(user_id, ts)")
+    storage.ddl(
         """CREATE TABLE IF NOT EXISTS weekly_reports(
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, week TEXT NOT NULL,
             created_at REAL NOT NULL, report TEXT NOT NULL, stats TEXT NOT NULL, UNIQUE(user_id, week))""",
@@ -144,7 +152,7 @@ def learning_context(user_id: str, days: int = 14) -> str:
     now = time.time()
     ev = study_events(user_id, now - days * 86400, now + 1)
     if not ev:
-        return "Chưa có lịch sử học."
+        return "Chưa có lịch sử học." + _feedback_hint(user_id, now - days * 86400, now + 1)
     recent = list(dict.fromkeys(f"{e['subject']}: {e['topic']}" for e in reversed(ev)))[:4]
     wrong = Counter(f"{e['subject']}: {e['topic']}" for e in ev if e["correct"] == 0)
     graded = [e for e in ev if e["correct"] is not None]
@@ -154,7 +162,38 @@ def learning_context(user_id: str, days: int = 14) -> str:
     if graded:
         ok = sum(1 for e in graded if e["correct"] == 1)
         parts.append(f"Tỉ lệ đúng {days} ngày qua: {ok}/{len(graded)}.")
-    return " ".join(parts)
+    return " ".join(parts) + _feedback_hint(user_id, now - days * 86400, now + 1)
+
+
+def _feedback_hint(user_id: str, since: float, until: float) -> str:
+    """Học sinh bấm 👎 câu giảng của gia sư → nhắc gia sư giảng chậm hơn ở các chủ đề đó."""
+    bad = [r for r in feedback_rows(user_id, since, until) if r["kind"] == "tutor" and not r["useful"]]
+    if not bad:
+        return ""
+    topics = list(dict.fromkeys(f"{r['subject']}: {r['topic']}" for r in reversed(bad) if r["subject"]))[:3]
+    where = f" (chủ đề: {'; '.join(topics)})" if topics else ""
+    return (f" Học sinh đã đánh giá {len(bad)} lời giảng gần đây là CHƯA HỮU ÍCH{where} → giảng chậm hơn, "
+            "chia nhỏ bước, thêm ví dụ cụ thể và hỏi lại xem đã hiểu chưa.")
+
+
+FEEDBACK_KINDS = {"tutor", "chat", "report"}
+
+
+def record_feedback(user_id: str, useful: bool, kind: str = "chat", subject: str = "", topic: str = "",
+                    ts: float = None) -> int:
+    """👍/👎 dưới một câu trả lời của AI (gia sư / trò chuyện / báo cáo). Không lưu nội dung câu trả lời."""
+    _ensure()
+    kind = kind if kind in FEEDBACK_KINDS else "chat"
+    return storage.insert(
+        "INSERT INTO answer_feedback(user_id, ts, useful, kind, subject, topic) VALUES(?,?,?,?,?,?)",
+        (user_id, time.time() if ts is None else ts, 1 if useful else 0, kind, _clean(subject, 40), _clean(topic)))
+
+
+def feedback_rows(user_id: str, since: float, until: float) -> list[dict]:
+    _ensure()
+    rows = storage.query("SELECT ts, useful, kind, subject, topic FROM answer_feedback WHERE user_id=? AND ts>=? "
+                         "ORDER BY ts ASC", (user_id, since))
+    return [r for r in rows if r["ts"] < until]
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -313,6 +352,7 @@ def week_stats(user_id: str, key: str) -> dict:
     strong = sorted(((t, c, n) for t, (c, n) in graded.items() if n >= 2 and c / n >= 0.8), key=lambda x: -x[2])
     study_days = sorted({local_day(e["ts"]) for e in ev})
     quiz = [e for e in ev if e["kind"] == "quiz"]
+    fb = feedback_rows(user_id, since, until)
     return {
         "week": key, "label": week_label(key),
         "posture": {"present_minutes": present_min, "avg_score": avg,
@@ -323,6 +363,7 @@ def week_stats(user_id: str, key: str) -> dict:
                   "quiz_total": len(quiz), "quiz_correct": sum(1 for e in quiz if e["correct"] == 1),
                   "weak": [{"topic": t, "correct": c, "total": n} for t, c, n in weak[:4]],
                   "strong": [{"topic": t, "correct": c, "total": n} for t, c, n in strong[:3]]},
+        "feedback": {"useful": sum(1 for r in fb if r["useful"]), "not_useful": sum(1 for r in fb if not r["useful"])},
     }
 
 
@@ -365,6 +406,9 @@ def _stats_text(stats: dict) -> str:
         lines.append(f"- Ôn tập trắc nghiệm: đúng {s['quiz_correct']}/{s['quiz_total']} câu.")
     if s["weak"]:
         lines.append("- Chủ đề còn yếu: " + "; ".join(f"{w['topic']} ({w['correct']}/{w['total']})" for w in s["weak"]) + ".")
+    fbk = stats.get("feedback") or {}
+    if fbk.get("useful") or fbk.get("not_useful"):
+        lines.append(f"- Đánh giá câu trả lời của trợ lý: {fbk.get('useful', 0)} hữu ích, {fbk.get('not_useful', 0)} chưa hữu ích.")
     if s["strong"]:
         lines.append("- Chủ đề vững: " + "; ".join(f"{w['topic']} ({w['correct']}/{w['total']})" for w in s["strong"]) + ".")
     return "\n".join(lines)

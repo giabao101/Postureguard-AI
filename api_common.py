@@ -121,7 +121,9 @@ def create_common_router(get_context: Callable[[Request], dict],
             memory_context=posture_memory.get_sessions_for_prompt(5, user_id=user),
             wearable=get_wearable_snapshot(user), read_math=_truthy(data.get("read_math", False)),
             user_id=user, mode=str(data.get("mode") or "auto") if data.get("mode") in ("auto", "tutor", "chat") else "auto")
-        return {"success": True, "reply": reply, "reply_speech": speech}
+        from groq_chatbot import last_turn
+        return {"success": True, "reply": reply, "reply_speech": speech,
+                "turn": last_turn(_sid(req, data.get("session_id")))}
 
     @router.post("/api/chat/reset")
     async def chat_reset_endpoint(req: Request):
@@ -216,7 +218,16 @@ def create_common_router(get_context: Callable[[Request], dict],
             data = await req.json()
         except Exception:
             data = {}
-        return {"success": posture_memory.set_feedback(bool(data.get("useful")), user_id=user_of(req))}
+        # 👍/👎 gắn với CHÍNH câu trả lời (gia sư / trò chuyện / báo cáo) — trước đây gắn vào lần nhắc tư thế
+        # gần nhất nên không có lần nhắc nào là báo "Chưa có log".
+        user, useful = user_of(req), bool(data.get("useful"))
+        try:
+            await asyncio.to_thread(learning.record_feedback, user, useful, str(data.get("kind") or "chat"),
+                                    str(data.get("subject") or ""), str(data.get("topic") or ""))
+        except Exception as e:
+            print(f"[Feedback] ⚠️ Không lưu được đánh giá: {type(e).__name__}")
+            return {"success": False, "error": "Không lưu được đánh giá, thử lại sau nhé."}
+        return {"success": True}
 
     @router.get("/api/health/report")
     async def health_report_endpoint(req: Request):

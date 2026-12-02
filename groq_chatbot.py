@@ -660,6 +660,14 @@ def _use_tutor(mode: str, session_id: str, user_message: str, now: float) -> boo
     return last is not None and now - last <= TUTOR_SESSION_SEC
 
 
+_last_turn: dict = {}              # session → {"kind", "subject", "topic"} của câu trả lời gần nhất (cho 👍/👎)
+
+
+def last_turn(session_id: str) -> dict:
+    with _tutor_lock:
+        return dict(_last_turn.get(session_id) or {"kind": "chat", "subject": "", "topic": ""})
+
+
 def _mark_tutor(session_id: str, now: float):
     with _tutor_lock:
         _tutor_sessions[session_id] = now
@@ -752,6 +760,7 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
         reply_display = reply_speech = err
     else:
         reply_raw = _strip_think_tags(reply_raw)
+        meta = None
         if tutor and not via_deeptutor:
             import learning
             reply_raw, meta = learning.split_meta(reply_raw)     # thẻ META → nhật ký học, không hiện ra
@@ -767,6 +776,12 @@ def get_chat_response(user_message: str, context: dict, session_id: str = "defau
         reply_speech = to_speech(reply_raw, read_math=read_math)
         if voice:
             reply_speech = _short_for_voice(reply_speech)
+        with _tutor_lock:
+            _last_turn[session_id] = {"kind": "tutor" if (tutor or via_deeptutor) else "chat",
+                                      "subject": str((meta or {}).get("subject") or "")[:40],
+                                      "topic": str((meta or {}).get("topic") or "")[:80]}
+            if len(_last_turn) > 500:
+                _last_turn.pop(next(iter(_last_turn)))
 
     if is_image_only:
         hist_prompt = "[Đã gửi ảnh]"

@@ -2200,7 +2200,8 @@ function _openChatPanelWithBounce(){
   if(log) log.scrollTop = log.scrollHeight;
 }
 
-function addChatBubble(text, who, imageDataUrl){
+/** fb: {kind:'tutor'|'chat'|'report', subject, topic} → hiện 👍/👎 (chỉ cho câu trả lời của AI). */
+function addChatBubble(text, who, imageDataUrl, fb){
   var log = document.getElementById('chat-log');
   if(!log) return;
   var isUser = (who === 'user');
@@ -2250,12 +2251,15 @@ function addChatBubble(text, who, imageDataUrl){
   col.appendChild(bubble);
   col.appendChild(time);
   // ── Priority #1: feedback cho lờ i khuyên của AI ──
-  if(!isUser){
-    var fb=document.createElement('div');
-    fb.className='chat-fb';
-    fb.innerHTML='<span class="chat-fb-btn" onclick="sendFeedback(this,true)" title="Lờ i khuyên này hữu ích">👍 Hữu ích</span>'
-                +'<span class="chat-fb-btn" onclick="sendFeedback(this,false)" title="Lờ i khuyên này chưa hữu ích">👎</span>';
-    col.appendChild(fb);
+  if(!isUser && fb){
+    var fbx=document.createElement('div');
+    fbx.className='chat-fb';
+    fbx.dataset.kind = fb.kind || 'chat';
+    fbx.dataset.subject = fb.subject || '';
+    fbx.dataset.topic = fb.topic || '';
+    fbx.innerHTML='<span class="chat-fb-btn" onclick="sendFeedback(this,true)" title="Câu trả lời này hữu ích">👍 Hữu ích</span>'
+                +'<span class="chat-fb-btn" onclick="sendFeedback(this,false)" title="Câu trả lời này chưa hữu ích">👎</span>';
+    col.appendChild(fbx);
   }
   row.appendChild(av);
   row.appendChild(col);
@@ -2449,7 +2453,7 @@ function sendChat(){
     }
     var reply = d.success ? _cleanText(d.reply) : ('Lỗi: ' + (d.error || 'không rõ'));
     var replySpeech = d.success ? _cleanText(d.reply_speech || d.reply) : reply;
-    addChatBubble(reply, 'bot');
+    addChatBubble(reply, 'bot', null, d.success ? (d.turn || {kind: 'chat'}) : null);
     speakMixed(replySpeech);
   })
   .catch(function(e){
@@ -2653,17 +2657,22 @@ function _detectVoiceCommand(text){
 
 /* ── Priority #1: Gửi feedback lưu vào bộ nhớ dài hạn ── */
 function sendFeedback(el, useful){
-  fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({useful:useful})})
+  var box = el.parentElement, ds = box.dataset;
+  if(ds.sent) return;
+  ds.sent = '1';
+  fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+    body:JSON.stringify({useful:useful, kind:ds.kind||'chat', subject:ds.subject||'', topic:ds.topic||''})})
   .then(function(r){return r.json();})
   .then(function(d){
     if(d.success){
-      el.parentElement.innerHTML=useful?'✅ Cảm ơn góp ý của bạn!':'📝 Đã ghi nhận, AI sẽ cải thiện!';
+      box.textContent = useful ? '✅ Cảm ơn góp ý của bạn!'
+        : (ds.kind === 'tutor' ? '📝 Đã ghi nhận — lần sau gia sư sẽ giảng chậm và kỹ hơn ở chủ đề này.' : '📝 Đã ghi nhận, AI sẽ cải thiện!');
     }else{
-      el.parentElement.innerHTML='⚠️ Chưa có log nào để gắn feedback';
+      delete ds.sent;
+      box.textContent = '⚠️ ' + (d.error || 'Chưa lưu được, thử lại sau nhé.');
     }
   })
-  .catch(function(){});
+  .catch(function(){ delete ds.sent; });
 }
 
 /* ── GIA SƯ: chế độ, ôn tập trắc nghiệm ─────────────────────────────────── */
@@ -2830,7 +2839,7 @@ function askWeeklyReport(){
       hideTyping(); sv('chat-status', 'Sẵn sàng');
       var rep = x && x.report && x.report.report;
       if(!rep){ addChatBubble('⚠️ Chưa có dữ liệu để viết báo cáo tuần. Hãy học cùng gia sư và bật camera theo dõi tư thế nhé!', 'bot'); return; }
-      addChatBubble('📈 BÁO CÁO TUẦN — ' + (x.report.label || '') + '\n\n' + rep, 'bot');
+      addChatBubble('📈 BÁO CÁO TUẦN — ' + (x.report.label || '') + '\n\n' + rep, 'bot', null, {kind: 'report'});
       var first = rep.split(/\n\s*\n/).slice(0, 2).join(' ');
       speakVI('Đây là báo cáo tuần của bạn. ' + first);
     });
@@ -2972,7 +2981,7 @@ function askHealthReport(){
   .then(function(d){
     hideTyping(); sv('chat-status','Sẵn sàng');
     if(d.success && d.report){
-      addChatBubble('📈 BÁO CÁO SỨC KHỎE 7 NGÀY\n\n'+d.report,'bot');
+      addChatBubble('📈 BÁO CÁO SỨC KHỎE 7 NGÀY\n\n'+d.report,'bot',null,{kind:'report'});
       speakMixed('Đây là báo cáo sức khỏe 7 ngày của bạn. '+d.report);
     }else{
       addChatBubble('⚠️ Chưa có đủ dữ liệu trong 7 ngày qua. Hãy tiếp tục sử dụng để AI học được thói quen của bạn nhé!','bot');

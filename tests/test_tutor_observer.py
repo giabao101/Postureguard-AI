@@ -249,6 +249,39 @@ class TestAPI(_TempDB):
         self.assertIn("GIA SƯ", m.call_args[0][1][0]["content"])
 
 
+class TestDanhGiaCauTraLoi(TestAPI):
+    """Lỗi cũ: 👍/👎 gắn vào lần nhắc tư thế gần nhất → chưa bị nhắc lần nào thì "Chưa có log nào để gắn feedback"."""
+
+    def test_danh_gia_khi_chua_co_lan_nhac_nao(self):
+        d = self.c.post("/api/feedback", json={"useful": True, "kind": "chat"}).json()
+        self.assertTrue(d["success"])
+        rows = learning.feedback_rows("may-test", 0, time.time() + 5)
+        self.assertEqual([(r["useful"], r["kind"]) for r in rows], [(1, "chat")])
+
+    def test_che_gia_su_thi_lan_sau_giang_cham_hon(self):
+        self.c.post("/api/feedback", json={"useful": False, "kind": "tutor", "subject": "Toán", "topic": "Tích phân"})
+        ctx = learning.learning_context("may-test")
+        self.assertIn("CHƯA HỮU ÍCH", ctx)
+        self.assertIn("Toán: Tích phân", ctx)
+        self.assertIn("Tích phân", gc._build_tutor_prompt({}, "may-test", voice=False))
+
+    def test_chat_tra_ve_loai_cau_tra_loi(self):
+        meta = '\n<<META {"subject":"Toán","topic":"Tích phân","kind":"concept","correct":null}>>'
+        with mock.patch.object(gc, "_chat_once", return_value="Tích phân là diện tích." + meta):
+            d = self.c.post("/api/chat", json={"message": "Giảng giúp mình tích phân", "session_id": "x"}).json()
+        self.assertEqual(d["turn"], {"kind": "tutor", "subject": "Toán", "topic": "Tích phân"})
+        with mock.patch.object(gc, "_chat_once", return_value="Chào bạn!"):
+            d = self.c.post("/api/chat", json={"message": "Chào", "session_id": "y"}).json()
+        self.assertEqual(d["turn"]["kind"], "chat")
+
+    def test_bao_cao_tuan_dem_danh_gia(self):
+        for ok in (True, True, False):
+            learning.record_feedback("may-test", ok, "chat")
+        st = learning.week_stats("may-test", learning.week_key())
+        self.assertEqual(st["feedback"], {"useful": 2, "not_useful": 1})
+        self.assertIn("2 hữu ích, 1 chưa hữu ích", learning._stats_text(st))
+
+
 class TestPostgresSQL(unittest.TestCase):
     """Bản Postgres (Neon) không chạy được offline — kiểm tra phần đổi câu SQL và nhận diện cấu hình."""
 
