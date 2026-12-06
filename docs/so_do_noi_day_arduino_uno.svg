@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1110" width="1680" height="1110">
+<rect width="1680" height="1110" fill="#0b1626"/>
+<text x="40" y="52" font-size="28" fill="#e8f4ff" font-weight="800" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">SƠ ĐỒ NỐI DÂY — ARDUINO UNO (BẢN THỬ) + HC-SR04 + 2 IR + BUZZER</text>
+<text x="40" y="82" font-size="16" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">PostureGuard AI · firmware arduino_posture_buzzer_d9.ino v14.1 · Uno cắm USB vào PC Mini (cấp nguồn + Serial 9600)</text>
+<rect x="520" y="300" width="660" height="340" rx="18" fill="#00737b" stroke="#3fc1c9" stroke-width="3"/>
+<rect x="486" y="340" width="90" height="70" rx="6" fill="#c3ccd6" stroke="#7d8996" stroke-width="2"/>
+<text x="500" y="382" font-size="14" fill="#2a3440" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">USB-B</text>
+<rect x="496" y="530" width="70" height="60" rx="6" fill="#15181d"/>
+<text x="531" y="566" font-size="13" fill="#8aa4bf" font-weight="700" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">DC</text>
+<rect x="820" y="475" width="230" height="44" rx="5" fill="#15181d" stroke="#3a3f48"/>
+<text x="935" y="503" font-size="15" fill="#8aa4bf" font-weight="600" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">ATmega328P</text>
+<text x="820" y="420" font-size="46" fill="#ffffff" font-weight="800" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;font-style:italic">UNO</text>
+<text x="820" y="450" font-size="15" fill="#c9f1f3" font-weight="600" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">Arduino Uno R3</text>
+<text x="646" y="545" font-size="13" fill="#fff3b0" font-weight="600" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">LED L = D13 · nháy khi ngồi sai</text>
+<text x="490" y="280" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">← USB nối PC Mini: cấp 5V + Serial 9600</text>
+<text x="670" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">SCL</text>
+<text x="696" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">SDA</text>
+<text x="722" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">AREF</text>
+<text x="748" y="350" font-size="11" fill="#9aa7b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<text x="774" y="350" font-size="11" fill="#ffe066" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">13</text>
+<text x="800" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">12</text>
+<text x="826" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~11</text>
+<text x="852" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~10</text>
+<text x="878" y="350" font-size="11" fill="#ff7ad9" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~9</text>
+<text x="904" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">8</text>
+<text x="946" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">7</text>
+<text x="972" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~6</text>
+<text x="998" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~5</text>
+<text x="1024" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">4</text>
+<text x="1050" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">~3</text>
+<text x="1076" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">2</text>
+<text x="1102" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">TX1</text>
+<text x="1128" y="350" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">RX0</text>
+<text x="690" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">IOREF</text>
+<text x="724" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">RESET</text>
+<text x="758" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">3.3V</text>
+<text x="792" y="600" font-size="11" fill="#ff4d6d" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">5V</text>
+<text x="826" y="600" font-size="11" fill="#9aa7b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<text x="860" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<text x="894" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">VIN</text>
+<text x="956" y="600" font-size="11" fill="#00e5ff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A0</text>
+<text x="990" y="600" font-size="11" fill="#4d8dff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A1</text>
+<text x="1024" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A2</text>
+<text x="1058" y="600" font-size="11" fill="#7fb7bb" font-weight="400" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A3</text>
+<text x="1092" y="600" font-size="11" fill="#00ff88" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A4</text>
+<text x="1126" y="600" font-size="11" fill="#b388ff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">A5</text>
+<text x="170" y="945" font-size="15" fill="#ff4d6d" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">5V  (từ chân 5V của Uno)</text>
+<text x="170" y="990" font-size="15" fill="#9aa7b8" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">GND  (đất chung)</text>
+<rect x="120" y="720" width="400" height="190" rx="16" fill="#12223a" stroke="#00e5ff" stroke-width="2"/>
+<text x="138" y="752" font-size="20" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">HC-SR04</text>
+<text x="138" y="776" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">TRIG → A0 · ECHO → A1 (nối thẳng, Uno 5V)</text>
+<circle cx="230" cy="858" r="38" fill="#dfe6ee" stroke="#8d99a6" stroke-width="2"/>
+<circle cx="230" cy="858" r="24" fill="#3b4450"/>
+<circle cx="410" cy="858" r="38" fill="#dfe6ee" stroke="#8d99a6" stroke-width="2"/>
+<circle cx="410" cy="858" r="24" fill="#3b4450"/>
+<text x="270" y="804" font-size="13" fill="#ff4d6d" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">VCC</text>
+<text x="330" y="804" font-size="13" fill="#00e5ff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">TRIG</text>
+<text x="390" y="804" font-size="13" fill="#4d8dff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">ECHO</text>
+<text x="450" y="804" font-size="13" fill="#9aa7b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<rect x="1060" y="730" width="250" height="170" rx="16" fill="#12223a" stroke="#00ff88" stroke-width="2"/>
+<text x="1078" y="762" font-size="20" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR trái</text>
+<text x="1078" y="786" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">OUT → A4 · nguồn 5V</text>
+<circle cx="1110" cy="858" r="16" fill="#eef3f8" stroke="#aebdcc" stroke-width="2"/>
+<circle cx="1150" cy="858" r="16" fill="#111" stroke="#3a3f48" stroke-width="2"/>
+<text x="1200" y="814" font-size="13" fill="#ff4d6d" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">VCC</text>
+<text x="1240" y="814" font-size="13" fill="#9aa7b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<text x="1280" y="814" font-size="13" fill="#00ff88" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">OUT</text>
+<rect x="1380" y="730" width="250" height="170" rx="16" fill="#12223a" stroke="#b388ff" stroke-width="2"/>
+<text x="1398" y="762" font-size="20" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR phải</text>
+<text x="1398" y="786" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">OUT → A5 · nguồn 5V</text>
+<circle cx="1430" cy="858" r="16" fill="#eef3f8" stroke="#aebdcc" stroke-width="2"/>
+<circle cx="1470" cy="858" r="16" fill="#111" stroke="#3a3f48" stroke-width="2"/>
+<text x="1520" y="814" font-size="13" fill="#ff4d6d" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">VCC</text>
+<text x="1560" y="814" font-size="13" fill="#9aa7b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">GND</text>
+<text x="1600" y="814" font-size="13" fill="#b388ff" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">OUT</text>
+<rect x="840" y="110" width="250" height="120" rx="16" fill="#12223a" stroke="#ff7ad9" stroke-width="2"/>
+<text x="858" y="142" font-size="20" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">Buzzer</text>
+<text x="858" y="166" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">thụ động · tone() 1800 Hz</text>
+<circle cx="1045" cy="176" r="24" fill="#1b1d22" stroke="#4a5260" stroke-width="2"/>
+<circle cx="1045" cy="176" r="6" fill="#050608"/>
+<text x="930" y="214" font-size="16" fill="#9aa7b8" font-weight="800" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">−</text>
+<text x="990" y="214" font-size="16" fill="#ff7ad9" font-weight="800" text-anchor="middle" style="font-family:Consolas,'Courier New',monospace;">+</text>
+<text x="890" y="286" font-size="14" fill="#ff7ad9" font-weight="700" text-anchor="start" style="font-family:Consolas,'Courier New',monospace;">+ → D9</text>
+<text x="736" y="240" font-size="14" fill="#9aa7b8" font-weight="700" text-anchor="end" style="font-family:Consolas,'Courier New',monospace;">− → GND</text>
+<text x="40" y="1036" font-size="14" fill="#c9f1f3" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ⓘ Bám logic firmware:</text>
+<text x="210.4" y="1036" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">đọc HC-SR04 + 2 IR mỗi ~200 ms → chấm tư thế → sai liên tục ≥ 1,2 s thì bíp ĐÚNG 1 LẦN, LED L nháy; ngồi đúng lại mới sẵn sàng bíp tiếp.</text>
+<text x="40" y="1061" font-size="14" fill="#c9f1f3" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ⓘ Gửi PC Mini (Serial 9600):</text>
+<text x="263.6" y="1061" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">📌 STATUS | Điểm: XX% | YY.Ycm | IR: L_ | BZ: 0/1 — nhận MODE_MANUAL · MODE_AUTO · BUZZ_ONCE · RESET.</text>
+<text x="40" y="1086" font-size="14" fill="#c9f1f3" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ⓘ Không cần điện trở:</text>
+<text x="210.4" y="1086" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">Uno chạy 5V nên ECHO nối thẳng A1; module IR đã có trở kéo lên; buzzer áp điện nối thẳng D9.</text>
+<path d="M792,618 L792,690 L792,955" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M792,618 L792,690 L792,955" fill="none" stroke="#ff4d6d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M826,618 L826,1000" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M826,618 L826,1000" fill="none" stroke="#9aa7b8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M956,618 L956,672 L330,672 L330,720" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M956,618 L956,672 L330,672 L330,720" fill="none" stroke="#00e5ff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M990,618 L990,690 L390,690 L390,720" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M990,618 L990,690 L390,690 L390,720" fill="none" stroke="#4d8dff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M270,720 L270,700 L95,700 L95,955" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M270,720 L270,700 L95,700 L95,955" fill="none" stroke="#ff4d6d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M450,720 L450,708 L540,708 L540,1000" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M450,720 L450,708 L540,708 L540,1000" fill="none" stroke="#9aa7b8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1092,618 L1092,680 L1280,680 L1280,730" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1092,618 L1092,680 L1280,680 L1280,730" fill="none" stroke="#00ff88" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1200,730 L1200,716 L1046,716 L1046,955" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1200,730 L1200,716 L1046,716 L1046,955" fill="none" stroke="#ff4d6d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1240,730 L1240,704 L1032,704 L1032,1000" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1240,730 L1240,704 L1032,704 L1032,1000" fill="none" stroke="#9aa7b8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1126,618 L1126,662 L1600,662 L1600,730" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1126,618 L1126,662 L1600,662 L1600,730" fill="none" stroke="#b388ff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1520,730 L1520,716 L1366,716 L1366,955" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1520,730 L1520,716 L1366,716 L1366,955" fill="none" stroke="#ff4d6d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1560,730 L1560,704 L1352,704 L1352,1000" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1560,730 L1560,704 L1352,704 L1352,1000" fill="none" stroke="#9aa7b8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M990,230 L990,262 L878,262 L878,322" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M990,230 L990,262 L878,262 L878,322" fill="none" stroke="#ff7ad9" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M930,230 L930,248 L748,248 L748,322" fill="none" stroke="#0b1626" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M930,230 L930,248 L748,248 L748,322" fill="none" stroke="#9aa7b8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="30" y1="955" x2="1660" y2="955" stroke="#ff4d6d" stroke-width="6" stroke-linecap="round"/>
+<line x1="30" y1="1000" x2="1660" y2="1000" stroke="#9aa7b8" stroke-width="6" stroke-linecap="round"/>
+<circle cx="630" cy="540" r="8" fill="#ffe066" stroke="#7a6a24" stroke-width="2"/>
+<rect x="662" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="688" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="714" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="740" y="314" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="766" y="314" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="792" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="818" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="844" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="870" y="314" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="896" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="938" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="964" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="990" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1016" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1042" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1068" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1094" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1120" y="314" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="682" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="716" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="750" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="784" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="818" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="852" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="886" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="948" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="982" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="1016" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1050" y="610" width="16" height="16" rx="3" fill="#5c4f1f"/>
+<rect x="1084" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<rect x="1118" y="610" width="16" height="16" rx="3" fill="#d4af37"/>
+<circle cx="792" cy="955" r="6" fill="#ff4d6d" stroke="#0b1626" stroke-width="2"/>
+<circle cx="826" cy="1000" r="6" fill="#9aa7b8" stroke="#0b1626" stroke-width="2"/>
+<rect x="261" y="711" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="321" y="711" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="381" y="711" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="441" y="711" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<circle cx="95" cy="955" r="6" fill="#ff4d6d" stroke="#0b1626" stroke-width="2"/>
+<circle cx="540" cy="1000" r="6" fill="#9aa7b8" stroke="#0b1626" stroke-width="2"/>
+<rect x="1191" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="1231" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="1271" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<circle cx="1046" cy="955" r="6" fill="#ff4d6d" stroke="#0b1626" stroke-width="2"/>
+<circle cx="1032" cy="1000" r="6" fill="#9aa7b8" stroke="#0b1626" stroke-width="2"/>
+<rect x="1511" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="1551" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="1591" y="721" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<circle cx="1366" cy="955" r="6" fill="#ff4d6d" stroke="#0b1626" stroke-width="2"/>
+<circle cx="1352" cy="1000" r="6" fill="#9aa7b8" stroke="#0b1626" stroke-width="2"/>
+<rect x="921" y="221" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+<rect x="981" y="221" width="18" height="18" rx="4" fill="#d4af37" stroke="#7d6a24"/>
+</svg>

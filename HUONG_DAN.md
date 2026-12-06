@@ -114,7 +114,9 @@ py -3.11 -m pip install esphome
 ```
 
 > ESPHome cần Python 3.11–3.13 (máy đã có 3.11). Lần biên dịch đầu tiên ESPHome tự tải bộ công cụ
-> cho ESP32 (vài trăm MB, 5–10 phút); các lần sau nhanh hơn nhiều.
+> cho ESP32 (vài trăm MB, có thể tới 20–30 phút); các lần sau chỉ khoảng 1 phút.
+> ⚠️ Chạy lệnh trong **PowerShell** hoặc **Command Prompt**, KHÔNG dùng Git Bash — Git Bash làm
+> bộ công cụ ESP-IDF báo lỗi `MSys/Mingw is not supported`.
 
 ### 5.3 Điền thông tin
 
