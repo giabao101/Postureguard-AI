@@ -45,7 +45,13 @@ IR lọc nhiễu (ESP32: giữ trạng thái 15 ms, Arduino: đúng 2/3 lần đ
 - Khởi động: bíp ngắn 2000 Hz / 100 ms.
 
 **Gửi dữ liệu:**
-- ESP32 → `POST /api/sensor` mỗi 1 giây: `status, score, distance_cm, ir_left, ir_right, buzzer`.
+- ESP32 (MQTT, `esp32_mqtt/esp32_mqtt.ino`) → broker MQTT mỗi 1 giây, chủ đề `postureguard/<mã máy>/sensor`,
+  JSON giống `/api/sensor` + `token` (= `DEVICE_TOKEN`). Server (`mqtt_bridge.py`) nghe broker, đưa vào
+  cùng đường với `/api/sensor`, rồi gửi lại `postureguard/<mã máy>/mode` (`auto`/`manual`, retain, chỉ khi
+  đổi) và `postureguard/<mã máy>/cmd` (`{"buzz":true}` / `{"reset":true}`, chỉ khi có lệnh).
+  ESP32 báo `postureguard/<mã máy>/online` = `1`, Last Will `0`. Token sai → bỏ qua tin.
+  Mất WiFi/broker: vẫn chấm + bíp, tự nối lại (WiFi 10 s, MQTT 5 s/lần).
+- ESP32 (ESPHome, cách cũ) → `POST /api/sensor` mỗi 1 giây: `status, score, distance_cm, ir_left, ir_right, buzzer`.
   Mất mạng thì giãn dần tới 10 giây/lần. Server trả lại `mode` (auto/manual), `buzz` (AI vừa cảnh báo → bíp
   2000 Hz / 180 ms), `reset` (xoá cờ đã bíp).
 - Arduino → PC Mini qua Serial 9600, mỗi ~150 ms: `📌 STATUS | Điểm: XX% | YY.Ycm | IR: L_ | BZ: 0/1`.

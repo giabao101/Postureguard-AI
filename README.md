@@ -47,7 +47,13 @@ esp32_ai/
 │   ├── js/wake.js               Mic rảnh tay: phát hiện giọng nói, gửi lên AI, đọc trả lời
 │   └── standby.jpg              Ảnh "CAMERA STANDBY" khi chưa có video
 │
-├── 📡  esphome/  — ESP32 CHẠY ESPHOME (cảm biến) ──────────────────────────────
+├── 📶  esp32_mqtt/  — ESP32 GỬI QUA MQTT (Arduino IDE, cách đang dùng) ───────────
+│   ├── esp32_mqtt.ino           Đọc HC-SR04 + 2 IR, bíp buzzer, gửi broker MQTT mỗi giây, nhận chế độ/lệnh bíp
+│   ├── secrets.h.example        Mẫu file bí mật (WiFi, DEVICE_TOKEN, broker MQTT)
+│   └── secrets.h                (tự tạo, KHÔNG lên GitHub)
+├── mqtt_bridge.py               Server nghe broker MQTT → cùng đường với POST /api/sensor
+│
+├── 📡  esphome/  — ESP32 CHẠY ESPHOME (cách cũ, gửi HTTP) ──────────────────────
 │   ├── postureguard.yaml        Đọc HC-SR04 + 2 IR, bíp buzzer, gửi lên Render qua WiFi; nạp lại
 │   │                            qua WiFi (OTA), trang http://postureguard.local. Sửa device_id = tên máy
 │   ├── secrets.yaml.example     Mẫu file bí mật (WiFi, DEVICE_TOKEN, mật khẩu OTA)

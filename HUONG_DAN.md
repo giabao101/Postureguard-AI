@@ -104,6 +104,29 @@ Kiểm tra web còn sống: mở `https://postureguard-fnyi.onrender.com/api/hea
 
 > 🔴 **Không** nối ECHO thẳng vào ESP32 — chân ECHO ra 5V sẽ làm hỏng GPIO.
 
+### 5.1b Nạp bản MQTT (Arduino IDE — thay cho ESPHome ở mục 5.2–5.4)
+
+ESP32 gửi số liệu lên một **broker MQTT** miễn phí; server Render nghe broker đó (`mqtt_bridge.py`).
+
+1. **Tạo broker** (một lần): đăng ký HiveMQ Cloud gói *Serverless* (miễn phí, không cần thẻ) → tạo cluster →
+   mục *Access Management* tạo tài khoản MQTT (tên + mật khẩu). Ghi lại địa chỉ cluster
+   (`xxxxxxxx.s1.eu.hivemq.cloud`) và cổng TLS `8883`.
+2. **Render → Environment**: thêm `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` (cổng và prefix đã có trong
+   `render.yaml`). Deploy lại → mở `/api/health` thấy `"mqtt_connected": true`.
+3. **Arduino IDE**: *Boards Manager* cài **esp32** (Espressif, ≥ 3.0); *Library Manager* cài **PubSubClient**
+   (Nick O'Leary) và **ArduinoJson** (Benoit Blanchon, ≥ 7).
+4. Trong `esp32_mqtt/`, copy `secrets.h.example` thành **`secrets.h`** rồi điền WiFi, `DEVICE_TOKEN` (giống Render)
+   và 4 dòng broker. Mở `esp32_mqtt.ino`, sửa `DEVICE_ID` = tên máy trên web nếu khác `pg-demo-s5suc`.
+5. Board **ESP32 Dev Module**, chọn cổng COM → **Upload** (báo `Connecting…` thì giữ nút BOOT).
+6. *Serial Monitor* 115200: đúng thì thấy `[MQTT] Da ket noi` rồi mỗi giây một dòng
+   `[MQTT] CHUAN | 21.4cm | 100% | IR 00`. Web hiện cảm biến **ESP32-MQTT**.
+
+| Lỗi trên Serial | Cách sửa |
+|---|---|
+| `[MQTT] Loi -2` | Sai `SECRET_MQTT_HOST`/cổng, hoặc WiFi chặn cổng 8883 |
+| `[MQTT] Loi 4` / `5` | Sai tên/mật khẩu MQTT, hoặc tài khoản chưa có quyền publish/subscribe |
+| Web không hiện cảm biến | `DEVICE_TOKEN` trong `secrets.h` khác Render (log Render: `Sai DEVICE_TOKEN`) |
+
 ### 5.2 Cài ESPHome (một lần)
 
 ESP32 chạy **ESPHome**: cấu hình bằng một file YAML (`esphome/postureguard.yaml`), không cần

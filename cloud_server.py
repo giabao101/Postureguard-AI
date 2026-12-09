@@ -23,7 +23,7 @@ NHIỀU MÁY + ĐĂNG NHẬP
 
 THIẾT BỊ CHỈ GỬI RA (header X-Device-Token + X-Device-Id):
   • PC Mini → POST /api/edge/state (~2 lần/giây), POST /api/edge/frame (chỉ khi có người xem)
-  • ESP32   → POST /api/sensor (mỗi giây)
+  • ESP32   → POST /api/sensor (mỗi giây), HOẶC MQTT <prefix>/<id>/sensor qua broker (mqtt_bridge.py)
 """
 
 import asyncio
@@ -54,6 +54,7 @@ except ImportError:
     pass
 
 import learning
+import mqtt_bridge
 import posture_memory
 from api_common import create_common_router, sse_response
 from browser_engine import BrowserEngine, validate_keypoints
@@ -198,6 +199,7 @@ class Device:
 
 lock = threading.Lock()
 devices: dict[str, Device] = {}
+mqtt = None                          # mqtt_bridge.MqttBridge khi có MQTT_HOST
 
 
 def get_device(did: str) -> Device:
@@ -437,6 +439,8 @@ def _startup():
     threading.Thread(target=_timer_loop, daemon=True, name="timer").start()
     if not DEVICE_TOKEN:
         print("⚠️  Chưa đặt DEVICE_TOKEN — ESP32 (và PC Mini nếu dùng) sẽ bị từ chối.")
+    global mqtt
+    mqtt = mqtt_bridge.start_bridge(DEVICE_TOKEN, _mqtt_sensor)
     print("☁️  PostureGuard CLOUD SERVER đã khởi động")
 
 
@@ -580,14 +584,24 @@ async def edge_frame(req: Request, dev: Device = Depends(device_auth)):
 async def sensor_push(req: Request, dev: Device = Depends(device_auth)):
     """ESP32 gửi: {"status","score","distance_cm","ir_left","ir_right"}."""
     data = await req.json()
+    return {"ok": True, **_ingest_sensor(dev, data, "ESP32-WiFi")}
+
+
+def _ingest_sensor(dev: Device, data: dict, source: str) -> dict:
+    """Dùng chung cho HTTP (/api/sensor) và MQTT: lưu số liệu, đưa vào FSM, lấy lệnh trả về ESP32."""
     with lock:
-        dev.sensor, dev.sensor_seen, dev.sensor_source = data, time.time(), "ESP32-WiFi"
+        dev.sensor, dev.sensor_seen, dev.sensor_source = data, time.time(), source
     _feed_sensor(dev, data)
     manual = _is_manual(dev)
     with lock:
         buzz, dev.buzz_pending = dev.buzz_pending, False
         reset, dev.reset_pending = dev.reset_pending, False
-    return {"ok": True, "mode": "manual" if manual else "auto", "buzz": buzz, "reset": reset}
+    return {"mode": "manual" if manual else "auto", "buzz": buzz, "reset": reset}
+
+
+def _mqtt_sensor(device_id: str, data: dict) -> dict:
+    """ESP32 gửi qua MQTT (mqtt_bridge.py) — token đã được kiểm tra trong bridge."""
+    return _ingest_sensor(get_device(device_id), data, "ESP32-MQTT")
 
 
 def _is_manual(dev: Device) -> bool:
@@ -814,7 +828,7 @@ def health():
         online = sum(d.online(now) for d in devices.values())
         sensors = sum(d.sensor_fresh(now) for d in devices.values())
     return {"status": "ok", "edge_online": online > 0, "sensor_online": sensors > 0,
-            "devices_online": online,
+            "devices_online": online, "mqtt_connected": bool(mqtt and mqtt.connected),
             "time": datetime.now().isoformat(timespec="seconds")}
 
 
