@@ -17,8 +17,8 @@ from dashboard_html import DASHBOARD_HTML as HTML  # noqa: E402
 
 WAKE_JS = os.path.join(ROOT, "static", "js", "wake.js")
 
-# Id mà JS của dashboard và wake.js (hook pill/pillText) đang gọi — phải còn đúng MỘT phần tử mỗi id
-KEPT_IDS = ("wpill", "wpt", "mathpill", "mathpt", "voice-badge", "vbadge-t", "ard-reset", "clk",
+# Id mà JS của dashboard đang gọi — phải còn đúng MỘT phần tử mỗi id (wpill/wpt của trợ lý rảnh tay đã bỏ)
+KEPT_IDS = ("mathpill", "mathpt", "voice-badge", "vbadge-t", "ard-reset", "clk",
             "cpill", "cpt", "spill", "spt", "apill", "apt", "mpill", "mpt", "devpill", "devpt")
 
 
@@ -35,7 +35,7 @@ def _nav_html() -> str:
 
 def _init_three() -> str:
     start = HTML.index("function initThree(")
-    return HTML[start:HTML.index("/* ── WEB SPEECH API", start)]
+    return HTML[start:HTML.index("/* ── GIỌNG ĐỌC CẢNH BÁO TƯ THẾ", start)]
 
 
 class TestNav(unittest.TestCase):
@@ -58,13 +58,13 @@ class TestNav(unittest.TestCase):
             self.assertIn(attr, tag)
         self.assertIn("⚙️", HTML[m.end():m.end() + 20])
         self.assertRegex(HTML, r'<div class="nav-menu" id="navMenu" hidden>')
-        self.assertIn("nav-dot", HTML)                         # chấm trạng thái mic trên nút ⚙️
+        self.assertNotIn("nav-dot", HTML)                      # chấm trạng thái mic rảnh tay đã bỏ cùng trợ lý
 
     def test_thanh_chinh_toi_da_4_muc_va_dong_ho(self):
         nav = _nav_html()
         bar = nav[nav.index('id="navBar"'):nav.index('class="nav-more"')]
         self.assertEqual(re.findall(r'id="(cpill|spill|mpill|wpill|clk)"', bar),
-                         ["cpill", "spill", "mpill", "wpill", "clk"])
+                         ["cpill", "spill", "mpill", "clk"])
         menu = nav[nav.index('id="navMenu"'):]
         for i in ("apill", "mathpill", "voice-badge", "ard-reset", "devpill"):
             with self.subTest(id=i):
@@ -87,7 +87,7 @@ class TestNav(unittest.TestCase):
                        "matchMedia('(max-width:768px)')", "'spill', 'mpill'"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, fn)
-        self.assertIn("onState: _onWakeState", HTML)
+        self.assertNotIn("PGWake.init(", HTML)
 
 
 class TestThree(unittest.TestCase):
@@ -161,10 +161,11 @@ class TestWakeJsHooks(unittest.TestCase):
                        "priority === 'alert'"):                          # hàng đợi giọng đọc dùng chung
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.src)
-        self.assertIn("PGWake.speak(text, {priority:'alert'})", HTML)   # lời nhắc tư thế đi qua hàng đợi chung
 
-    def test_pill_cua_dashboard(self):
-        self.assertIn("pill: 'wpill', pillText: 'wpt'", HTML)
+    def test_dashboard_khong_nap_wake_js(self):
+        # Trò chuyện 1-1 bằng giọng nói đã bỏ khỏi dashboard; wake.js còn trong repo nhưng không được nạp
+        self.assertNotIn("/static/js/wake.js", HTML)
+        self.assertNotIn("pill: 'wpill', pillText: 'wpt'", HTML)
 
 
 if __name__ == "__main__":

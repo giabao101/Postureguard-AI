@@ -61,7 +61,7 @@ class Action:
 
 
 DEFAULTS = {
-    "required_duration": 5.0,      # sai liên tục bao lâu thì nhắc
+    "required_duration": 15.0,     # sai liên tục bao lâu thì nhắc (trên 15 s mới cảnh báo)
     "cooldown_sec": 10.0,          # khoảng cách tối thiểu giữa hai lần nhắc
     "good_posture_duration": 3.0,  # tốt liên tục bao lâu thì coi là đã sửa
     "arduino_trigger_sec": 3.0,    # cảm biến báo sai bao lâu thì bật cam

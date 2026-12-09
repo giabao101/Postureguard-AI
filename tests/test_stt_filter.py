@@ -188,12 +188,8 @@ class TestWakeJsTinh(unittest.TestCase):
                        "return gum({ audio: true })", "function setMic(", "enumerateDevices"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, SRC)
-        self.assertIn('id="micSelect"', HTML)
-        self.assertIn("PGWake.setMic(id)", HTML)
 
     def test_thanh_am_luong_va_debug(self):
-        self.assertIn('id="vhudLevel"', HTML)
-        self.assertIn("PGWake.level * 100", HTML)
         info = SRC[SRC.index("function debugInfo("):SRC.index("\n  }\n", SRC.index("function debugInfo("))]
         for key in ("micro:", "sample_rate:", "gain:", "rms_câu:", "gửi_byte:", "transcript:"):
             with self.subTest(key=key):

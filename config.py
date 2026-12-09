@@ -41,12 +41,13 @@ class Config:
     # Sau 3 giây ngồi đúng đầu tiên, hệ thống dùng baseline × 1,3 thay cho hằng số này.
     TOO_CLOSE_SHOULDER_RATIO = 0.70
 
-    REQUIRED_BAD_POSTURE_DURATION_SECONDS = 5.0
+    REQUIRED_BAD_POSTURE_DURATION_SECONDS = 15.0
     ALERT_COOLDOWN_SECONDS = 10.0
 
     # Cảnh báo theo điểm (posture_messages.WarningTracker) — giá trị mặc định, chỉnh trên dashboard
     ALERT_SCORE_THRESHOLD = float(os.getenv("ALERT_SCORE_THRESHOLD", "80"))         # điểm < mức này là chưa tốt
-    ALERT_HOLD_SEC = float(os.getenv("ALERT_HOLD_SEC", "3"))                       # giữ bao lâu thì nhắc
+    ATTENTION_SEC = float(os.getenv("ATTENTION_SEC", "5"))                         # sai ≥ 5 s → "cần chú ý"
+    ALERT_HOLD_SEC = float(os.getenv("ALERT_HOLD_SEC", "15"))                      # sai > 15 s → cảnh báo
     GOOD_CONFIRM_SEC = float(os.getenv("GOOD_CONFIRM_SEC", "3"))                   # tốt bao lâu thì động viên
     ALERT_REPEAT_COOLDOWN_SEC = float(os.getenv("ALERT_REPEAT_COOLDOWN_SEC", "30"))  # vẫn sai → nhắc lại sau
     # 1 = nhắc cả khi thủ công (mặc định: bấm "Bật Camera" tự chuyển sang thủ công, tắt nhắc là mất cảnh báo)

@@ -27,9 +27,11 @@ Link web: **https://postureguard-fnyi.onrender.com**
 4. Lần đầu trang tải bộ nhận dạng tư thế (~15 MB). Sau đó **ngồi thẳng 3 giây** để hệ thống hiệu chuẩn.
 5. Xong! Skeleton hiện trên video:
    - **Xanh** = ngồi tốt · **Đỏ** = sai tư thế.
-   - Ngồi sai liên tục khoảng 5 giây → trang **nhắc bằng giọng nói**.
-6. Muốn trò chuyện với AI: bấm nút 🤖 góc dưới phải, gõ hoặc bấm 🎤 để nói.
-   Bấm nhãn 🎙️ trên thanh trên cùng để bật chế độ rảnh tay (nói "Xin chào" / "Trợ lý ơi").
+   - Ngồi sai dưới 5 giây → chỉ theo dõi; 5–15 giây → thẻ **"Cần chú ý"** màu cam;
+     sai liên tục **quá 15 giây** → trang **nhắc bằng giọng nói** (ngồi thẳng lại là đếm lại từ đầu).
+6. Muốn trò chuyện với AI: bấm nút 🤖 góc dưới phải, gõ hoặc bấm 🎤 trong khung chat để nói.
+7. Báo cáo tuần: cuộn xuống thẻ **Báo cáo tuần** để xem biểu đồ thời gian ngồi đúng/sai và điểm theo ngày;
+   bấm **📊 Xuất Excel** để tải file `.xlsx` (bảng + biểu đồ + báo cáo).
 
 > 🔒 Video **không rời khỏi máy** khi không ai xem — trình duyệt chỉ gửi 17 điểm khớp lên máy chủ.
 

@@ -9,10 +9,12 @@ Tài liệu mô tả đúng hành vi của code hiện tại (`esphome/posturegu
             │ điểm < 50 giữ 3 s                                  ▼
             └──────────────► BẬT CAMERA ──► AI 17 điểm khớp ──► chấm điểm 0–100
                                                                  │
-                     dưới 80 giữ 3 s ──► CẢNH BÁO (giọng nói + bíp + khớp đỏ + lịch sử)
+                     sai < 5 s       ──► tiếp tục theo dõi
+                     sai 5–15 s      ──► CẦN CHÚ Ý (chỉ hiện trên màn hình)
+                     sai > 15 s      ──► CẢNH BÁO (giọng nói + bíp + khớp đỏ + lịch sử)
                      tốt lại 3 s     ──► ĐỘNG VIÊN ──► tắt camera (chế độ Tự động)
                                                                  │
-             Thời gian ngồi + điểm + việc học ──► BÁO CÁO TUẦN (quan sát viên)
+             Thời gian ngồi + điểm + việc học ──► BÁO CÁO TUẦN (quan sát viên, biểu đồ, xuất Excel)
 ```
 
 ---
@@ -67,7 +69,7 @@ IR lọc nhiễu (ESP32: giữ trạng thái 15 ms, Arduino: đúng 2/3 lần đ
 |---|---|---|
 | `IDLE` | tắt | `ARDUINO_TRIGGER` khi điểm cảm biến **< 50 giữ ≥ 3 giây** (chỉ ở chế độ Tự động) |
 | `ARDUINO_TRIGGER` | đang mở | `AI_CONFIRM` ngay khi có khung hình đầu tiên |
-| `AI_CONFIRM` | bật | AI thấy sai (hysteresis) liên tục **≥ 5 s** và cách lần nhắc trước **≥ 10 s** → `ALERT`; tốt liên tục **≥ 3 s** → `IDLE` (tắt cam, chỉ ở Tự động) |
+| `AI_CONFIRM` | bật | AI thấy sai (hysteresis) liên tục **≥ 15 s** (`required_duration`) và cách lần nhắc trước **≥ 10 s** → `ALERT`; tốt liên tục **≥ 3 s** → `IDLE` (tắt cam, chỉ ở Tự động) |
 | `ALERT` | bật | phát cảnh báo → `COOLDOWN` ngay |
 | `COOLDOWN` | bật | hết sai → `GOOD_CONFIRM` |
 | `GOOD_CONFIRM` | bật | sai lại → `AI_CONFIRM`; tốt ổn định **3 s** → `IDLE` (Tự động) hoặc `AI_CONFIRM` (Thủ công) |
@@ -112,24 +114,38 @@ trừ đủ. **Trạng thái "Sai tư thế"** bật khi điểm **< 80**, chỉ
 
 - **Ngồi sai** = điểm trung bình 1 giây **< 80**, *hoặc* lỗi tư thế chính (không tính lỗi tay) xuất hiện ở ≥ 50%
   số khung trong 1 giây.
-- Sai liên tục **≥ 3 giây** → **cảnh báo MỘT lần** cho cả đợt, câu có hướng:
+- **Thời gian duy trì** (thuật toán tính góc / điểm giữ nguyên, chỉ thêm bộ đếm giây sai liên tục):
+
+  | Sai liên tục | Hệ thống xử lý |
+  |---|---|
+  | dưới **5 giây** (`ATTENTION_SEC`) | tiếp tục theo dõi, không làm gì |
+  | **5–15 giây** | trạng thái **"cần chú ý"**: thẻ cảnh báo màu cam 👀 + số giây; **không** đọc, **không** bíp |
+  | trên **15 giây** (`ALERT_HOLD_SEC`) | **phát cảnh báo** |
+
+  Ngồi đúng lại (hết sai theo hysteresis) → **bộ đếm về 0**; lần sai sau đếm lại từ đầu. Sai chập chờn (dưới 15 s
+  rồi ngồi đúng) thì không bao giờ bị nhắc. `/api/stats` có thêm `posture_stage` (`ok` / `attention` / `alert`) và
+  `bad_hold_sec`; hai mốc chỉnh bằng thanh trượt "Cần chú ý sau" / "Cảnh báo sau" trong Cài đặt.
+- Sai liên tục **> 15 giây** → **cảnh báo MỘT lần** cho cả đợt, câu có hướng:
   *"Bạn đang nghiêng người sang trái và lệch vai sang trái, ngồi thẳng lưng nhé."* (lỗi chính + 1 lỗi phụ).
-- **Đổi kiểu sai** giữa đợt (vd nghiêng phải → nghiêng trái) và giữ kiểu mới ≥ 3 giây, cách câu trước ≥ 4 giây
+- **Đổi kiểu sai** giữa đợt đã cảnh báo (vd nghiêng phải → nghiêng trái) và giữ kiểu mới ≥ 5 giây, cách câu trước ≥ 4 giây
   → nhắc câu mới.
 - Vẫn sai sau **30 giây** → nhắc lại.
 - Ngồi tốt lại **3 giây** sau khi đã bị nhắc → **câu động viên**, kết thúc đợt.
 - **Không nhắc** trong 3 giây đầu khi người mới xuất hiện (hiệu chuẩn), 2 giây đầu sau khi bật camera, khi vắng người.
 - Chế độ Thủ công **vẫn nhắc** (mặc định; tắt bằng ô "Nhắc cả khi ở chế độ thủ công").
-- Mỗi cảnh báo: **giọng nói** (được ưu tiên trong hàng đợi đọc, không cắt lời người dùng), **ESP32 bíp**,
+- Mỗi cảnh báo: **giọng nói** (hàng đợi riêng: câu mới không cắt câu đang đọc, chờ tối đa 3 câu; trình duyệt chặn
+  giọng đọc tới lần chạm đầu tiên → dải "Chạm vào trang một lần để bật giọng nhắc tư thế"), **ESP32 bíp**,
   **khớp lỗi hiện đỏ** trên camera và mô hình 3D, ghi **lịch sử** và bộ nhớ dài hạn.
-  Cảnh báo kiểu cũ của máy trạng thái (5 giây) nếu trùng đợt đã nhắc thì **im lặng** → mỗi đợt chỉ nhắc một lần.
+  Cảnh báo kiểu cũ của máy trạng thái (cũng 15 giây) nếu trùng đợt đã nhắc thì **im lặng** → mỗi đợt chỉ nhắc một lần.
 
 ---
 
-## 5. Trợ lý giọng nói, gia sư và quan sát viên
+## 5. Trợ lý chat, gia sư và quan sát viên
 
-**Giọng nói:** vào trang là sẵn sàng; nói *"Xin chào"* / *"Hello"* → mở phiên rảnh tay 28 giây; Whisper (tiếng Việt)
-+ bộ lọc 3 lớp chặn câu ảo giác; nói chen ngang là dừng đọc; điện thoại dùng nút "Giữ để nói".
+**Khung chat** giữ nguyên: gõ chữ, nút 🎤 trong chat (Whisper tiếng Việt + bộ lọc 3 lớp chặn câu ảo giác), đọc câu
+trả lời (song ngữ / một giọng), gửi ảnh, gia sư, ôn tập.
+**Đã bỏ trò chuyện 1-1 bằng giọng nói** (gọi "Xin chào" → phiên rảnh tay, HUD lời thoại, nút "Giữ để nói", chọn
+micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cảnh báo tư thế** vẫn giữ (mục 4).
 
 **Định tuyến câu hỏi:**
 - Câu hỏi về **tư thế / cảnh báo / camera / sức khoẻ** → trợ lý thường (Groq) kèm số liệu tư thế realtime.
@@ -146,6 +162,12 @@ trừ đủ. **Trạng thái "Sai tư thế"** bật khi điểm **< 80**, chỉ
   tư thế · kế hoạch tuần tới. AI lỗi thì dùng báo cáo dự phòng từ số liệu.
 - Tuần trước chưa có báo cáo mà có số liệu → tự viết khi mở dashboard.
 - Lưu lâu dài trên **Neon Postgres** khi có `DATABASE_URL`; không có thì SQLite (Render xoá khi deploy lại).
+- **Biểu đồ** trên thẻ báo cáo (số liệu tính trực tiếp qua `GET /api/reports/weekly/stats?week=…`, kể cả tuần đang
+  diễn ra): cột chồng phút **ngồi đúng / ngồi sai** theo ngày và đường **điểm tư thế TB** (0–100) — hai biểu đồ
+  riêng, không dùng hai trục; rê chuột / chạm để xem số; có "Xem bảng số liệu".
+- **📊 Xuất Excel** (`GET /api/reports/weekly/export?week=…`, `report_excel.py`, openpyxl): trang "Theo ngày"
+  (bảng 7 ngày + dòng cả tuần + 2 biểu đồ Excel), "Lỗi tư thế" (số lần bị nhắc theo lỗi + biểu đồ), "Báo cáo"
+  (văn bản quan sát viên nếu đã viết).
 
 ---
 

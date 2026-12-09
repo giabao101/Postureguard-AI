@@ -19,7 +19,7 @@ import time
 from typing import Callable
 
 from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 import learning
 import posture_memory
@@ -68,6 +68,17 @@ def _truthy(v) -> bool:
 def _in_conversation(*flags) -> bool:
     """X-Conversation: 1 (mới) hoặc X-Followup: 1 (cũ) → đang trong phiên hội thoại."""
     return any(_truthy(f) for f in flags if f is not None)
+
+
+def _resolve_week(week) -> str | None:
+    """"current" | "last" | "2026-W48" → mã tuần ISO; sai định dạng → None."""
+    cur = learning.week_key()
+    week = str(week or "current")
+    if week == "current":
+        return cur
+    if week == "last":
+        return learning.previous_week(cur)
+    return week if re.fullmatch(r"\d{4}-W\d{2}", week) else None
 
 
 def create_common_router(get_context: Callable[[Request], dict],
@@ -305,16 +316,40 @@ def create_common_router(get_context: Callable[[Request], dict],
             data = await req.json()
         except Exception:
             data = {}
-        cur = learning.week_key()
-        week = str(data.get("week") or "current")
-        if week == "current":
-            week = cur
-        elif week == "last":
-            week = learning.previous_week(cur)
-        elif not re.fullmatch(r"\d{4}-W\d{2}", week):
+        week = _resolve_week(data.get("week"))
+        if not week:
             return {"success": False, "error": "Tuần không hợp lệ"}
         rep = await asyncio.to_thread(learning.generate_report, user_of(req), week)
         return {"success": True, "report": rep}
+
+    @router.get("/api/reports/weekly/stats")
+    async def weekly_stats(req: Request, week: str = "current"):
+        """Số liệu tuần tính trực tiếp (kể cả tuần đang diễn ra) — dữ liệu cho biểu đồ trên dashboard."""
+        key = _resolve_week(week)
+        if not key:
+            return JSONResponse({"success": False, "error": "Tuần không hợp lệ"}, status_code=400)
+        stats = await asyncio.to_thread(learning.week_stats, user_of(req), key)
+        return {"success": True, "stats": stats}
+
+    @router.get("/api/reports/weekly/export")
+    async def weekly_export(req: Request, week: str = "current"):
+        """Tải file Excel báo cáo tuần: bảng theo ngày + biểu đồ, lỗi tư thế, văn bản báo cáo (nếu đã viết)."""
+        key = _resolve_week(week)
+        if not key:
+            return JSONResponse({"success": False, "error": "Tuần không hợp lệ"}, status_code=400)
+        user = user_of(req)
+
+        def build():
+            import report_excel
+            stats = learning.week_stats(user, key)
+            rep = next((r["report"] for r in learning.list_reports(user, 30) if r["week"] == key), "")
+            return report_excel.build_weekly_xlsx(stats, rep)
+
+        data = await asyncio.to_thread(build)
+        import report_excel
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="{report_excel.filename(key)}"',
+                                 "Cache-Control": "no-store"})
 
     @router.post("/api/wearable")
     async def wearable_push(req: Request):

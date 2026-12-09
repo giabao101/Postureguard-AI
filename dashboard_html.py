@@ -17,7 +17,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/mhchem.min.js"></script>
-<script defer src="/static/js/wake.js"></script>
 <script type="module" src="/static/js/browsercam.js"></script>
 <style>
 :root{
@@ -29,6 +28,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   --sans: 'Space Grotesk',sans-serif;
   --mono: 'Space Mono',monospace;
   --r:    14px;
+  --viz-1: #338ced;  --viz-2: #e76624;   /* màu dữ liệu biểu đồ (đã kiểm tra mù màu + tương phản trên nền tối) */
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:var(--sans);background:var(--bg);color:var(--tx);overflow-x:hidden;min-height:100vh}
@@ -49,60 +49,33 @@ nav{position:fixed;top:0;left:0;right:0;height:56px;z-index:1000;display:flex;al
 .logo-s{font:10px/1.3 var(--mono);color:var(--txm);letter-spacing:.02em;white-space:nowrap}
 .nav-r{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;justify-content:flex-end;flex:1 1 auto;min-width:0}
 .nav-r>.pill{min-width:0}
-#wpill{max-width:210px}
-#wpt,#cpt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#cpt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .nav-more{position:relative;flex-shrink:0}
 .nav-gear{position:relative;width:34px;height:34px;border-radius:10px;border:1px solid var(--bd2);background:rgba(10,24,48,.6);color:var(--tx);font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:border-color .2s,box-shadow .2s}
 .nav-gear:hover,.nav-gear[aria-expanded="true"]{border-color:rgba(0,229,255,.55);box-shadow:0 0 12px rgba(0,229,255,.25)}
-.nav-gear:focus-visible,.nav-menu .pill:focus-visible,.nav-menu button:focus-visible,#wpill:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
-.nav-dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--txf);box-shadow:0 0 0 2px var(--bg)}
-.nav-gear[data-mic="on"] .nav-dot{background:var(--c2);box-shadow:0 0 0 2px var(--bg),0 0 6px var(--c2)}
-.nav-gear[data-mic="busy"] .nav-dot{background:var(--c4)}
-.nav-gear[data-mic="err"] .nav-dot{background:var(--c3)}
+.nav-gear:focus-visible,.nav-menu .pill:focus-visible,.nav-menu button:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
 .nav-menu{position:absolute;top:calc(100% + 10px);right:0;width:min(280px,calc(100vw - 24px));max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain;padding:8px;border-radius:14px;background:rgba(7,17,34,.98);border:1px solid var(--bd2);box-shadow:0 18px 40px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;z-index:1001}
 .nav-menu[hidden]{display:none}
 .nav-menu-h{font:700 9px/1 var(--mono);letter-spacing:.14em;color:var(--txm);padding:6px 4px 2px;text-transform:uppercase}
 .nav-menu-sec{display:flex;flex-direction:column;gap:6px}
 .nav-menu-sec:empty,.nav-menu-sec:empty+.nav-menu-h{display:none}
 .nav-menu .pill,.nav-menu #voice-badge,.nav-menu #ard-reset{width:100%;min-height:44px;padding:0 12px;border-radius:10px;font-size:12px;justify-content:flex-start;gap:8px;box-shadow:none}
-/* DẢI NHẮC TRỢ LÝ GIỌNG NÓI — một dòng dưới thanh điều hướng, chỉ hiện khi chưa bật được; đẩy nội dung xuống (không che) */
-#wakeBanner{position:fixed;top:56px;left:0;right:0;z-index:999;height:36px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;background:linear-gradient(90deg,rgba(0,229,255,.16),rgba(0,255,136,.12));border-bottom:1px solid rgba(0,229,255,.35);font:600 12px/1 var(--sans);color:var(--tx)}
-#wakeBanner[hidden]{display:none}
-#wakeBannerText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#wakeBannerBtn{flex-shrink:0;min-height:28px;padding:0 12px;border:0;border-radius:99px;cursor:pointer;font:700 11px/1 var(--sans);color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
-body.wake-banner-on #hero{padding-top:106px}
+/* DẢI NHẮC GIỌNG ĐỌC — trình duyệt chặn giọng đọc tới khi trang có một thao tác; đẩy nội dung xuống (không che) */
+#ttsBanner{position:fixed;top:56px;left:0;right:0;z-index:999;height:36px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;background:rgba(255,179,71,.12);border-bottom:1px solid rgba(255,179,71,.35);color:var(--c4);font:600 12px/1 var(--sans);cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#ttsBanner[hidden]{display:none}
+#ttsBannerText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.tts-banner-on #hero{padding-top:106px}
 .nav-menu .nav-item{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:rgba(255,255,255,.04);color:var(--tx);font:700 11px/1.2 var(--mono);display:flex;align-items:center;gap:8px;cursor:pointer;text-align:left}
 .nav-menu .nav-item[aria-pressed="true"]{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.07)}
 .nav-ic{display:none}
-/* VOICE HUD — lời thoại giọng nói, tách khỏi chatbot */
-.vhud{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:99990;width:min(520px,calc(100vw - 32px));padding:10px 14px;border-radius:14px;background:rgba(7,17,34,.96);border:1px solid rgba(0,229,255,.35);box-shadow:0 12px 30px rgba(0,0,0,.5);font:13px/1.45 var(--sans);color:var(--tx);cursor:pointer}
-.vhud[hidden]{display:none}
-.vhud-u{color:var(--txm);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vhud-a{max-height:30vh;overflow-y:auto}
-.vhud-lv{height:4px;margin-top:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
-.vhud-lv i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--c2),var(--c1));transition:width .1s linear}
-.nav-menu .mic-pick select{flex:1;min-width:0;min-height:32px;border-radius:8px;border:1px solid var(--bd2);background:var(--bg3);color:var(--tx);font:11px var(--mono)}
-/* CHẠM-GIỮ-ĐỂ-NÓI — chỉ trên màn hình cảm ứng / hẹp */
-.ptt{display:none}
-@media (pointer:coarse),(max-width:768px){
-  .ptt{position:fixed;left:16px;bottom:16px;z-index:99995;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:60px;height:60px;border-radius:50%;border:1px solid rgba(0,229,255,.5);background:linear-gradient(135deg,rgba(0,229,255,.22),rgba(0,255,136,.18));color:var(--tx);font-size:20px;line-height:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 8px 22px rgba(0,0,0,.45)}
-  .ptt span{font:700 8px/1 var(--mono);letter-spacing:.02em}
-  .ptt.on{background:linear-gradient(135deg,#ff4d6d,#dc2626);border-color:#ff8fa3;transform:scale(1.08)}
-}
-/* THANH TRÊN ĐIỆN THOẠI ≤ 640px: pill trợ lý chỉ còn icon (màu = trạng thái, chữ đầy đủ ở tooltip + menu ⚙️),
-   pill camera chỉ còn 🖥 + chấm màu → logo không bị đè, không tràn ở 320–414px */
+/* THANH TRÊN ĐIỆN THOẠI ≤ 640px: pill camera chỉ còn 🖥 + chấm màu → logo không bị đè, không tràn ở 320–414px */
 @media(max-width:640px){
-  #wpt{display:none}
-  #wpill{width:40px;min-width:40px;max-width:40px;padding:0;justify-content:center}
   #cpt{display:none}
   .nav-ic{display:inline}
   #cpill{min-width:40px;max-width:none;padding:0 9px;gap:5px;justify-content:center}
 }
 .pill{padding:4px 9px;border-radius:99px;font:700 10px/1 var(--mono);display:flex;align-items:center;gap:5px;border:1px solid var(--bd2);color:var(--txm);background:rgba(10,24,48,.6);backdrop-filter:blur(8px);white-space:nowrap;transition:all .25s;box-shadow:0 2px 6px rgba(0,0,0,.2);flex-shrink:0}
 .p-g{border-color:rgba(0,255,136,.4);color:var(--c2);background:rgba(0,255,136,.09);box-shadow:0 0 10px rgba(0,255,136,.2)}
-.p-conv{animation:pgConv 1.8s ease-in-out infinite}
-@keyframes pgConv{0%,100%{box-shadow:0 0 6px rgba(0,255,136,.25)}50%{box-shadow:0 0 16px rgba(0,255,136,.65)}}
-@media (prefers-reduced-motion: reduce){.p-conv{animation:none}}
 .p-r{border-color:rgba(255,77,109,.45);color:var(--c3);background:rgba(255,77,109,.1);animation:brd 1.8s ease-in-out infinite;box-shadow:0 0 12px rgba(255,77,109,.25)}
 @keyframes brd{0%,100%{border-color:rgba(255,77,109,.35);box-shadow:0 0 8px rgba(255,77,109,.2)}50%{border-color:rgba(255,77,109,.8);box-shadow:0 0 16px rgba(255,77,109,.45)}}
 .p-a{border-color:rgba(255,179,71,.4);color:var(--c4);background:rgba(255,179,71,.09);box-shadow:0 0 10px rgba(255,179,71,.2)}
@@ -159,6 +132,7 @@ body.wake-banner-on #hero{padding-top:106px}
 .ab{margin:9px 12px;border-radius:10px;padding:10px 13px;display:flex;align-items:center;gap:10px;transition:all .4s}
 .ab-ok{background:rgba(0,255,136,.06);border:1px solid rgba(0,255,136,.25)}
 .ab-bad{background:rgba(255,77,109,.07);border:1px solid rgba(255,77,109,.4);animation:abp 2s ease-in-out infinite}
+.ab-warn{background:rgba(255,179,71,.07);border:1px solid rgba(255,179,71,.4)}
 @keyframes abp{0%,100%{border-color:rgba(255,77,109,.35)}50%{border-color:rgba(255,77,109,.7)}}
 .ab-ic{font-size:19px;flex-shrink:0}
 .ab-t{font:700 13px/1 var(--sans);margin-bottom:3px}
@@ -306,6 +280,28 @@ body.wake-banner-on #hero{padding-top:106px}
 .wr-stats{display:flex;gap:6px;flex-wrap:wrap}
 .wr-stat{font:11px/1 var(--mono);padding:6px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--txm)}
 .wr-stat b{color:var(--c1);font-weight:700}
+.wr-charts{position:relative;display:flex;flex-direction:column;gap:10px}
+.wr-fig{margin:0;padding:10px 12px 6px;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--bd)}
+.wr-fig figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font:600 12px/1.3 var(--sans);color:var(--tx);margin-bottom:4px}
+.wr-leg{display:inline-flex;align-items:center;gap:6px;font:11px/1 var(--mono);color:var(--txm)}
+.wr-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px}
+.wr-sw1{background:var(--viz-1)}.wr-sw2{background:var(--viz-2)}
+.wr-fig svg{display:block;width:100%;height:auto;overflow:visible}
+.wr-fig svg text{font:10px var(--mono);fill:var(--txm)}
+.wr-fig .g{stroke:rgba(255,255,255,.07);stroke-width:1}
+.wr-fig .b{stroke:rgba(255,255,255,.2);stroke-width:1}
+.wr-fig .hit{fill:transparent;cursor:crosshair}
+.wr-fig .hit:hover,.wr-fig .hit.on{fill:rgba(255,255,255,.05)}
+.wr-empty{font:12px/1.5 var(--sans);color:var(--txm);padding:6px 2px}
+.wr-table summary{cursor:pointer;font:11px/1 var(--mono);color:var(--txm);padding:4px 2px}
+.wr-table table{width:100%;border-collapse:collapse;margin-top:6px;font:11px/1.4 var(--mono);color:var(--tx)}
+.wr-table th,.wr-table td{padding:5px 6px;border-bottom:1px solid var(--bd);text-align:right}
+.wr-table th:first-child,.wr-table td:first-child{text-align:left}
+.wr-table th{color:var(--txm);font-weight:700}
+.wr-tip{position:absolute;z-index:5;pointer-events:none;min-width:150px;padding:8px 10px;border-radius:10px;background:rgba(7,17,34,.96);border:1px solid var(--bd2);box-shadow:0 8px 24px rgba(0,0,0,.45);font:11px/1.55 var(--mono);color:var(--tx);white-space:nowrap}
+.wr-tip b{color:var(--tx)}
+.wr-tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+a.wr-btn{display:inline-flex;align-items:center;text-decoration:none}
 .wr-text{white-space:pre-wrap;font:13.5px/1.6 var(--sans,system-ui);color:var(--tx);max-height:420px;overflow:auto;padding-right:4px}
 /* Ôn tập trắc nghiệm trong khung chat */
 .qz{border:1px solid rgba(0,229,255,.35);border-radius:12px;padding:10px 12px;background:rgba(0,229,255,.05);display:flex;flex-direction:column;gap:10px;max-width:100%}
@@ -535,10 +531,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 }
 @media(max-width:768px){
   nav{padding:0 12px;height:56px;gap:10px}
-  /* Trạng thái + Mode được JS chuyển vào menu ⚙️; trên thanh chỉ còn Camera + Mic + ⚙️ */
+  /* Trạng thái + Mode được JS chuyển vào menu ⚙️; trên thanh chỉ còn Camera + ⚙️ */
   .nav-r>.pill{min-height:40px;padding:0 11px;font-size:11px}
   #cpill{max-width:130px}
-  #wpill{max-width:min(180px,42vw)}
   .nav-gear{width:44px;height:44px;font-size:18px}
   #hero{padding:68px 12px 14px;min-height:145px}
   .g4{grid-template-columns:1fr 1fr}
@@ -620,17 +615,11 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span class="nav-ic" aria-hidden="true">🖥️</span><span id="cpt">Camera</span></div>
     <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
     <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
-    <div class="pill" id="wpill" title="Trợ lý giọng nói — luôn sẵn sàng, nói &quot;Xin chào&quot; để gọi"><span aria-hidden="true">🎙️</span><span id="wpt" aria-live="polite">Đang khởi động trợ lý…</span></div>
     <div id="clk">--:--:--</div>
     <div class="nav-more">
-      <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️<span class="nav-dot" aria-hidden="true"></span></button>
+      <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️</button>
       <div class="nav-menu" id="navMenu" hidden>
         <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
-        <div class="pill" id="wakeStatus" title="Trạng thái trợ lý giọng nói"><span aria-hidden="true">🎙️</span><span id="wakeStatusT">Trợ lý: đang khởi động…</span></div>
-        <button type="button" class="nav-item" id="voiceInChat" role="switch" aria-pressed="false" onclick="toggleVoiceInChat()" title="Chép lời thoại giọng nói vào khung chat (mặc định tắt: giọng nói và chat là hai kênh riêng)">💬 <span id="voiceInChatT">Hiện lời thoại trong chat: Tắt</span></button>
-        <button type="button" class="nav-item" id="voiceLastBtn" onclick="showLastVoice()">🗨️ Xem lời thoại gần nhất</button>
-        <button type="button" class="nav-item" id="micTestBtn" onclick="micTest()" title="Ghi 3 giây và hiện mức âm lượng micro">🎚️ Nói thử micro (3 giây)</button>
-        <label class="nav-item mic-pick" title="Micro đang dùng — đổi là áp dụng ngay, được nhớ cho lần sau">🎤 <select id="micSelect" aria-label="Micro đang dùng" onchange="setMicDevice(this.value)"><option value="">Micro mặc định</option></select></label>
         <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
@@ -640,18 +629,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
     </div>
   </div>
 </nav>
-<div id="wakeBanner" role="status" aria-live="polite" hidden>
-  <span aria-hidden="true">🎙️</span><span id="wakeBannerText">Chạm vào bất kỳ đâu để bật trợ lý giọng nói</span>
-  <button type="button" id="wakeBannerBtn" onclick="enableWakeAssistant()">Bật trợ lý</button>
+<div id="ttsBanner" role="status" aria-live="polite" hidden onclick="_ttsUnlock()">
+  <span aria-hidden="true">🔊</span><span id="ttsBannerText">Chạm vào trang một lần để bật giọng nhắc tư thế</span>
 </div>
-<!-- Voice HUD: lời thoại giọng nói (riêng, không chèn vào chatbot), tự ẩn; chạm để ẩn ngay -->
-<div id="voiceHud" class="vhud" role="status" aria-live="polite" hidden onclick="this.hidden=true">
-  <div class="vhud-u" id="vhudUser" hidden></div>
-  <div class="vhud-a" id="vhudReply"></div>
-  <div class="vhud-lv" role="meter" aria-label="Mức âm lượng micro" aria-valuemin="0" aria-valuemax="100"><i id="vhudLevel"></i></div>
-</div>
-<!-- Chạm-giữ-để-nói (điện thoại): phương án chắc chắn khi trình duyệt không nghe liên tục được -->
-<button type="button" id="pttBtn" class="ptt" aria-label="Chạm giữ để nói với trợ lý, thả để gửi" title="Chạm giữ để nói, thả để gửi">🎙️<span>Giữ để nói</span></button>
 <div id="hero">
   <div id="vbg"></div>
   <div class="hero-in">
@@ -717,8 +697,23 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="wr-bar">
             <select id="wr-week" class="glass-select" onchange="showWeekly(this.value)" aria-label="Chọn tuần"></select>
             <button class="wr-btn" id="wr-gen" onclick="genWeekly('current')">✍️ Viết báo cáo tuần này</button>
+            <a class="wr-btn" id="wr-xlsx" href="/api/reports/weekly/export?week=current" download title="Tải file Excel: bảng theo ngày + biểu đồ + báo cáo">📊 Xuất Excel</a>
           </div>
           <div class="wr-stats" id="wr-stats"></div>
+          <div class="wr-charts" id="wr-charts">
+            <figure class="wr-fig">
+              <figcaption><span>Thời gian ngồi mỗi ngày (phút)</span>
+                <span class="wr-leg"><i class="wr-sw wr-sw1"></i>Ngồi đúng<i class="wr-sw wr-sw2"></i>Ngồi sai</span></figcaption>
+              <svg id="wr-c1" viewBox="0 0 560 180" role="img" aria-label="Biểu đồ cột chồng thời gian ngồi đúng và ngồi sai theo ngày"></svg>
+            </figure>
+            <figure class="wr-fig">
+              <figcaption><span>Điểm tư thế trung bình (0–100)</span></figcaption>
+              <svg id="wr-c2" viewBox="0 0 560 150" role="img" aria-label="Biểu đồ đường điểm tư thế trung bình theo ngày"></svg>
+            </figure>
+            <div class="wr-empty" id="wr-empty" hidden>Tuần này chưa có dữ liệu ngồi trước camera — bật camera theo dõi để có biểu đồ.</div>
+            <details class="wr-table"><summary>Xem bảng số liệu</summary><table id="wr-tbl"></table></details>
+            <div class="wr-tip" id="wr-tip" role="status" hidden></div>
+          </div>
           <div class="wr-text" id="wr-text">Quan sát viên tổng hợp tư thế ngồi + việc học mỗi tuần. Hỏi gia sư trong khung chat 🤖 và làm bài ôn tập 📝 để có dữ liệu nhé.</div>
         </div>
       </div>
@@ -855,11 +850,12 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Lệch hông</span><span class="sl-v" id="v-hp">10°</span></div><input type="range" id="sl-hp" min="3" max="30" value="10" oninput="document.getElementById('v-hp').textContent=this.value+'°'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Khuỷu tay duỗi</span><span class="sl-v" id="v-el">145°</span></div><input type="range" id="sl-el" min="100" max="175" value="145" oninput="document.getElementById('v-el').textContent=this.value+'°'"></div>
           <div class="sg-ttl" style="margin-top:13px">— THỜI GIAN —</div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Xác nhận sai (s)</span><span class="sl-v" id="v-du">5s</span></div><input type="range" id="sl-du" min="1" max="30" value="5" oninput="document.getElementById('v-du').textContent=this.value+'s'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Xác nhận sai (s)</span><span class="sl-v" id="v-du">15s</span></div><input type="range" id="sl-du" min="1" max="60" value="15" oninput="document.getElementById('v-du').textContent=this.value+'s'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cooldown cảnh báo (s)</span><span class="sl-v" id="v-cd">10s</span></div><input type="range" id="sl-cd" min="3" max="120" value="10" oninput="document.getElementById('v-cd').textContent=this.value+'s'"></div>
           <div class="sg-ttl" style="margin-top:13px">— CẢNH BÁO THEO ĐIỂM —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Ngưỡng cảnh báo (điểm)</span><span class="sl-v" id="v-as">80</span></div><input type="range" id="sl-as" min="50" max="95" value="80" oninput="document.getElementById('v-as').textContent=this.value"></div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Giữ bao lâu (giây)</span><span class="sl-v" id="v-ah">3s</span></div><input type="range" id="sl-ah" min="1" max="10" step="0.5" value="3" oninput="document.getElementById('v-ah').textContent=this.value+'s'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cần chú ý sau (giây)</span><span class="sl-v" id="v-at">5s</span></div><input type="range" id="sl-at" min="1" max="30" step="0.5" value="5" oninput="document.getElementById('v-at').textContent=this.value+'s'"></div>
+          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cảnh báo sau (giây)</span><span class="sl-v" id="v-ah">15s</span></div><input type="range" id="sl-ah" min="1" max="60" step="0.5" value="15" oninput="document.getElementById('v-ah').textContent=this.value+'s'"></div>
           <label class="sl-row" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" checked style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc cả khi ở chế độ thủ công</label>
           <button class="btn-sv" onclick="saveSettings()">💾 Lưu Tất Cả Ngưỡng</button>
         </div>
@@ -1005,7 +1001,7 @@ function initNavMenu(){
   });
   // ≤768px: chuyển Trạng thái + Mode vào menu (vẫn là CÙNG phần tử, giữ id → setPill vẫn cập nhật)
   var mq = matchMedia('(max-width:768px)'), sec = document.getElementById('navMenuStatus'),
-      bar = document.getElementById('navBar'), wp = document.getElementById('wpill');
+      bar = document.getElementById('navBar'), wp = document.getElementById('clk');
   function place(){
     ['spill', 'mpill'].forEach(function(id){
       var el = document.getElementById(id); if(!el || !sec || !bar || !wp) return;
@@ -1015,39 +1011,6 @@ function initNavMenu(){
   }
   place();
   if(mq.addEventListener) mq.addEventListener('change', place); else if(mq.addListener) mq.addListener(place);
-}
-/** Chấm màu trên nút ⚙️ phản ánh trạng thái mic (thấy được kể cả khi nút mic bị che). */
-var _MIC_DOT = {off:'off', paused:'off', starting:'busy', listening:'on', wake:'on', followup:'on',
-                recording:'busy', thinking:'busy', speaking:'busy', offline:'err', error:'err'};
-var _lastMicErr = '';
-function _onWakeState(st, label, hint){
-  var g = document.getElementById('navMenuBtn');
-  if(g){ g.setAttribute('data-mic', _MIC_DOT[st] || 'off'); g.setAttribute('aria-label', 'Mở menu cài đặt (mic: ' + label + ')'); }
-  // Trạng thái đầy đủ trong menu ⚙️ (trên điện thoại pill chỉ còn icon)
-  sv('wakeStatusT', 'Trợ lý: ' + label);
-  if(st === 'recording') _voiceHud(null, null, 5000);       // đang nghe bạn nói → HUD hiện thanh âm lượng
-  if(st === 'listening' && !_micListed){ _micListed = true; _fillMics(); }   // đã có quyền → có tên micro
-  // Lỗi micro → Voice HUD (không chèn vào chatbot); bị chặn quyền thì dải nhắc đầu trang đã hướng dẫn rồi
-  if(st === 'error' && hint && hint !== _lastMicErr && label !== 'Cần quyền micro'){ _lastMicErr = hint; _voiceHud(null, '🎙️ ' + hint, 9000); }
-}
-/** Dải nhắc một dòng đầu trang (wake.js quyết định khi nào hiện): chưa có quyền / bị chặn / cần chạm / micro không chạy. */
-var _bannerKind = '';
-function _onWakeBanner(kind, text){
-  var b = document.getElementById('wakeBanner');
-  if(!b) return;
-  _bannerKind = kind || '';
-  if(!kind){ b.hidden = true; document.body.classList.remove('wake-banner-on'); return; }
-  sv('wakeBannerText', text);
-  var btn = document.getElementById('wakeBannerBtn');
-  if(btn){
-    btn.style.display = (kind === 'arm' || kind === 'dead') ? '' : 'none';
-    btn.textContent = kind === 'dead' ? 'Thử lại' : 'Bật trợ lý';      // phương án dự phòng
-  }
-  b.hidden = false; document.body.classList.add('wake-banner-on');
-}
-function enableWakeAssistant(){                         // chỉ bật / thử lại — trợ lý không có nút tắt
-  if(!window.PGWake) return;
-  if(_bannerKind === 'dead') PGWake.retry(); else PGWake.activate();
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initNavMenu); else initNavMenu();
 
@@ -1060,7 +1023,6 @@ function boot(){
   initVoice();
   initChatVoice();
   initBounceEffects();
-  initWakeWordSupport();
   _updateTtsButtons(); // đồng bộ vị trí ban đầu của các pill trượt giọng đọc
   var t0 = document.getElementById('chat-t0');
   if(t0) t0.textContent = _chatTimeNow();
@@ -1726,8 +1688,13 @@ function initThree(){
   })(last);
 }
 
-/* ── WEB SPEECH API ────────────────────────────────────────── */
-var _voiceOn=true, _speaking=false, _lastSpoken=0, _COOL=12000;
+/* ── GIỌNG ĐỌC CẢNH BÁO TƯ THẾ ──────────────────────────────────────────────
+ * Chỉ ĐỌC lời nhắc tư thế (không nghe micro). Hàng đợi riêng: câu mới không cắt câu đang đọc;
+ * tối đa 3 câu chờ (bỏ câu cũ nhất). Server đã chống lặp (mỗi đợt sai một lần).
+ * Trình duyệt chặn giọng đọc tới khi trang có một thao tác → giữ câu mới nhất, hiện dải nhắc
+ * "Chạm vào trang một lần…", đọc ngay ở lần chạm đầu tiên.
+ */
+var _voiceOn=true;
 var _VI_MSGS={
   'HEAD_TILT':      'Cảnh báo! Đầu bạn đang nghiêng. Hãy giữ đầu thẳng.',
   'HUNCHED_BACK':   'Cảnh báo! Bạn đang gù lưng. Hãy ngồi thẳng lưng ngay.',
@@ -1740,31 +1707,71 @@ var _VI_MSGS={
   'DEFAULT':        'Chú ý! Bạn đang ngồi sai tư thế. Hãy điều chỉnh lại ngay.',
   'TIMER_END':      'Thời gian làm việc đã kết thúc! Hãy đứng dậy nghỉ ngơi.'
 };
+var _TTS_MAX_QUEUE=3, _TTS_EVENTS=['pointerdown','keydown','touchstart'];
+var _ttsQueue=[], _ttsBusy=false, _ttsWatch=null, _ttsUnlocked=true, _ttsBlocked=null;
+
 function initVoice(){
   if(!window.speechSynthesis){console.warn('Speech synthesis not supported');return;}
   speechSynthesis.getVoices();
   if(speechSynthesis.onvoiceschanged!==undefined)speechSynthesis.onvoiceschanged=function(){speechSynthesis.getVoices();};
+  var ua=navigator.userActivation;
+  if(ua && !ua.hasBeenActive) _ttsLock();          // chưa có thao tác nào → chờ lần chạm đầu tiên
 }
-/**
- * Lời nhắc tư thế bằng giọng nói. Có wake.js → đi qua HÀNG ĐỢI GIỌNG ĐỌC DÙNG CHUNG với ưu tiên cao:
- * không cắt câu trả lời đang đọc (chèn ngay sau nó), không cắt lời người dùng đang nói (hoãn ≤ 2 s),
- * và dùng chung cơ chế chống tự nghe của trợ lý. Server đã chống lặp (mỗi đợt sai một lần).
- */
-function speakVI(text){
-  if(!_voiceOn||!text)return;
-  if(window.PGWake){ PGWake.speak(text, {priority:'alert'}); return; }
-  if(_speaking||!window.speechSynthesis)return;
-  var now=Date.now(); if(now-_lastSpoken<_COOL)return;
-  _lastSpoken=now; _speaking=true;
+function _ttsBanner(on){
+  var b=document.getElementById('ttsBanner');
+  if(!b) return;
+  b.hidden=!on;
+  document.body.classList.toggle('tts-banner-on', !!on);
+}
+function _ttsLock(){
+  _ttsUnlocked=false;
+  _TTS_EVENTS.forEach(function(ev){ document.addEventListener(ev,_ttsUnlock,{passive:true}); });
+}
+function _ttsUnlock(){
+  if(_ttsUnlocked) return;
+  _ttsUnlocked=true;
+  _TTS_EVENTS.forEach(function(ev){ document.removeEventListener(ev,_ttsUnlock); });
+  _ttsBanner(false);
+  if(_ttsBlocked){ _ttsQueue.unshift(_ttsBlocked); _ttsBlocked=null; }
+  _ttsNext();                                          // gọi ngay trong thao tác → trình duyệt cho phép đọc
+}
+function _ttsDone(){
+  clearTimeout(_ttsWatch); _ttsWatch=null;
+  _ttsBusy=false;
+  setTimeout(_ttsNext, 250);
+}
+function _ttsNext(){
+  if(_ttsBusy || !_ttsQueue.length || !window.speechSynthesis) return;
+  if(!_ttsUnlocked){                                   // giữ câu MỚI NHẤT, đọc khi người dùng chạm
+    _ttsBlocked=_ttsQueue[_ttsQueue.length-1]; _ttsQueue=[];
+    _ttsBanner(true);
+    return;
+  }
+  var text=_ttsQueue.shift();
   var u=new SpeechSynthesisUtterance(text);
-  u.lang='vi-VN'; u.rate=0.88; u.pitch=1; u.volume=1;
-  var voices=speechSynthesis.getVoices();
-  var vi=voices.find(function(v){return v.lang==='vi-VN'||v.lang.startsWith('vi');});
-  if(vi)u.voice=vi;
-  u.onend=function(){_speaking=false;};
-  u.onerror=function(){_speaking=false;};
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  u.lang='vi-VN'; u.rate=0.95; u.pitch=1; u.volume=1;
+  var vi=_pickBestVoice(speechSynthesis.getVoices(), 'vi');
+  if(vi) u.voice=vi;
+  u.onend=_ttsDone;
+  u.onerror=function(e){
+    if(e && e.error==='not-allowed'){ _ttsBlocked=text; _ttsLock(); _ttsBanner(true); }
+    _ttsDone();
+  };
+  _ttsBusy=true;
+  // Chrome đôi khi không gọi onend → tự giải phóng hàng đợi sau thời lượng ước tính
+  _ttsWatch=setTimeout(function(){ try{ speechSynthesis.cancel(); }catch(e){} _ttsDone(); },
+                       Math.max(5000, text.length*140));
+  try{ speechSynthesis.resume(); speechSynthesis.speak(u); }catch(e){ _ttsDone(); }
+}
+function speakVI(text){
+  if(!_voiceOn||!text) return;
+  _ttsQueue.push(String(text));
+  while(_ttsQueue.length>_TTS_MAX_QUEUE) _ttsQueue.shift();
+  _ttsNext();
+}
+function _ttsClear(){
+  _ttsQueue=[]; _ttsBlocked=null; _ttsBanner(false);
+  if(window.speechSynthesis){ try{ speechSynthesis.cancel(); }catch(e){} }
 }
 function speakAlert(reason){
   var key=reason||'DEFAULT';
@@ -1788,6 +1795,7 @@ function _onPostureEvent(a){
 var voiceOnGlobal=true;
 function toggleVoiceBadge(){
   voiceOnGlobal=!voiceOnGlobal; _voiceOn=voiceOnGlobal;
+  if(!_voiceOn) _ttsClear();
   var el=document.getElementById('vbadge-t');
   if(el)el.textContent=voiceOnGlobal?'Voice ON':'Voice OFF';
   var b=document.getElementById('voice-badge');
@@ -2012,9 +2020,9 @@ function _chatTimeNow(){
   return new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 }
 
-/* ── HỘI THOẠI RẢNH TAY KIỂU SIRI ─────────────────────────────────────────
-   Toàn bộ logic nằm trong /static/js/wake.js: gọi tên → mở PHIÊN HỘI THOẠI (28 s im lặng mới đóng),
-   trong phiên hỏi gì cũng được; SpeechRecognition → /api/voice/ask, dự phòng VAD → /api/voice/turn. Các tên hàm dưới đây giữ lại để toggleMic() cũ vẫn gọi được. */
+/* ── (ĐÃ BỎ) HỘI THOẠI RẢNH TAY BẰNG GIỌNG NÓI ────────────────────────────
+   Trợ lý "Xin chào" (static/js/wake.js) không còn nạp trên dashboard. Các hàm dưới đây giữ lại để toggleMic()
+   của khung chat vẫn gọi được — không có PGWake thì chúng không làm gì. */
 var _wakeModeEnabled = true;
 function _stopWakeListening(){ if(window.PGWake) PGWake.pause('manual-mic'); }
 function _startDesktopWakeListening(){ if(window.PGWake) PGWake.resume('manual-mic'); }
@@ -2033,131 +2041,6 @@ function _applyVoiceAction(action, data){
   }else if(action === 'stop_timer'){
     updateTimerDisplay(null);
   }
-}
-
-function initWakeWordSupport(){
-  if(!window.PGWake){ console.warn('[Wake] Chưa tải được /static/js/wake.js'); return; }
-  PGWake.init({
-    pill: 'wpill', pillText: 'wpt',
-    onState: _onWakeState,                                  // chấm màu mic trên nút ⚙️ + báo lỗi micro
-    onBanner: _onWakeBanner,                                // dải nhắc "chạm để bật trợ lý"
-    // HỘI THOẠI GIỌNG TÁCH KHỎI CHATBOT: lời nói + trả lời chỉ hiện ở Voice HUD (tự ẩn), KHÔNG thêm bubble
-    // vào #chat-log, KHÔNG mở khung chat — trừ khi bật "Hiện lời thoại trong chat" trong menu ⚙️.
-    // Session cũng riêng: wake.js gửi session "voice-…", khung chat dùng "web-…" → lịch sử AI không lẫn.
-    onWake: function(){ _voiceHud(null, '🎙️ Mình nghe đây — bạn hỏi đi', 5000); if(_voiceInChat) _openChatPanelWithBounce(); },
-    onConversation: function(open, why){
-      if(!open && why === 'timeout') _voiceHud(null, 'Đã kết thúc hội thoại — nói "Xin chào" để gọi lại', 4000);
-    },
-    onStop: function(){ if(window.speechSynthesis) speechSynthesis.cancel(); },
-    onUserText: function(t){
-      _voiceHud(t, '…');
-      if(_voiceInChat){ _openChatPanelWithBounce(); addChatBubble(t, 'user'); }
-    },
-    onReply: function(t){
-      _voiceHud(null, t);
-      if(_voiceInChat){ _openChatPanelWithBounce(); addChatBubble(t, 'bot'); }
-      if(navigator.vibrate) try{ navigator.vibrate([40, 50, 40]); }catch(e){}
-    },
-    onAction: _applyVoiceAction,
-    pickVoice: function(lang){
-      return window.speechSynthesis ? _pickBestVoice(speechSynthesis.getVoices(), lang || 'vi') : null;
-    },
-    readMath: function(){ return !!window._readMathEnabled; },
-    isMuted: function(){ return false; },   // kênh giọng nói luôn đọc; nút tắt giọng của khung chat chỉ áp dụng cho chat
-    onHint: function(t){ _voiceHud(null, '💡 ' + t, 9000); }   // "Micro yếu — vào ⚙️ chọn micro khác…"
-  });
-  _syncVoiceInChat();
-  _initPtt();
-}
-
-/* ── VOICE HUD: lời thoại giọng nói gần nhất (riêng, không lẫn vào chatbot) ── */
-var _voiceInChat = false, _hudTimer = null, _hudLast = {user: '', reply: ''};
-try{ _voiceInChat = localStorage.getItem('pg_voice_in_chat') === '1'; }catch(e){}
-/** user / reply: null = giữ dòng cũ. ms: tự ẩn sau chừng này (mặc định 9 s). */
-function _voiceHud(user, reply, ms){
-  var h = document.getElementById('voiceHud');
-  if(!h) return;
-  if(user != null){ _hudLast.user = user; sv('vhudUser', user ? '🧑 ' + user : ''); }
-  if(reply != null){ _hudLast.reply = reply; sv('vhudReply', reply ? '🤖 ' + reply : ''); }
-  document.getElementById('vhudUser').hidden = !_hudLast.user;
-  h.hidden = false;
-  if(_hudTimer) clearTimeout(_hudTimer);
-  _hudTimer = setTimeout(function(){ h.hidden = true; }, ms || 9000);
-}
-// Thanh mức âm lượng (0–100 %) trong Voice HUD: cập nhật 10 lần/giây khi HUD đang hiện
-setInterval(function(){
-  var h = document.getElementById('voiceHud'), bar = document.getElementById('vhudLevel');
-  if(!h || h.hidden || !bar || !window.PGWake) return;
-  var pct = Math.round(PGWake.level * 100);
-  bar.style.width = pct + '%';
-  bar.parentNode.setAttribute('aria-valuenow', pct);
-}, 100);
-/** Danh sách micro trong ⚙️ (tên chỉ có sau khi đã cấp quyền micro). */
-var _micListed = false;
-function _fillMics(){
-  if(!window.PGWake) return;
-  PGWake.listMics().then(function(r){
-    var sel = document.getElementById('micSelect');
-    if(!sel) return;
-    sel.innerHTML = '';
-    var def = document.createElement('option'); def.value = ''; def.textContent = 'Micro mặc định'; sel.appendChild(def);
-    r.mics.forEach(function(m){
-      if(m.id === 'default' || m.id === 'communications') return;   // Chrome: mục ảo trùng với "mặc định"
-      var o = document.createElement('option'); o.value = m.id; o.textContent = m.label; sel.appendChild(o);
-    });
-    sel.value = r.current && sel.querySelector('option[value="' + CSS.escape(r.current) + '"]') ? r.current : '';
-  });
-}
-/** Đổi micro: áp dụng ngay (khởi động lại luồng micro), nhớ cho lần sau. */
-function setMicDevice(id){
-  if(!window.PGWake) return;
-  _voiceHud(null, '🎤 Đang chuyển micro…', 4000);
-  PGWake.setMic(id).then(function(ok){
-    _voiceHud(null, ok ? '🎤 Đã chuyển micro — nói thử để kiểm tra' : '🎤 Không mở được micro này, đang dùng micro mặc định', 6000);
-    _fillMics();
-  });
-}
-function showLastVoice(){
-  if(!_hudLast.user && !_hudLast.reply){ _voiceHud(null, 'Chưa có lời thoại nào — nói "Xin chào" để bắt đầu', 4000); return; }
-  _voiceHud(null, null, 12000);
-}
-function toggleVoiceInChat(){
-  _voiceInChat = !_voiceInChat;
-  try{ localStorage.setItem('pg_voice_in_chat', _voiceInChat ? '1' : '0'); }catch(e){}
-  _syncVoiceInChat();
-}
-function _syncVoiceInChat(){
-  var b = document.getElementById('voiceInChat');
-  if(b) b.setAttribute('aria-pressed', _voiceInChat ? 'true' : 'false');
-  sv('voiceInChatT', 'Hiện lời thoại trong chat: ' + (_voiceInChat ? 'Bật' : 'Tắt'));
-}
-/** Nói thử 3 giây: hiện mức âm lượng để biết micro có thu được tiếng không. */
-function micTest(){
-  if(!window.PGWake) return;
-  _voiceHud('🎚️ Nói thử micro', 'Nói vài câu trong 3 giây…', 6000);
-  PGWake.micTest(function(lv){
-    var bars = Math.min(20, Math.round(lv * 400));
-    _voiceHud(null, 'Âm lượng ' + '▮'.repeat(bars) + '▯'.repeat(20 - bars) + ' ' + lv.toFixed(3), 6000);
-  }, 3000).then(function(r){
-    var msg = r.error ? ('Không bật được micro: ' + r.error)
-      : r.max < 1e-4 ? 'Không thu được tiếng — chạm màn hình rồi thử lại, hoặc kiểm tra quyền micro'
-      : r.max < r.threshold ? ('Âm lượng thấp (lớn nhất ' + r.max.toFixed(3) + ' < ngưỡng ' + r.threshold.toFixed(3) + ') — nói to hoặc lại gần hơn')
-      : ('Micro ổn ✓ (lớn nhất ' + r.max.toFixed(3) + ', ngưỡng ' + r.threshold.toFixed(3) + ', ' + r.engine + ')');
-    _voiceHud('🎚️ Kết quả nói thử', msg, 12000);
-  });
-}
-/** Nút "Giữ để nói" (điện thoại): giữ → ghi, thả → gửi /api/voice/turn (X-Conversation: 1). Độc lập với mic chat. */
-function _initPtt(){
-  var b = document.getElementById('pttBtn');
-  if(!b || b._pg || !window.PGWake) return;
-  b._pg = true;
-  var down = function(e){ e.preventDefault(); b.classList.add('on'); try{ b.setPointerCapture(e.pointerId); }catch(err){} PGWake.pttStart(); };
-  var up = function(){ if(!b.classList.contains('on')) return; b.classList.remove('on'); PGWake.pttStop(); };
-  b.addEventListener('pointerdown', down);
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(ev){ b.addEventListener(ev, up); });
-  b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
-  b.addEventListener('keydown', function(e){ if((e.key === ' ' || e.key === 'Enter') && !e.repeat){ e.preventDefault(); b.classList.add('on'); PGWake.pttStart(); } });
-  b.addEventListener('keyup', function(e){ if(e.key === ' ' || e.key === 'Enter') up(); });
 }
 
 /* ── HIỆU ỨNG QUÉT TOÀN MÀN HÌNH KHI AI "XUẤT HIỆN" ────────────────────── */
@@ -2796,7 +2679,133 @@ function _wrStats(st){
     box.appendChild(c);
   });
 }
+
+/* ── BIỂU ĐỒ BÁO CÁO TUẦN + XUẤT EXCEL ─────────────────────────────────────────
+   Hai biểu đồ riêng (không hai trục): cột chồng phút ngồi đúng / ngồi sai theo ngày; đường điểm TB 0–100.
+   Số liệu lấy trực tiếp /api/reports/weekly/stats (kể cả tuần đang diễn ra). Rê chuột / chạm → chú thích. */
+var _WR_DAYS = ['T2','T3','T4','T5','T6','T7','CN'], _WR_FULL = ['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật'];
+var _wrRows = [], _wrSeq = 0;
+function _svgEl(tag, attrs, parent){
+  var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for(var k in attrs) e.setAttribute(k, attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+function _niceMax(v){
+  if(v <= 0) return 10;
+  var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  var step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  return step * p;
+}
+function _wrTopBar(x, y, w, h, r){          // cột bo 4px ở đầu dữ liệu, gốc vuông trên đường đáy
+  r = Math.min(r, w / 2, h);
+  return 'M'+x+','+(y+h)+'V'+(y+r)+'Q'+x+','+y+' '+(x+r)+','+y+'H'+(x+w-r)+'Q'+(x+w)+','+y+' '+(x+w)+','+(y+r)+'V'+(y+h)+'Z';
+}
+function _wrTip(i, evt){
+  var tip = document.getElementById('wr-tip'), box = document.getElementById('wr-charts');
+  if(!tip || !box) return;
+  document.querySelectorAll('#wr-charts .hit').forEach(function(h){ h.classList.toggle('on', +h.getAttribute('data-i') === i); });
+  if(i < 0){ tip.hidden = true; return; }
+  var r = _wrRows[i];
+  tip.innerHTML = '<b>' + r.full + ' ' + r.label + '</b><br>'
+    + '<i style="background:var(--viz-1)"></i>Ngồi đúng: <b>' + r.good + '</b> phút<br>'
+    + '<i style="background:var(--viz-2)"></i>Ngồi sai: <b>' + r.bad + '</b> phút<br>'
+    + 'Tổng: <b>' + r.total + '</b> phút · Điểm TB: <b>' + (r.score == null ? '--' : r.score) + '</b>';
+  tip.hidden = false;
+  var br = box.getBoundingClientRect(), x = (evt.clientX || br.left) - br.left, y = (evt.clientY || br.top) - br.top;
+  var left = Math.min(Math.max(x + 14, 0), br.width - tip.offsetWidth - 4);
+  if(x + 14 + tip.offsetWidth > br.width) left = Math.max(0, x - tip.offsetWidth - 14);
+  tip.style.left = left + 'px';
+  tip.style.top = Math.max(0, y - tip.offsetHeight - 10) + 'px';
+}
+function _wrHits(svg, x0, step, top, h){
+  _wrRows.forEach(function(_, i){
+    var hit = _svgEl('rect', {'class':'hit', x: x0 + i*step, y: top, width: step, height: h, 'data-i': i, tabindex: 0,
+                              'aria-label': _wrRows[i].full + ' ' + _wrRows[i].label}, svg);
+    hit.addEventListener('pointermove', function(e){ _wrTip(i, e); });
+    hit.addEventListener('pointerleave', function(){ _wrTip(-1); });
+    hit.addEventListener('focus', function(){ var b = hit.getBoundingClientRect(); _wrTip(i, {clientX: b.left + b.width/2, clientY: b.top + 20}); });
+    hit.addEventListener('blur', function(){ _wrTip(-1); });
+  });
+}
+function _wrDrawBars(){
+  var svg = document.getElementById('wr-c1'); if(!svg) return;
+  svg.innerHTML = '';
+  var W = 560, H = 180, L = 40, R = 8, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+  var max = _niceMax(Math.max.apply(null, _wrRows.map(function(r){ return r.total; })));
+  for(var k = 0; k <= 4; k++){
+    var v = max * k / 4, y = T + ph - ph * k / 4;
+    _svgEl('line', {'class': k ? 'g' : 'b', x1: L, x2: W - R, y1: y, y2: y}, svg);
+    _svgEl('text', {x: L - 6, y: y + 3, 'text-anchor': 'end'}, svg).textContent = Math.round(v);
+  }
+  var step = pw / 7, bw = Math.min(36, step * 0.56);
+  _wrRows.forEach(function(r, i){
+    var x = L + i * step + (step - bw) / 2, hg = ph * r.good / max, hb = ph * r.bad / max, base = T + ph;
+    if(hg > 0){
+      var yg = base - hg;
+      if(hb > 0) _svgEl('rect', {x: x, y: yg, width: bw, height: hg, fill: 'var(--viz-1)'}, svg);
+      else _svgEl('path', {d: _wrTopBar(x, yg, bw, hg, 4), fill: 'var(--viz-1)'}, svg);
+    }
+    if(hb > 0){
+      var yb = base - hg - hb, gap = hg > 0 ? 2 : 0;          // khe 2px giữa hai khối chồng
+      _svgEl('path', {d: _wrTopBar(x, yb, bw, Math.max(1, hb - gap), 4), fill: 'var(--viz-2)'}, svg);
+    }
+    _svgEl('text', {x: L + i * step + step / 2, y: H - 8, 'text-anchor': 'middle'}, svg).textContent = r.short;
+  });
+  _wrHits(svg, L, step, T, ph);
+}
+function _wrDrawLine(){
+  var svg = document.getElementById('wr-c2'); if(!svg) return;
+  svg.innerHTML = '';
+  var W = 560, H = 150, L = 40, R = 8, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+  for(var k = 0; k <= 4; k++){
+    var y = T + ph - ph * k / 4;
+    _svgEl('line', {'class': k ? 'g' : 'b', x1: L, x2: W - R, y1: y, y2: y}, svg);
+    _svgEl('text', {x: L - 6, y: y + 3, 'text-anchor': 'end'}, svg).textContent = 25 * k;
+  }
+  var step = pw / 7, pts = [], seg = '';
+  _wrRows.forEach(function(r, i){
+    var cx = L + i * step + step / 2;
+    _svgEl('text', {x: cx, y: H - 8, 'text-anchor': 'middle'}, svg).textContent = r.short;
+    if(r.score == null){ seg += ' '; return; }                 // ngày không ngồi → đứt đoạn, không nối qua
+    var cy = T + ph - ph * Math.max(0, Math.min(100, r.score)) / 100;
+    seg += (seg && seg.slice(-1) !== ' ' ? 'L' : 'M') + cx + ',' + cy;
+    pts.push([cx, cy]);
+  });
+  _svgEl('path', {d: seg.replace(/ +/g, ''), fill: 'none', stroke: 'var(--viz-1)', 'stroke-width': 2,
+                  'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, svg);
+  pts.forEach(function(p){ _svgEl('circle', {cx: p[0], cy: p[1], r: 4, fill: 'var(--viz-1)', stroke: 'var(--bg2)', 'stroke-width': 2}, svg); });
+  _wrHits(svg, L, step, T, ph);
+}
+function _wrTable(){
+  var t = document.getElementById('wr-tbl'); if(!t) return;
+  var esc = function(x){ return String(x); };
+  t.innerHTML = '<thead><tr><th>Ngày</th><th>Ngồi đúng</th><th>Ngồi sai</th><th>Tổng (phút)</th><th>Điểm TB</th></tr></thead><tbody>'
+    + _wrRows.map(function(r){ return '<tr><td>' + esc(r.full + ' ' + r.label) + '</td><td>' + r.good + '</td><td>' + r.bad
+      + '</td><td>' + r.total + '</td><td>' + (r.score == null ? '--' : r.score) + '</td></tr>'; }).join('') + '</tbody>';
+}
+function _wrChart(week){
+  var x = document.getElementById('wr-xlsx');
+  if(x) x.href = '/api/reports/weekly/export?week=' + encodeURIComponent(week || 'current');
+  var seq = ++_wrSeq;
+  fetch('/api/reports/weekly/stats?week=' + encodeURIComponent(week || 'current'), {credentials:'same-origin'})
+  .then(function(r){ return r.ok ? r.json() : null; })
+  .then(function(d){
+    if(seq !== _wrSeq || !d || !d.success) return;
+    var daily = (d.stats && d.stats.posture && d.stats.posture.daily) || [];
+    _wrRows = daily.map(function(dd, i){
+      var total = dd.minutes || 0, bad = Math.min(dd.bad_minutes || 0, total), p = dd.day.split('-');
+      return {short: _WR_DAYS[i] || '', full: _WR_FULL[i] || '', label: p[2] + '/' + p[1],
+              total: total, bad: bad, good: total - bad, score: dd.avg_score};
+    });
+    var empty = !_wrRows.some(function(r){ return r.total > 0; });
+    var em = document.getElementById('wr-empty'); if(em) em.hidden = !empty;
+    document.querySelectorAll('#wr-charts .wr-fig').forEach(function(f){ f.hidden = empty; });
+    _wrDrawBars(); _wrDrawLine(); _wrTable();
+  }).catch(function(){});
+}
 function showWeekly(week){
+  _wrChart(week);
   var r = _weekly.filter(function(x){ return x.week === week; })[0];
   var t = document.getElementById('wr-text'); if(!t) return;
   if(!r){ t.textContent = 'Tuần này chưa có báo cáo — bấm "Viết báo cáo tuần này" để quan sát viên tổng hợp đến hiện tại.'; _wrStats(null); return; }
@@ -3081,6 +3090,7 @@ function setScore(n){
 function setAlert(bad,reason){
   var b=document.getElementById('ab');if(!b)return;
   var ic=b.querySelector('.ab-ic'),t=document.getElementById('abt'),s=document.getElementById('abs');
+  if(bad==='attention'){b.className='ab ab-warn';if(ic)ic.textContent='👀';if(t){t.textContent='Cần chú ý';t.style.color='var(--c4)';}if(s)s.textContent=reason||'Tư thế chưa phù hợp, đang theo dõi thêm';return;}
   if(bad){b.className='ab ab-bad';if(ic)ic.textContent='⚠️';if(t){t.textContent='Sai tư thế!';t.style.color='var(--c3)';}if(s)s.textContent=reason||'Vui lòng điều chỉnh tư thế';}
   else{b.className='ab ab-ok';if(ic)ic.textContent='✅';if(t){t.textContent='Tư thế tốt';t.style.color='var(--c2)';}if(s)s.textContent=reason||'Không phát hiện lỗi tư thế';}
 }
@@ -3181,6 +3191,7 @@ function saveSettings(){
     required_duration:parseFloat(document.getElementById('sl-du').value),
     cooldown_sec:parseFloat(document.getElementById('sl-cd').value),
     alert_score_threshold:parseFloat(document.getElementById('sl-as').value),
+    attention_sec:parseFloat(document.getElementById('sl-at').value),
     alert_hold_sec:parseFloat(document.getElementById('sl-ah').value),
     alert_in_manual:document.getElementById('sl-am').checked?1:0
   };
@@ -3263,7 +3274,12 @@ function startPolling(){
       sv('ard-p',s.port||'Chưa kết nối');
       // Banner: câu cảnh báo theo điểm (có hướng trái/phải) khi đang có đợt sai; lịch sử ghi mỗi đợt một lần
       var warn=!!d.warning_active;
-      if(bad||warn) setAlert(true,(warn&&d.alert_text)||d.last_reason);
+      // Thời gian duy trì tư thế sai: < 5 s tiếp tục theo dõi · 5–15 s cần chú ý · > 15 s cảnh báo
+      var stage=d.posture_stage, held=d.bad_hold_sec||0;
+      if(warn||stage==='alert') setAlert(true,(warn&&d.alert_text)||d.last_reason);
+      else if(stage==='attention') setAlert('attention','Tư thế chưa phù hợp '+Math.floor(held)+' giây — ngồi thẳng lại trước khi bị nhắc nhé');
+      else if(stage==='ok') setAlert(false,held>0?'Đang theo dõi tư thế…':(Date.now()<_pgGoodUntil?_pgGoodText:''));
+      else if(bad) setAlert(true,d.last_reason);                       // server cũ (chưa có posture_stage)
       else setAlert(false,Date.now()<_pgGoodUntil?_pgGoodText:'');
       if('warning_active' in d){
         // Mỗi câu nhắc mới (kể cả đổi kiểu sai giữa đợt: nghiêng phải → nghiêng trái) ghi một dòng lịch sử
@@ -3303,7 +3319,7 @@ function startPolling(){
         syncSl('sl-sh','v-sh',sl.shoulder_tilt,'°'); syncSl('sl-tr','v-tr',sl.trunk_lean,'°');
         syncSl('sl-hp','v-hp',sl.hip_tilt,'°'); syncSl('sl-el','v-el',sl.elbow_max,'°');
         syncSl('sl-du','v-du',sl.required_duration,'s'); syncSl('sl-cd','v-cd',sl.cooldown_sec,'s');
-        syncSl('sl-as','v-as',sl.alert_score_threshold,''); syncSl('sl-ah','v-ah',sl.alert_hold_sec,'s');
+        syncSl('sl-as','v-as',sl.alert_score_threshold,''); syncSl('sl-ah','v-ah',sl.alert_hold_sec,'s'); syncSl('sl-at','v-at',sl.attention_sec,'s');
         var am=document.getElementById('sl-am'); if(am&&sl.alert_in_manual!=null) am.checked=sl.alert_in_manual>=0.5;
       }
     }

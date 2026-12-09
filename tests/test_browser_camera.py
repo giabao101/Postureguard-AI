@@ -73,12 +73,15 @@ class TestBoChamDiem(unittest.TestCase):
     def test_gu_lung_du_lau_thi_nhac(self):
         self.e.camera_on()
         feed(self.e, self.clock, good_person(), 4)                 # hiệu chuẩn
-        acts = feed(self.e, self.clock, hunched(), 7)
-        # Bật cam bằng tay = thủ công, giờ mặc định VẪN nhắc: "warning" ở giây 3, "alert" cũ (giây 5)
-        # chạy nhưng im lặng → cả đợt chỉ một lần nhắc
-        self.assertEqual([a.kind for a in acts], ["warning", "alert"])
-        self.assertIn("HUNCHED_BACK", acts[0].alerts)
-        self.assertTrue(acts[1].quiet)
+        acts = feed(self.e, self.clock, hunched(), 14)
+        self.assertEqual([a.kind for a in acts], [], "sai < 15 s: chưa nhắc")
+        self.assertEqual(self.e.snapshot()["posture_stage"], "attention")
+        acts = feed(self.e, self.clock, hunched(), 3)
+        # Bật cam bằng tay = thủ công, giờ mặc định VẪN nhắc. Sai > 15 s: "warning" theo điểm và "alert" cũ
+        # của FSM cùng tới mốc 15 s nhưng cả đợt chỉ MỘT lần nhắc (cái sau im lặng)
+        loud = [a for a in acts if a.kind in ("warning", "alert") and not a.quiet]
+        self.assertEqual(len(loud), 1)
+        self.assertIn("HUNCHED_BACK", loud[0].alerts)
         self.assertEqual(self.e.snapshot()["total_alerts"], 1)
 
     def test_cam_bien_bat_cam_ai_thay_tot_thi_tat(self):
@@ -173,7 +176,7 @@ class TestLuongWeb(unittest.TestCase):
         clock = Clock()
         dev.engine = be.BrowserEngine(clock=clock, log=lambda *_: None)
         dev.engine.camera_on()
-        for kp, secs in ((good_person(), 4), (hunched(), 7)):
+        for kp, secs in ((good_person(), 4), (hunched(), 17)):
             for _ in range(int(secs * 5)):
                 _, acts = dev.engine.process_pose(kp.copy(), W, H)
                 cs._handle_actions(dev, acts)

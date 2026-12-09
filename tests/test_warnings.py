@@ -18,7 +18,10 @@ from camera_fsm import CameraFSM, State  # noqa: E402
 STEP = 0.1          # 10 khung / giây
 
 
+# Các test logic dưới đây viết cho mốc "giữ 3 giây" → cố định alert_hold_sec=3 (mặc định thật giờ là 15 s,
+# có giai đoạn "cần chú ý" từ 5 s — xem TestThoiGianDuyTri).
 def make(**settings):
+    settings.setdefault("alert_hold_sec", 3.0)
     return pm.WarningTracker(dict(settings), clock=lambda: 0.0, rng=random.Random(1))
 
 
@@ -204,6 +207,8 @@ class TestTichHopFSM(unittest.TestCase):
     """Cảnh báo đi qua CameraFSM: cùng đường với alert cũ, mỗi đợt chỉ một lần bíp / đọc."""
 
     def _fsm(self, manual=False, **settings):
+        settings.setdefault("alert_hold_sec", 3.0)          # mốc cũ: warning 3 s, alert FSM 5 s
+        settings.setdefault("required_duration", 5.0)
         fsm = CameraFSM(settings=dict(settings), log=lambda *a: None, clock=lambda: 0.0)
         fsm.camera_on_request(now=0.0)          # bật cam bằng tay → thủ công (ngữ nghĩa cũ)
         fsm.set_manual(manual)
@@ -278,7 +283,7 @@ class TestTichHopFSM(unittest.TestCase):
 class TestDauCuoi(unittest.TestCase):
     """Keypoint THẬT → posture_algorithms chấm điểm → BrowserEngine/CameraFSM → câu nói đúng hướng."""
 
-    def _run(self, head_deg, seconds=9.0):
+    def _run(self, head_deg, seconds=21.0):
         from browser_engine import BrowserEngine, is_alert
         from test_pose_algorithms import HEAD, W, H, good_person, rotate
         clock = {"t": 0.0}
@@ -323,21 +328,24 @@ class TestNoiDayDu(unittest.TestCase):
 
     def test_config_va_env_example(self):
         cfg, env = self._src("config.py"), self._src(".env.example")
-        for key in ("ALERT_SCORE_THRESHOLD", "ALERT_HOLD_SEC", "GOOD_CONFIRM_SEC", "ALERT_REPEAT_COOLDOWN_SEC"):
+        for key in ("ALERT_SCORE_THRESHOLD", "ATTENTION_SEC", "ALERT_HOLD_SEC", "GOOD_CONFIRM_SEC",
+                    "ALERT_REPEAT_COOLDOWN_SEC"):
             with self.subTest(key=key):
                 self.assertIn(key, cfg)
                 self.assertRegex(env, rf"(?m)^{key}=")
         self.assertEqual(pm.WARNING_DEFAULTS["alert_score_threshold"], 80.0)
-        self.assertEqual(pm.WARNING_DEFAULTS["alert_hold_sec"], 3.0)
+        self.assertEqual(pm.WARNING_DEFAULTS["attention_sec"], 5.0)
+        self.assertEqual(pm.WARNING_DEFAULTS["alert_hold_sec"], 15.0)
 
     def test_dashboard_co_slider_va_banner(self):
         from dashboard_html import DASHBOARD_HTML as h
-        for needle in ('id="sl-as"', 'id="sl-ah"', "alert_score_threshold:", "alert_hold_sec:",
-                       "d.warning_active", "d.alert_text", "_onPostureEvent"):
+        for needle in ('id="sl-as"', 'id="sl-at"', 'id="sl-ah"', "alert_score_threshold:", "attention_sec:",
+                       "alert_hold_sec:", "d.warning_active", "d.alert_text", "d.posture_stage", "_onPostureEvent"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, h)
         self.assertTrue(re.search(r"Ngưỡng cảnh báo \(điểm\)", h))
-        self.assertTrue(re.search(r"Giữ bao lâu \(giây\)", h))
+        self.assertTrue(re.search(r"Cần chú ý sau \(giây\)", h))
+        self.assertTrue(re.search(r"Cảnh báo sau \(giây\)", h))
 
 
 class TestSaiTuTheBaGiayLaDoc(unittest.TestCase):
@@ -432,10 +440,10 @@ class TestDauCuoiDienThoai(unittest.TestCase):
         run(0, 0.0, 5.0)
         self.assertTrue(eng.calibrator.done)
         self.assertEqual(spoken, [])
-        run(12, 5.0, 10.0)
+        run(12, 5.0, 22.0)                                  # sai > 15 s mới nhắc
         self.assertEqual(len(spoken), 1)
         self.assertIn("sang trái", spoken[0].message["text"])
-        run(-12, 10.0, 16.0)
+        run(-12, 22.0, 29.0)                                # đợt đã cảnh báo: đổi kiểu giữ 5 s → câu mới
         self.assertEqual(len(spoken), 2)
         self.assertIn("sang phải", spoken[1].message["text"])
 
@@ -459,6 +467,70 @@ class TestHieuChuanLai(unittest.TestCase):
         eng.calibrator.baseline.shoulder_ratio = 0.3
         eng.camera_on()
         self.assertFalse(eng.calibrator.done)
+
+
+
+class TestThoiGianDuyTri(unittest.TestCase):
+    """Mặc định: sai < 5 s → tiếp tục theo dõi; 5–15 s → "cần chú ý" (không đọc / bíp); > 15 s → cảnh báo.
+    Ngồi đúng lại → bộ đếm về 0. Thuật toán tính góc / điểm không đổi."""
+
+    def _tr(self):
+        return pm.WarningTracker({}, clock=lambda: 0.0, rng=random.Random(1))
+
+    def _warm(self):
+        tr = self._tr()
+        self.assertEqual(feed(tr, 95, 0.0, 3.0), [])
+        return tr
+
+    def test_ba_giai_doan(self):
+        tr = self._warm()
+        self.assertEqual(feed(tr, 50, 3.0, 7.9), [])
+        self.assertEqual(tr.stage(7.9), "ok")                     # < 5 s: tiếp tục theo dõi
+        self.assertGreater(tr.bad_held(7.9), 4.5)
+        self.assertEqual(feed(tr, 50, 7.9, 17.9), [])            # 5–15 s: không đọc, không bíp
+        self.assertEqual(tr.stage(10.0), "attention")
+        self.assertEqual(tr.stage(17.8), "attention")
+        evs = feed(tr, 50, 17.9, 18.5)
+        self.assertEqual([e["kind"] for e in evs], ["warning"])   # > 15 s: cảnh báo một lần
+        self.assertEqual(tr.stage(18.4), "alert")
+
+    def test_ngoi_dung_lai_thi_reset_bo_dem(self):
+        tr = self._warm()
+        feed(tr, 50, 3.0, 12.0)                                   # 9 s sai → đang "cần chú ý"
+        self.assertEqual(tr.stage(11.9), "attention")
+        feed(tr, 95, 12.0, 13.5)                                  # ngồi đúng lại
+        self.assertEqual(tr.bad_held(13.4), 0.0)
+        self.assertEqual(tr.stage(13.4), "ok")
+        self.assertEqual(feed(tr, 50, 13.5, 28.0), [], "đếm lại từ 0: 14,5 s sai vẫn chưa cảnh báo")
+        self.assertEqual([e["kind"] for e in feed(tr, 50, 28.0, 29.0)], ["warning"])
+
+    def test_sai_chap_chon_duoi_15s_khong_bao_gio_canh_bao(self):
+        tr = self._warm()
+        evs = []
+        t = 3.0
+        for _ in range(6):                                        # 10 s sai, 2 s đúng, lặp lại
+            evs += feed(tr, 50, t, t + 10.0)
+            evs += feed(tr, 95, t + 10.0, t + 12.0)
+            t += 12.0
+        self.assertEqual(evs, [])
+
+    def test_snapshot_co_khoa_moi(self):
+        clock = {"t": 0.0}
+        tr = pm.WarningTracker({}, clock=lambda: clock["t"], rng=random.Random(1))
+        feed(tr, 95, 0.0, 3.0)
+        feed(tr, 50, 3.0, 10.0)
+        clock["t"] = 9.9
+        snap = tr.snapshot()
+        self.assertEqual(snap["posture_stage"], "attention")
+        self.assertGreater(snap["bad_hold_sec"], 6.0)
+        for key in ("alert_text", "alert_code", "warning_active"):     # khoá cũ giữ nguyên
+            self.assertIn(key, snap)
+
+    def test_fsm_mac_dinh_15s(self):
+        from camera_fsm import DEFAULTS
+        from browser_engine import DEFAULT_SETTINGS
+        self.assertEqual(DEFAULTS["required_duration"], 15.0)
+        self.assertEqual(DEFAULT_SETTINGS["required_duration"], 15.0)
 
 
 if __name__ == "__main__":

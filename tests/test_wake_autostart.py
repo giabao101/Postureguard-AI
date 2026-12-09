@@ -78,13 +78,9 @@ class TestTinh(unittest.TestCase):
                      "Cần quyền micro (chạm để bật)", "Tạm dừng", "Lỗi micro"):
             with self.subTest(text=text):
                 self.assertIn(text, SRC)
-        self.assertIn('id="wakeBanner"', HTML)
         self.assertIn("Chạm vào bất kỳ đâu để bật trợ lý giọng nói", SRC)
-        self.assertIn("onBanner: _onWakeBanner", HTML)
         # không dùng alert()/confirm() chặn trong luồng trợ lý (hộp thoại hẹn giờ cũ không thuộc phần này)
-        banner_fn = HTML[HTML.index("function _onWakeBanner("):HTML.index("function enableWakeAssistant(")]
-        for src in (SRC, banner_fn):
-            self.assertNotRegex(src, r"(?<![\w.])(alert|confirm)\(")
+        self.assertNotRegex(SRC, r"(?<![\w.])(alert|confirm)\(")
 
     def test_debug_co_du_thong_tin(self):
         info = _fn("debugInfo")

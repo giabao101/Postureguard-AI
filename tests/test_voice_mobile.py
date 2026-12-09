@@ -37,24 +37,12 @@ class TestTachVoiceChat(unittest.TestCase):
         self.assertIn("session_id: S.sessionId", SRC)                    # /api/voice/ask
         self.assertIn("'X-Session-Id': S.sessionId", SRC)                # /api/voice/turn
 
-    def test_voice_khong_chen_bubble_vao_chat(self):
-        hooks = HTML[HTML.index("function initWakeWordSupport("):HTML.index("/* ── VOICE HUD")]
-        for line in hooks.splitlines():
-            if "addChatBubble(" in line or "_openChatPanelWithBounce(" in line:
-                with self.subTest(line=line.strip()):
-                    self.assertIn("if(_voiceInChat)", line)              # chỉ khi người dùng bật tuỳ chọn
-        self.assertIn("_voiceHud(t, '…')", hooks)
-        self.assertIn("_voiceHud(null, t)", hooks)
-        self.assertIn("isMuted: function(){ return false; }", hooks)     # nút tắt giọng chat không làm câm voice
-        state = _fn(HTML, "_onWakeState", "\n}\n")
-        self.assertNotIn("addChatBubble", state)                         # lỗi micro → HUD, không vào chat
-
-    def test_tuy_chon_hien_trong_chat_mac_dinh_tat(self):
-        self.assertIn('id="voiceInChat"', HTML)
-        self.assertIn("var _voiceInChat = false", HTML)
-        self.assertIn("localStorage.getItem('pg_voice_in_chat') === '1'", HTML)
-        self.assertIn('id="voiceHud"', HTML)
-        self.assertIn("function showLastVoice(", HTML)                   # xem lại lời thoại gần nhất
+    def test_dashboard_da_bo_hoi_thoai_giong_noi(self):
+        # Trò chuyện 1-1 bằng giọng nói đã bỏ: không HUD, không tuỳ chọn "hiện trong chat", không nút giữ để nói
+        for gone in ('id="voiceInChat"', 'id="voiceHud"', "function showLastVoice(", 'id="pttBtn"',
+                     'id="micTestBtn"', 'id="micSelect"', 'id="wakeBanner"', "PGWake.retry()"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, HTML)
 
     def test_lich_su_ai_khong_lan(self):
         """Voice và chat gọi AI với session khác nhau → lịch sử hội thoại (ChatHistory) tách riêng."""
@@ -104,8 +92,6 @@ class TestDienThoai(unittest.TestCase):
         self.assertIn("deafSpeechMs: 5000", SRC)
         self.assertIn("'Không nghe thấy micro — chạm để thử lại'", SRC)
         self.assertIn("function retry(", SRC)
-        self.assertIn("btn.textContent = kind === 'dead' ? 'Thử lại'", HTML)
-        self.assertIn("PGWake.retry()", HTML)
 
     def test_dien_thoai_dung_vad_va_resume_audiocontext(self):
         self.assertIn("S.preferSR = !!srClass() && !S.mobile;", SRC)
@@ -115,9 +101,6 @@ class TestDienThoai(unittest.TestCase):
         self.assertIn("Math.max(CFG.vadStartMin, S.noise * CFG.vadStartFactor)", SRC)
 
     def test_nut_giu_de_noi(self):
-        self.assertIn('id="pttBtn"', HTML)
-        self.assertIn("PGWake.pttStart()", HTML)
-        self.assertIn("PGWake.pttStop()", HTML)
         stop = _fn(SRC, "pttStop")
         self.assertIn("sendAudio(blob, 0, true, true, ctl)", stop)      # skipWake + inConv
         send = _fn(SRC, "sendPrepared")
@@ -131,25 +114,22 @@ class TestDienThoai(unittest.TestCase):
                 self.assertIn(key, info)
         self.assertIn("'PTT'", info)
         self.assertIn("function debugPanel(", SRC)
-        self.assertIn('id="micTestBtn"', HTML)                            # "Nói thử" 3 giây
 
 
 class TestNavDienThoai(unittest.TestCase):
-    def test_media_640_an_chu_pill_wake(self):
+    def test_media_640_an_chu_pill_camera(self):
         m = re.search(r"@media\(max-width:640px\)\{(.*?)\n\}", HTML, re.S)
         self.assertIsNotNone(m)
         block = m.group(1)
-        self.assertIn("#wpt{display:none}", block)
         self.assertIn("#cpt{display:none}", block)
         self.assertIn(".nav-ic{display:inline}", block)
-        self.assertRegex(block, r"#wpill\{[^}]*width:40px")
+        self.assertNotIn("#wpill", block)
 
     def test_khong_mat_thong_tin(self):
         self.assertIn('class="nav-ic"', HTML)
         self.assertIn("if(el.title!==txt) el.title=txt;", HTML)         # tooltip chữ đầy đủ cho pill camera
         self.assertIn("pill.title = label + ' — ' + hint", SRC)          # tooltip trạng thái trợ lý
-        self.assertIn('id="wakeStatusT"', HTML)                          # trạng thái đầy đủ trong menu ⚙️
-        for i in ("wpill", "wpt", "cpill", "cpt"):
+        for i in ("cpill", "cpt"):
             self.assertEqual(len(re.findall(rf'\bid="{i}"', HTML)), 1)
 
 

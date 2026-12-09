@@ -42,7 +42,10 @@ def _cfg(name: str, default: float) -> float:
 # Khoá trong settings (đọc/ghi qua /api/settings như các ngưỡng khác)
 WARNING_DEFAULTS = {
     "alert_score_threshold": _cfg("ALERT_SCORE_THRESHOLD", 80.0),      # điểm dưới mức này là "chưa tốt"
-    "alert_hold_sec": _cfg("ALERT_HOLD_SEC", 3.0),                     # giữ bao lâu thì nhắc
+    # Thời gian duy trì tư thế sai liên tục: < attention_sec → tiếp tục theo dõi;
+    # attention_sec … alert_hold_sec → "cần chú ý" (chỉ hiển thị, không đọc/bíp); > alert_hold_sec → cảnh báo
+    "attention_sec": _cfg("ATTENTION_SEC", 5.0),
+    "alert_hold_sec": _cfg("ALERT_HOLD_SEC", 15.0),                    # giữ bao lâu thì nhắc
     "good_confirm_sec": _cfg("GOOD_CONFIRM_SEC", 3.0),                 # tốt bao lâu thì động viên
     "alert_repeat_cooldown_sec": _cfg("ALERT_REPEAT_COOLDOWN_SEC", 30.0),  # vẫn sai → nhắc lại sau
     "alert_in_manual": _cfg("ALERT_IN_MANUAL", 1.0),                   # 1 = nhắc cả khi thủ công (mặc định)
@@ -194,12 +197,35 @@ class WarningTracker:
         """Điểm làm mượt đang dưới ngưỡng (CameraFSM chưa coi là "đã tốt" để tự tắt camera)."""
         return self._low
 
+    def bad_held(self, now: float | None = None) -> float:
+        """Số giây tư thế sai liên tục của đợt hiện tại (0 khi đang tốt). Về 0 ngay khi ngồi đúng lại."""
+        if not self._low or self._bad_since is None:
+            return 0.0
+        now = self._clock() if now is None else now
+        return max(0.0, now - self._bad_since)
+
+    def stage(self, now: float | None = None) -> str:
+        """
+        "ok"        sai < attention_sec (hoặc đang tốt) → tiếp tục theo dõi
+        "attention" attention_sec ≤ sai < alert_hold_sec → nhận diện trạng thái cần chú ý (không đọc / bíp)
+        "alert"     sai ≥ alert_hold_sec → phát cảnh báo
+        """
+        held = self.bad_held(now)
+        if held >= self._s("alert_hold_sec") or (self._low and self.episode_warned):
+            return "alert"
+        if held >= self._s("attention_sec"):
+            return "attention"
+        return "ok"
+
     def snapshot(self) -> dict:
         """Khoá MỚI cho /api/stats (không đổi khoá cũ)."""
         m = self.last_message or {}
+        now = self._clock()
         return {"alert_text": m.get("text", "") if self.episode_warned else "",
                 "alert_code": m.get("code", "") if self.episode_warned else "",
-                "warning_active": self.episode_warned}
+                "warning_active": self.episode_warned,
+                "posture_stage": self.stage(now),
+                "bad_hold_sec": round(self.bad_held(now), 1)}
 
     def _smoothed(self) -> float:
         return sum(s for _, s, _ in self._samples) / len(self._samples)
@@ -314,8 +340,9 @@ class WarningTracker:
                 return None
             if not self.episode_warned:
                 return self._event("warning", msg, score, alerts, now)
-            # Đổi kiểu sai giữa đợt (vd nghiêng phải → nghiêng trái) và giữ kiểu mới đủ 3 s → nhắc câu mới
-            if (self._kind != self.warned_kind and now - self._kind_since >= hold
+            # Đổi kiểu sai giữa đợt đã cảnh báo (vd nghiêng phải → nghiêng trái), giữ kiểu mới đủ
+            # attention_sec → nhắc câu mới (đợt đã quá ngưỡng cảnh báo, không bắt chờ lại từ đầu)
+            if (self._kind != self.warned_kind and now - self._kind_since >= min(hold, self._s("attention_sec"))
                     and now - self.last_warning_at >= TYPE_CHANGE_GAP_SEC):
                 return self._event("warning", msg, score, alerts, now)
             if now - self.last_warning_at >= self._s("alert_repeat_cooldown_sec"):

@@ -39,12 +39,13 @@ esp32_ai/
 │   ├── wake_engine.py           Từ khoá đánh thức ("Xin chào", "Trợ lý ơi") + hội thoại rảnh tay
 │   ├── voice_command.py         Lớp tương thích cho API giọng nói cũ
 │   ├── posture_memory.py        Bộ nhớ dài hạn (SQLite): lịch sử lỗi tư thế, thống kê 7 ngày
+│   ├── report_excel.py          Xuất báo cáo tuần ra Excel (bảng theo ngày + biểu đồ)
 │   └── notifications.py         Nhắc nhở hằng ngày qua Telegram (tuỳ chọn, bản local)
 │
 ├── 🌐  static/  — FILE TRÌNH DUYỆT TẢI VỀ ──────────────────────────────────────
 │   ├── js/browsercam.js         Mở webcam, nhận dạng tư thế bằng MediaPipe ngay trên máy,
 │   │                            gửi điểm khớp + chia sẻ ảnh khi có người xem, nút "Dùng camera máy này"
-│   ├── js/wake.js               Mic rảnh tay: phát hiện giọng nói, gửi lên AI, đọc trả lời
+│   ├── js/wake.js               (không còn nạp trên dashboard) mic rảnh tay "Xin chào" cũ
 │   └── standby.jpg              Ảnh "CAMERA STANDBY" khi chưa có video
 │
 ├── 📶  esp32_mqtt/  — ESP32 GỬI QUA MQTT (Arduino IDE, cách đang dùng) ───────────
