@@ -329,7 +329,7 @@ def create_common_router(get_context: Callable[[Request], dict],
         if not key:
             return JSONResponse({"success": False, "error": "Tuần không hợp lệ"}, status_code=400)
         stats = await asyncio.to_thread(learning.week_stats, user_of(req), key)
-        return {"success": True, "stats": stats}
+        return {"success": True, "stats": stats, "error_names": posture_memory.VIETNAMESE_ERROR_NAMES}
 
     @router.get("/api/reports/weekly/export")
     async def weekly_export(req: Request, week: str = "current"):

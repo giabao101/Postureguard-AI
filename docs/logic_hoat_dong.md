@@ -133,7 +133,8 @@ trừ đủ. **Trạng thái "Sai tư thế"** bật khi điểm **< 80**, chỉ
 - Ngồi tốt lại **3 giây** sau khi đã bị nhắc → **câu động viên**, kết thúc đợt.
 - **Không nhắc** trong 3 giây đầu khi người mới xuất hiện (hiệu chuẩn), 2 giây đầu sau khi bật camera, khi vắng người.
 - Chế độ Thủ công **vẫn nhắc** (mặc định; tắt bằng ô "Nhắc cả khi ở chế độ thủ công").
-- Mỗi cảnh báo: **giọng nói** (hàng đợi riêng: câu mới không cắt câu đang đọc, chờ tối đa 3 câu; trình duyệt chặn
+- Mỗi cảnh báo: **giọng nói** (hàng đợi dùng chung với câu trả lời chat — hai bên không cắt lời nhau; lời nhắc mới không
+  cắt câu đang đọc, chờ tối đa 3 câu và đứng trước câu trả lời chat đang chờ; trình duyệt chặn
   giọng đọc tới lần chạm đầu tiên → dải "Chạm vào trang một lần để bật giọng nhắc tư thế"), **ESP32 bíp**,
   **khớp lỗi hiện đỏ** trên camera và mô hình 3D, ghi **lịch sử** và bộ nhớ dài hạn.
   Cảnh báo kiểu cũ của máy trạng thái (cũng 15 giây) nếu trùng đợt đã nhắc thì **im lặng** → mỗi đợt chỉ nhắc một lần.
@@ -146,6 +147,16 @@ trừ đủ. **Trạng thái "Sai tư thế"** bật khi điểm **< 80**, chỉ
 trả lời (song ngữ / một giọng), gửi ảnh, gia sư, ôn tập.
 **Đã bỏ trò chuyện 1-1 bằng giọng nói** (gọi "Xin chào" → phiên rảnh tay, HUD lời thoại, nút "Giữ để nói", chọn
 micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cảnh báo tư thế** vẫn giữ (mục 4).
+
+**Đọc câu trả lời song ngữ liền mạch** (chế độ "Song ngữ"; "Một giọng" vẫn đọc nguyên văn bằng giọng Việt):
+- Từ / cụm tiếng Anh **ngắn** (dưới 3 từ: file, JSON, GitHub, API…) nằm giữa câu Việt → giọng Việt đọc luôn theo cách
+  người Việt hay nói ("phai", "dây sơn", "gít háp", "ây pi ai"), **không đổi giọng, không tách câu** → hết chỗ khựng.
+- Chỉ cụm tiếng Anh **từ 3 từ trở lên** hoặc câu không có chữ nào mang dấu tiếng Việt mới đọc bằng giọng Anh.
+  Từ ngắn dễ nhầm (a, is, you, the…) xét theo từ đứng cạnh trong cùng câu.
+- Máy có giọng **Multilingual** (Edge: Ava / Andrew / Emma / Brian Multilingual) → đoạn có tiếng Anh dài đọc bằng
+  một giọng, một lượt.
+- Các đoạn Việt / Anh được xếp vào trình duyệt **cùng lúc**, cùng tốc độ 1.0 → chỗ nối khoảng 50 ms, không chờ thêm.
+- Câu trả lời mới thay câu đang đọc; tắt giọng chat (🔇) không tắt lời nhắc tư thế; bấm 🎤 thì dừng mọi giọng đọc.
 
 **Định tuyến câu hỏi:**
 - Câu hỏi về **tư thế / cảnh báo / camera / sức khoẻ** → trợ lý thường (Groq) kèm số liệu tư thế realtime.
@@ -165,6 +176,8 @@ micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cản
 - **Biểu đồ** trên thẻ báo cáo (số liệu tính trực tiếp qua `GET /api/reports/weekly/stats?week=…`, kể cả tuần đang
   diễn ra): cột chồng phút **ngồi đúng / ngồi sai** theo ngày và đường **điểm tư thế TB** (0–100) — hai biểu đồ
   riêng, không dùng hai trục; rê chuột / chạm để xem số; có "Xem bảng số liệu".
+  Thêm biểu đồ **phân tích lỗi tư thế** (thanh ngang: số lần bị nhắc theo từng lỗi, nhiều nhất ở trên).
+  Tuần chưa có số liệu vẫn hiện khung biểu đồ (trục 0) kèm ghi chú, không ẩn đi.
 - **📊 Xuất Excel** (`GET /api/reports/weekly/export?week=…`, `report_excel.py`, openpyxl): trang "Theo ngày"
   (bảng 7 ngày + dòng cả tuần + 2 biểu đồ Excel), "Lỗi tư thế" (số lần bị nhắc theo lỗi + biểu đồ), "Báo cáo"
   (văn bản quan sát viên nếu đã viết).

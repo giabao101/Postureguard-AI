@@ -59,7 +59,7 @@ class Config:
 
     # Groq — CHỈ đọc từ biến môi trường, không bao giờ ghi key vào code
     GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-    GROQ_MODEL = os.getenv("GROQ_MODEL", "groq/compound-mini")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
     # Bộ nhớ dài hạn & báo cáo sức khỏe
     POSTURE_DB_PATH = os.getenv("POSTURE_DB_PATH", "posture_memory.db")

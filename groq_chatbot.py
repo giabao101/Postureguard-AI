@@ -41,10 +41,12 @@ except ImportError:
     print("[WARN] Chưa cài thư viện groq. Chạy: pip install groq")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "groq/compound-mini").strip()
-FALLBACK_MODELS = ["groq/compound-mini", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
-VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
-VISION_FALLBACKS = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+# Groq đã gỡ groq/compound-mini (404 model_not_found, 12/2026)
+FALLBACK_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
+# Groq đã gỡ Llama 4 Scout/Maverick; Qwen 3.8 27B đọc được ảnh (kiểm tra 12/2026)
+VISION_FALLBACKS = ["qwen/qwen3.8-27b"]
 STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
 STT_LANGUAGE = os.getenv("STT_LANGUAGE", "vi").strip().lower()      # "auto" = Whisper tự nhận Việt/Anh
 # Prompt trung tính, ngắn (Whisper hay "đọc lại" prompt dài khi âm thanh im lặng; tuyệt đối không có

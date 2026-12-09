@@ -710,7 +710,11 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
               <figcaption><span>Điểm tư thế trung bình (0–100)</span></figcaption>
               <svg id="wr-c2" viewBox="0 0 560 150" role="img" aria-label="Biểu đồ đường điểm tư thế trung bình theo ngày"></svg>
             </figure>
-            <div class="wr-empty" id="wr-empty" hidden>Tuần này chưa có dữ liệu ngồi trước camera — bật camera theo dõi để có biểu đồ.</div>
+            <figure class="wr-fig">
+              <figcaption><span>Phân tích lỗi tư thế — số lần bị nhắc</span></figcaption>
+              <svg id="wr-c3" viewBox="0 0 560 60" role="img" aria-label="Biểu đồ thanh ngang số lần bị nhắc theo từng lỗi tư thế"></svg>
+            </figure>
+            <div class="wr-empty" id="wr-empty" hidden>Tuần này chưa có dữ liệu ngồi trước camera — bật camera theo dõi, biểu đồ sẽ tự điền theo từng ngày.</div>
             <details class="wr-table"><summary>Xem bảng số liệu</summary><table id="wr-tbl"></table></details>
             <div class="wr-tip" id="wr-tip" role="status" hidden></div>
           </div>
@@ -1689,8 +1693,11 @@ function initThree(){
 }
 
 /* ── GIỌNG ĐỌC CẢNH BÁO TƯ THẾ ──────────────────────────────────────────────
- * Chỉ ĐỌC lời nhắc tư thế (không nghe micro). Hàng đợi riêng: câu mới không cắt câu đang đọc;
- * tối đa 3 câu chờ (bỏ câu cũ nhất). Server đã chống lặp (mỗi đợt sai một lần).
+ * Chỉ ĐỌC (không nghe micro). MỘT hàng đợi dùng chung cho lời nhắc tư thế và câu trả lời chat → không cắt lời nhau:
+ *  • 'alert' (speakVI): câu mới không cắt câu đang đọc; tối đa 3 câu chờ (bỏ câu cũ nhất); xếp trước câu trả lời
+ *    chat đang chờ. Server đã chống lặp (mỗi đợt sai một lần).
+ *  • 'chat' (speakMixed): câu trả lời mới thay câu trả lời cũ (đang đọc thì dừng), không đụng lời nhắc tư thế.
+ * Mỗi mục có thể gồm nhiều đoạn Việt / Anh, xếp vào trình duyệt cùng lúc (không trễ giữa các đoạn).
  * Trình duyệt chặn giọng đọc tới khi trang có một thao tác → giữ câu mới nhất, hiện dải nhắc
  * "Chạm vào trang một lần…", đọc ngay ở lần chạm đầu tiên.
  */
@@ -1708,7 +1715,7 @@ var _VI_MSGS={
   'TIMER_END':      'Thời gian làm việc đã kết thúc! Hãy đứng dậy nghỉ ngơi.'
 };
 var _TTS_MAX_QUEUE=3, _TTS_EVENTS=['pointerdown','keydown','touchstart'];
-var _ttsQueue=[], _ttsBusy=false, _ttsWatch=null, _ttsUnlocked=true, _ttsBlocked=null;
+var _ttsQueue=[], _ttsBusy=false, _ttsCur=null, _ttsWatch=null, _ttsUnlocked=true, _ttsBlocked=null, _ttsGen=0;
 
 function initVoice(){
   if(!window.speechSynthesis){console.warn('Speech synthesis not supported');return;}
@@ -1735,44 +1742,86 @@ function _ttsUnlock(){
   if(_ttsBlocked){ _ttsQueue.unshift(_ttsBlocked); _ttsBlocked=null; }
   _ttsNext();                                          // gọi ngay trong thao tác → trình duyệt cho phép đọc
 }
-function _ttsDone(){
+/** Kết thúc mục đang đọc. gen khác _ttsGen = sự kiện của mục cũ (đã huỷ / đã xong) → bỏ qua. */
+function _ttsDone(gen){
+  if(gen!==undefined && gen!==_ttsGen) return;
+  _ttsGen++;
   clearTimeout(_ttsWatch); _ttsWatch=null;
-  _ttsBusy=false;
+  _ttsBusy=false; _ttsCur=null;
   setTimeout(_ttsNext, 250);
+}
+function _ttsVoice(lang){
+  var vs=speechSynthesis.getVoices();
+  if(lang==='multi') return (typeof _multilingualVoice==='function') ? _multilingualVoice(vs) : null;
+  if(lang==='en') return _pickBestVoice(vs,'en-us') || _pickBestVoice(vs,'en');
+  return _pickBestVoice(vs,'vi');
 }
 function _ttsNext(){
   if(_ttsBusy || !_ttsQueue.length || !window.speechSynthesis) return;
-  if(!_ttsUnlocked){                                   // giữ câu MỚI NHẤT, đọc khi người dùng chạm
+  if(!_ttsUnlocked){                                   // giữ mục MỚI NHẤT, đọc khi người dùng chạm
     _ttsBlocked=_ttsQueue[_ttsQueue.length-1]; _ttsQueue=[];
     _ttsBanner(true);
     return;
   }
-  var text=_ttsQueue.shift();
-  var u=new SpeechSynthesisUtterance(text);
-  u.lang='vi-VN'; u.rate=0.95; u.pitch=1; u.volume=1;
-  var vi=_pickBestVoice(speechSynthesis.getVoices(), 'vi');
-  if(vi) u.voice=vi;
-  u.onend=_ttsDone;
-  u.onerror=function(e){
-    if(e && e.error==='not-allowed'){ _ttsBlocked=text; _ttsLock(); _ttsBanner(true); }
-    _ttsDone();
-  };
-  _ttsBusy=true;
+  var item=_ttsQueue.shift(), gen=_ttsGen, total=0;
+  var parts=item.parts.filter(function(p){ return p.text && /[\p{L}\p{N}]/u.test(p.text); });
+  _ttsBusy=true; _ttsCur=item;
+  if(!parts.length){ _ttsDone(gen); return; }
+  try{ speechSynthesis.resume(); }catch(e){}
+  // Xếp TẤT CẢ các đoạn vào speechSynthesis cùng lúc: trình duyệt nối đoạn sau ngay khi đoạn trước dứt,
+  // không chờ một vòng onend → setTimeout như trước (đó là chỗ "khựng một nhịp" khi đổi giọng Việt ↔ Anh).
+  parts.forEach(function(p, i){
+    var u=new SpeechSynthesisUtterance(p.text), v=_ttsVoice(p.lang);
+    u.lang = p.lang==='en' ? 'en-US' : (p.lang==='multi' && v ? v.lang : 'vi-VN');
+    if(v) u.voice=v;
+    u.rate=item.rate||1; u.pitch=1; u.volume=1;
+    total+=p.text.length;
+    if(i===parts.length-1) u.onend=function(){ _ttsDone(gen); };
+    u.onerror=function(e){
+      var err=e && e.error;
+      if(err==='interrupted' || err==='canceled') return;   // do _ttsStop huỷ — đã xử lý ở đó
+      if(err==='not-allowed'){ _ttsBlocked=item; _ttsLock(); _ttsBanner(true); }
+      try{ speechSynthesis.cancel(); }catch(x){}
+      _ttsDone(gen);
+    };
+    try{ speechSynthesis.speak(u); }catch(e){ _ttsDone(gen); }
+  });
   // Chrome đôi khi không gọi onend → tự giải phóng hàng đợi sau thời lượng ước tính
-  _ttsWatch=setTimeout(function(){ try{ speechSynthesis.cancel(); }catch(e){} _ttsDone(); },
-                       Math.max(5000, text.length*140));
-  try{ speechSynthesis.resume(); speechSynthesis.speak(u); }catch(e){ _ttsDone(); }
+  _ttsWatch=setTimeout(function(){
+    if(gen!==_ttsGen) return;
+    try{ speechSynthesis.cancel(); }catch(e){}
+    _ttsDone(gen);
+  }, Math.max(5000, total*140));
+}
+/** Thêm một mục: lời nhắc tư thế đứng trước câu trả lời chat đang chờ (không cắt câu đang đọc). */
+function _ttsEnqueue(item){
+  if(item.kind==='alert'){
+    var i=0;
+    while(i<_ttsQueue.length && _ttsQueue[i].kind==='alert') i++;
+    _ttsQueue.splice(i, 0, item);
+    var alerts=_ttsQueue.filter(function(x){ return x.kind==='alert'; });
+    if(alerts.length>_TTS_MAX_QUEUE) _ttsQueue.splice(_ttsQueue.indexOf(alerts[0]), 1);   // bỏ câu cũ nhất
+  }else{
+    _ttsQueue.push(item);
+  }
+  _ttsNext();
+}
+/** Dừng và bỏ các mục loại `kind` ('alert' | 'chat'); không truyền kind = dừng tất cả. */
+function _ttsStop(kind){
+  _ttsQueue=_ttsQueue.filter(function(x){ return kind && x.kind!==kind; });
+  if(_ttsBlocked && (!kind || _ttsBlocked.kind===kind)) _ttsBlocked=null;
+  if(_ttsCur && (!kind || _ttsCur.kind===kind)){
+    var gen=_ttsGen;
+    try{ speechSynthesis.cancel(); }catch(e){}
+    _ttsDone(gen);
+  }
+  if(!_ttsBlocked && !_ttsQueue.length) _ttsBanner(false);
 }
 function speakVI(text){
   if(!_voiceOn||!text) return;
-  _ttsQueue.push(String(text));
-  while(_ttsQueue.length>_TTS_MAX_QUEUE) _ttsQueue.shift();
-  _ttsNext();
+  _ttsEnqueue({kind:'alert', rate:0.95, parts:[{text:String(text), lang:'vi'}]});
 }
-function _ttsClear(){
-  _ttsQueue=[]; _ttsBlocked=null; _ttsBanner(false);
-  if(window.speechSynthesis){ try{ speechSynthesis.cancel(); }catch(e){} }
-}
+function _ttsClear(){ _ttsStop('alert'); }
 function speakAlert(reason){
   var key=reason||'DEFAULT';
   var msg=_VI_MSGS[key]||_VI_MSGS['DEFAULT'];
@@ -1873,7 +1922,7 @@ function toggleMic(){
   // Mic chat ĐỘC LẬP với trợ lý gọi tên: tạm dừng trợ lý (dừng nhận dạng + recorder, huỷ lượt đang chờ
   // → không bao giờ có 2 luồng cùng ghi âm), dừng giọng đọc; bot trả lời xong mới cho trợ lý nghe lại.
   if(_wakeModeEnabled) _stopWakeListening();
-  if(window.PGWake) PGWake.stop(); else if(window.speechSynthesis) speechSynthesis.cancel();
+  _ttsStop();                                      // dừng mọi giọng đọc để micro không thu lại
 
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     addChatBubble('🎤 Trình duyệt chưa hỗ trợ thu âm micro. Hãy gõ chữ hoặc dùng Chrome/Edge/Safari mới nhất.', 'bot');
@@ -2346,44 +2395,128 @@ function sendChat(){
   });
 }
 
-/* ── ĐỌC GIỌNG NÓI SONG NGỮ (Việt/Anh tự chuyển giọng theo từng đoạn) ──── */
+/* ── ĐỌC GIỌNG NÓI SONG NGỮ (Việt/Anh liền mạch) ────────────────────────────
+   Câu trả lời chat đi qua hàng đợi chung ở khối "GIỌNG ĐỌC CẢNH BÁO TƯ THẾ" (không cắt lời nhắc tư thế).
+   Cách đọc cho trôi, không "khựng" khi gặp từ tiếng Anh:
+   1. Từ / cụm tiếng Anh NGẮN (< 3 từ: GitHub, file JSON, API…) giữa câu Việt → giọng Việt đọc luôn, theo cách
+      người Việt hay nói ("gít háp", "dây sơn", "ây pi ai") — không đổi giọng, không tách câu.
+   2. Chỉ cụm tiếng Anh DÀI (≥ 3 từ liền nhau) hoặc câu toàn tiếng Anh mới đổi sang giọng Anh.
+   3. Máy có giọng "Multilingual" (Edge: Ava / Andrew / Emma / Brian Multilingual) → cả đoạn hỗn hợp đọc bằng
+      MỘT giọng, một lượt, không cắt.
+   4. Các đoạn được xếp vào trình duyệt cùng lúc, cùng tốc độ → nối liền, không chờ giữa hai giọng. */
 var _ttsMuted = false;           // true = đã tắt giọng đọc (lệnh "không cần đọc" hoặc bấm nút)
 var _bilingualVoiceMode = true;  // true = song ngữ tự chuyển giọng | false = một giọng Việt duy nhất
+var _TTS_CHAT_RATE = 1.0;        // cùng một tốc độ cho giọng Việt và giọng Anh → chỗ nối không lệch nhịp
+var _EN_RUN_MIN = 3;             // cụm tiếng Anh từ 3 từ trở lên mới đổi sang giọng Anh
 
-// Danh sách thuật ngữ/tên riêng chắc chắn nên đọc bằng giọng Anh (so khớp không phân biệt hoa/thường)
+// Cách người Việt hay đọc các từ / tên tiếng Anh thường gặp (giọng Việt đọc luôn, không đổi giọng)
+var _EN_SAY = {
+  'groq':'gờ róc', 'postureguard':'pót chờ ga', 'latex':'la tếch', 'katex':'ca tếch', 'markdown':'mác đao',
+  'chrome':'crôm', 'edge':'ét', 'openai':'âu pừn ây ai', 'google':'gu gồ', 'github':'gít háp',
+  'python':'pai thon', 'javascript':'gia va xcríp', 'windows':'uyn đâu', 'macos':'mác âu ét', 'linux':'li nắc',
+  'wifi':'oai phai', 'bluetooth':'blu tút', 'arduino':'a đui nô', 'yolo':'dô lô', 'compound':'com pao',
+  'llama':'la ma', 'chatgpt':'chát gi pi ti', 'fastapi':'phát ây pi ai', 'opencv':'âu pừn xi vi',
+  'claude':'cờ lốt', 'anthropic':'an thờ róp pích', 'qwen':'quen', 'json':'dây sơn', 'ram':'ram',
+  'ok':'ô kê', 'okay':'ô kê', 'file':'phai', 'email':'i meo', 'online':'on lai', 'offline':'óp lai',
+  'web':'oép', 'website':'oép sai', 'app':'áp', 'mediapipe':'mê đi a páp', 'render':'ren đơ',
+  'deeptutor':'đíp tiu tơ', 'neon':'nê ôn', 'esphome':'i ét pi hôm'
+};
+// Chữ viết tắt đọc từng chữ cái theo kiểu tiếng Anh quen tai người Việt: API → "ây pi ai"
+var _EN_LETTER = {A:'ây',B:'bi',C:'xi',D:'đi',E:'i',F:'ép',G:'gi',H:'ết',I:'ai',J:'giây',K:'cây',L:'eo',M:'em',
+  N:'en',O:'âu',P:'pi',Q:'kiu',R:'a',S:'ét',T:'ti',U:'diu',V:'vi',W:'đáp liu',X:'ích',Y:'oai',Z:'dét'};
+// Tên riêng luôn coi là tiếng Anh (kể cả khi trông giống một tiếng Việt không dấu)
 var _EN_TERMS = ['Groq','PostureGuard','LaTeX','Markdown','KaTeX','Chrome','Edge','OpenAI','Google',
   'GitHub','Python','JavaScript','Windows','MacOS','Linux','WiFi','Bluetooth','Arduino',
   'YOLO','Compound','Llama','GPT','ChatGPT','FastAPI','OpenCV','Claude','Anthropic','Qwen',
   'API','SDK','JSON','HTML','CSS','URL','HTTP','HTTPS','CPU','GPU','RAM','SSD','AI','ML'];
 var _EN_TERMS_LOWER = _EN_TERMS.map(function(w){ return w.toLowerCase(); });
+// Từ vay mượn viết liền, giọng Việt đọc tự nhiên
+var _VI_LOAN = ['camera','video','radio','internet','laptop','piano','pin','gas','taxi','tivi','robot','oxy'];
+// Từ tiếng Anh ngắn trùng hình dạng với một tiếng Việt không dấu → xét theo từ đứng cạnh
+var _EN_AMBIG = ' a i am an as at be by do go he hi if in is it me my no of oh on or so to up us we you the that can not but get let set ';
+var _VI_DIACRITIC = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+var _VI_SYLLABLE = /^(ngh|ng|gh|gi|kh|nh|ph|qu|th|tr|ch|[bcdghklmnprstvx])?[aeiouy]{1,3}(ng|nh|ch|[cmnpt])?$/;
 
-
+/** 'vi' | 'en' | 'amb' (mơ hồ) | 'num' cho một từ. */
 function _wordLangClass(word){
   var lower = word.toLowerCase();
-  if(_EN_TERMS_LOWER.indexOf(lower) !== -1) return 'en';        // khớp danh sách thuật ngữ/tên riêng đã biết
-  if(/^[A-Z]{2,6}$/.test(word)) return 'en';                     // chữ viết hoa toàn bộ kiểu acronym (API, CPU, GPT...)
-  return 'vi';                                                    // mặc định: tiếng Việt (an toàn, tránh đọc sai)
+  if(/^\p{N}+$/u.test(word)) return 'num';
+  if(_VI_DIACRITIC.test(word)) return 'vi';                       // có dấu tiếng Việt
+  if(_EN_TERMS_LOWER.indexOf(lower) !== -1 || _EN_SAY[lower]) return 'en';
+  if(/^[A-Z]{2,6}$/.test(word)) return 'en';                      // viết tắt: API, CPU, GPT…
+  if(!/^[a-z]+$/i.test(word)) return 'vi';                        // chữ lẫn số / ký tự lạ → giọng Việt
+  if(_VI_LOAN.indexOf(lower) !== -1) return 'vi';
+  if(_EN_AMBIG.indexOf(' ' + lower + ' ') !== -1) return 'amb';
+  return _VI_SYLLABLE.test(lower) ? 'vi' : 'en';                   // không ghép được thành tiếng Việt → tiếng Anh
 }
 
-/** Tách văn bản thành các đoạn liền mạch theo ngôn ngữ (vi/en) để đọc bằng giọng phù hợp. */
+/** Cách giọng Việt đọc một từ tiếng Anh ngắn nằm giữa câu Việt. */
+function _viSay(word){
+  var k = word.toLowerCase();
+  if(_EN_SAY[k]) return _EN_SAY[k];
+  if(/^[A-Z]{2,6}$/.test(word)) return word.split('').map(function(c){ return _EN_LETTER[c]; }).join(' ');
+  return word;
+}
+
+/** Tách văn bản thành các đoạn liền mạch {text, en} — ít đoạn nhất có thể. */
 function _splitByLanguage(text){
-  var tokens = text.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || [text];
-  var segments = [];
-  var currentLang = 'vi';
-  var buffer = '';
-  tokens.forEach(function(tok){
-    var isWord = /[\p{L}\p{N}]/u.test(tok);
-    var cls = isWord ? _wordLangClass(tok) : 'neutral';
-    if(cls === 'neutral' || cls === currentLang){
-      buffer += tok;
-    }else{
-      if(buffer) segments.push({text: buffer, en: currentLang === 'en'});
-      currentLang = cls;
-      buffer = tok;
-    }
+  var toks = (String(text).match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || [String(text)]).map(function(t){
+    var isWord = /[\p{L}\p{N}]/u.test(t);
+    return {t: t, word: isWord, cls: isWord ? _wordLangClass(t) : 'sep', brk: !isWord && /[.!?;:\n…]/.test(t)};
   });
-  if(buffer) segments.push({text: buffer, en: currentLang === 'en'});
-  return segments;
+  var words = toks.filter(function(x){ return x.word && x.cls !== 'num'; });
+
+  // 1) Câu không có chữ nào mang dấu tiếng Việt, có từ tiếng Anh, từ 3 từ trở lên → cả câu là tiếng Anh
+  var sent = [];
+  function closeSentence(){
+    var ws = sent.filter(function(x){ return x.word && x.cls !== 'num'; });
+    var hasEn = ws.some(function(x){ return x.cls === 'en'; });
+    var hasMark = ws.some(function(x){ return _VI_DIACRITIC.test(x.t); });
+    if(ws.length >= _EN_RUN_MIN && hasEn && !hasMark) ws.forEach(function(x){ x.cls = 'en'; });
+    sent = [];
+  }
+  toks.forEach(function(x){ sent.push(x); if(x.brk) closeSentence(); });
+  closeSentence();
+
+  // 2) Từ mơ hồ (a, is, you, the…) theo từ đứng cạnh trong cùng câu: cạnh từ tiếng Anh → tiếng Anh
+  function neighbor(i, step){
+    for(var j = i + step; j >= 0 && j < toks.length; j += step){
+      if(toks[j].brk) return null;
+      if(toks[j].word && toks[j].cls !== 'num') return toks[j];
+    }
+    return null;
+  }
+  toks.forEach(function(x, i){ if(x.cls === 'amb'){ var p = neighbor(i, -1); if(p && p.cls === 'en') x.cls = 'en'; } });
+  for(var i = toks.length - 1; i >= 0; i--){
+    if(toks[i].cls === 'amb'){ var n = neighbor(i, 1); toks[i].cls = (n && n.cls === 'en') ? 'en' : 'vi'; }
+  }
+
+  // 3) Cụm tiếng Anh liền nhau ngắn hơn _EN_RUN_MIN từ, trong văn bản có tiếng Việt → giọng Việt đọc luôn
+  var anyVi = words.some(function(x){ return x.cls === 'vi'; });
+  var run = [];
+  function closeRun(){
+    if(run.length && anyVi && run.length < _EN_RUN_MIN) run.forEach(function(x){ x.t = _viSay(x.t); x.cls = 'vi'; });
+    run = [];
+  }
+  toks.forEach(function(x){
+    if(!x.word || x.cls === 'num') return;              // dấu câu, khoảng trắng, số không cắt cụm
+    if(x.cls === 'en') run.push(x); else closeRun();
+  });
+  closeRun();
+
+  // 4) Gộp: dấu câu / khoảng trắng / số đi theo đoạn đang đọc → không có đoạn rỗng, không thêm chỗ ngắt
+  var segs = [], cur = null, lead = '';
+  toks.forEach(function(x){
+    var lang = (x.word && x.cls !== 'num') ? x.cls : null;
+    if(!lang){ if(cur) cur.text += x.t; else lead += x.t; return; }
+    var en = lang === 'en';
+    if(!cur){ cur = {text: lead + x.t, en: en}; return; }
+    if(cur.en === en){ cur.text += x.t; return; }
+    segs.push(cur); cur = {text: x.t, en: en};
+  });
+  if(cur) segs.push(cur);
+  else if(lead) segs.push({text: lead, en: false});
+  return segs;
 }
 
 /* ── CHỌN GIỌNG ĐỌC CHẤT LƯỢNG CAO ─────────────────────────────────────
@@ -2409,70 +2542,39 @@ function _pickBestVoice(voices, langPrefix){
   candidates.sort(function(a,b){ return score(b) - score(a); });
   return candidates[0];
 }
+/** Giọng đa ngôn ngữ (Edge: "Microsoft AvaMultilingual Online (Natural)"…) đọc được cả Việt lẫn Anh trong MỘT lượt. */
+function _multilingualVoice(voices){
+  var m = (voices || []).filter(function(v){ return /multilingual/i.test(v.name || ''); });
+  if(!m.length) return null;
+  return _pickBestVoice(m, 'en-us') || _pickBestVoice(m, '') || m[0];
+}
 
 var _ttsNoEnglishVoiceWarned = false;
-window._activeTtsUtterances = [];
+/** Kế hoạch đọc một câu trả lời: danh sách đoạn {text, lang: 'vi' | 'en' | 'multi'}. */
+function _ttsPlan(text){
+  if(!_bilingualVoiceMode) return [{text: text, lang: 'vi'}];          // "Một giọng": giọng Việt đọc nguyên văn
+  var segs = _splitByLanguage(text);
+  var joined = segs.map(function(s){ return s.text; }).join('');
+  if(!segs.some(function(s){ return s.en; })) return [{text: joined, lang: 'vi'}];
+  var vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  if(_multilingualVoice(vs)) return [{text: text, lang: 'multi'}];      // một giọng đọc cả hai thứ tiếng
+  if(!(_pickBestVoice(vs, 'en-us') || _pickBestVoice(vs, 'en'))){
+    if(!_ttsNoEnglishVoiceWarned){ _ttsNoEnglishVoiceWarned = true; console.warn('[Voice] Chưa có voice English, dùng giọng tiếng Việt'); }
+    return [{text: joined, lang: 'vi'}];
+  }
+  return segs.map(function(s){ return {text: s.text, lang: s.en ? 'en' : 'vi'}; });
+}
 
 function speakMixed(text){
   if(!window.speechSynthesis || !text) return;
-  if(window.PGWake){
-    // Trả lời chat đi qua hàng đợi dùng chung (không cắt lời nhắc tư thế, trợ lý không tự nghe lại)
-    if(_ttsMuted) return;
-    var enOk = !!(_pickBestVoice(speechSynthesis.getVoices(), 'en'));
-    PGWake.speak(_bilingualVoiceMode
-      ? _splitByLanguage(text).map(function(s){ return {text: s.text, lang: (s.en && enOk) ? 'en' : 'vi'}; })
-      : [{text: text, lang: 'vi'}]);
-    return;
-  }
-  speechSynthesis.cancel();
+  _ttsStop('chat');                    // câu trả lời mới thay câu cũ; lời nhắc tư thế đang đọc không bị cắt
   if(_ttsMuted) return;
-
-  window.speechSynthesis.resume();
-  var voices = speechSynthesis.getVoices();
-  var viVoice = _pickBestVoice(voices, 'vi');
-  var enVoice = _pickBestVoice(voices, 'en-us') || _pickBestVoice(voices, 'en');
-
-  if(!enVoice && !_ttsNoEnglishVoiceWarned && _bilingualVoiceMode){
-    _ttsNoEnglishVoiceWarned = true;
-    console.warn('[Voice] Chưa có voice English, dùng fallback tiếng Việt');
-  }
-
-  window._activeTtsUtterances = [];
-
-  if(!_bilingualVoiceMode){
-    var uAll = new SpeechSynthesisUtterance(text);
-    uAll.rate = 0.97; uAll.pitch = 1.0; uAll.lang = 'vi-VN';
-    if(viVoice) uAll.voice = viVoice;
-    window._activeTtsUtterances.push(uAll);
-    uAll.onend = function(){ window._activeTtsUtterances = []; };
-    uAll.onerror = function(){ window._activeTtsUtterances = []; };
-    window.speechSynthesis.resume();
-    speechSynthesis.speak(uAll);
-    return;
-  }
-
-  var segments = _splitByLanguage(text);
-  segments.forEach(function(seg, sIdx){
-    if(!seg.text || !seg.text.trim()) return;
-    var u = new SpeechSynthesisUtterance(seg.text);
-    if(seg.en && enVoice){
-      u.lang = 'en-US'; u.voice = enVoice; u.rate = 1.0; u.pitch = 1.0;
-    }else{
-      u.lang = 'vi-VN'; if(viVoice) u.voice = viVoice; u.rate = 0.97; u.pitch = 1.0;
-    }
-    window._activeTtsUtterances.push(u);
-    if(sIdx === segments.length - 1){
-      u.onend = function(){ window._activeTtsUtterances = []; };
-      u.onerror = function(){ window._activeTtsUtterances = []; };
-    }
-    window.speechSynthesis.resume();
-    speechSynthesis.speak(u);
-  });
+  _ttsEnqueue({kind: 'chat', rate: _TTS_CHAT_RATE, parts: _ttsPlan(String(text))});
 }
 
 function toggleTtsMute(){
   _ttsMuted = !_ttsMuted;
-  if(_ttsMuted && window.speechSynthesis) speechSynthesis.cancel();
+  if(_ttsMuted) _ttsStop('chat');
   _updateTtsButtons();
 }
 
@@ -2692,7 +2794,7 @@ function _svgEl(tag, attrs, parent){
   return e;
 }
 function _niceMax(v){
-  if(v <= 0) return 10;
+  if(v <= 0) return 20;
   var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
   var step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
   return step * p;
@@ -2733,6 +2835,7 @@ function _wrDrawBars(){
   svg.innerHTML = '';
   var W = 560, H = 180, L = 40, R = 8, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
   var max = _niceMax(Math.max.apply(null, _wrRows.map(function(r){ return r.total; })));
+  max = Math.ceil(max / 4) * 4;                                // 4 khoảng chia → vạch trục luôn là số nguyên
   for(var k = 0; k <= 4; k++){
     var v = max * k / 4, y = T + ph - ph * k / 4;
     _svgEl('line', {'class': k ? 'g' : 'b', x1: L, x2: W - R, y1: y, y2: y}, svg);
@@ -2777,6 +2880,32 @@ function _wrDrawLine(){
   pts.forEach(function(p){ _svgEl('circle', {cx: p[0], cy: p[1], r: 4, fill: 'var(--viz-1)', stroke: 'var(--bg2)', 'stroke-width': 2}, svg); });
   _wrHits(svg, L, step, T, ph);
 }
+function _wrDrawErrors(counts, names){
+  var svg = document.getElementById('wr-c3'); if(!svg) return;
+  svg.innerHTML = '';
+  var items = Object.keys(counts).map(function(k){ return {code: k, n: +counts[k] || 0}; })
+    .filter(function(x){ return x.n > 0; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8);
+  var W = 560, L = 150, R = 40, rowH = 26, T = 4;
+  if(!items.length){
+    svg.setAttribute('viewBox', '0 0 ' + W + ' 40');
+    _svgEl('line', {'class': 'b', x1: L, x2: L, y1: 4, y2: 36}, svg);
+    _svgEl('text', {x: L + 10, y: 24}, svg).textContent = 'Tuần này chưa bị nhắc lần nào';
+    return;
+  }
+  var H = T * 2 + items.length * rowH, pw = W - L - R, max = Math.max.apply(null, items.map(function(x){ return x.n; }));
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  items.forEach(function(it, i){
+    var y = T + i * rowH, bh = 16, w = Math.max(2, pw * it.n / max), name = String(names[it.code] || it.code);
+    name = name.charAt(0).toUpperCase() + name.slice(1);
+    _svgEl('text', {x: L - 8, y: y + bh / 2 + 4, 'text-anchor': 'end'}, svg).textContent = name;
+    var r = Math.min(4, w / 2), x = L, yy = y + (rowH - bh) / 2 - 3;
+    var bar = _svgEl('path', {d: 'M' + x + ',' + yy + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + yy + ' ' + (x + w) + ',' + (yy + r)
+      + 'V' + (yy + bh - r) + 'Q' + (x + w) + ',' + (yy + bh) + ' ' + (x + w - r) + ',' + (yy + bh) + 'H' + x + 'Z', fill: 'var(--viz-1)'}, svg);
+    _svgEl('title', {}, bar).textContent = name + ': ' + it.n + ' lần';
+    _svgEl('text', {x: x + w + 6, y: yy + bh / 2 + 4}, svg).textContent = it.n;
+  });
+  _svgEl('line', {'class': 'b', x1: L, x2: L, y1: T, y2: H - T}, svg);
+}
 function _wrTable(){
   var t = document.getElementById('wr-tbl'); if(!t) return;
   var esc = function(x){ return String(x); };
@@ -2799,9 +2928,9 @@ function _wrChart(week){
               total: total, bad: bad, good: total - bad, score: dd.avg_score};
     });
     var empty = !_wrRows.some(function(r){ return r.total > 0; });
-    var em = document.getElementById('wr-empty'); if(em) em.hidden = !empty;
-    document.querySelectorAll('#wr-charts .wr-fig').forEach(function(f){ f.hidden = empty; });
+    var em = document.getElementById('wr-empty'); if(em) em.hidden = !empty;   // biểu đồ vẫn hiện (trục 0), chỉ thêm ghi chú
     _wrDrawBars(); _wrDrawLine(); _wrTable();
+    _wrDrawErrors((d.stats && d.stats.posture && d.stats.posture.error_counts) || {}, d.error_names || {});
   }).catch(function(){});
 }
 function showWeekly(week){

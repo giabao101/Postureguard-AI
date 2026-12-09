@@ -92,6 +92,7 @@ class TestAPIBieuDoVaExcel(_TempDB):
         self.assertTrue(d["success"])
         self.assertEqual(len(d["stats"]["posture"]["daily"]), 7)
         self.assertEqual(d["stats"]["posture"]["present_minutes"], 90)
+        self.assertEqual(d["error_names"]["HUNCHED_BACK"], "gù lưng")          # tên lỗi cho biểu đồ phân tích
         self.assertEqual(self.c.get("/api/reports/weekly/stats?week=abc").status_code, 400)
         self.assertTrue(self.c.get("/api/reports/weekly/stats?week=last").json()["success"])
 
@@ -114,8 +115,11 @@ class TestDashboard(unittest.TestCase):
     def test_the_bao_cao_co_bieu_do_va_nut_excel(self):
         from dashboard_html import DASHBOARD_HTML as h
         for needle in ('id="wr-c1"', 'id="wr-c2"', 'id="wr-xlsx"', "/api/reports/weekly/export",
-                       "/api/reports/weekly/stats", 'id="wr-tbl"', "Ngồi đúng", "Ngồi sai", "_wrChart(week)"):
+                       "/api/reports/weekly/stats", 'id="wr-tbl"', "Ngồi đúng", "Ngồi sai", "_wrChart(week)",
+                       'id="wr-c3"', "function _wrDrawErrors(", "Tuần này chưa bị nhắc lần nào"):
             self.assertIn(needle, h)
+        # tuần trống: vẫn vẽ biểu đồ (trục 0) + ghi chú, không ẩn khung biểu đồ
+        self.assertNotIn("f.hidden = empty", h)
         self.assertTrue(re.search(r'<svg id="wr-c1"[^>]*role="img"', h))
 
 
