@@ -112,6 +112,27 @@ body.tts-banner-on #hero{padding-top:106px}
 .g2-16{grid-template-columns:1.6fr 1fr}
 .g2-eq{grid-template-columns:1fr 1fr}
 .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+/* THANH TAB DASHBOARD — dính dưới thanh trên cùng, kính mờ; mỗi tab một phần */
+.tabbar{position:sticky;top:64px;z-index:50;display:flex;gap:4px;padding:5px;margin:0 0 12px;border-radius:16px;
+  background:rgba(10,24,48,.62);border:1px solid var(--bd2);backdrop-filter:blur(14px) saturate(140%);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+body.tts-banner-on .tabbar{top:100px}
+.tab{flex:1 1 0;min-width:0;min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;
+  border:0;border-radius:12px;background:transparent;color:var(--txm);font:600 13px/1 var(--sans);cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .2s,color .2s,box-shadow .2s}
+.tab:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.tab[aria-selected="true"]{color:var(--tx);background:linear-gradient(180deg,rgba(0,229,255,.17),rgba(0,229,255,.05));
+  box-shadow:inset 0 0 0 1px rgba(0,229,255,.38),0 0 18px rgba(0,229,255,.12)}
+.tab:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.tab-ic{font-size:15px;line-height:1}
+.tab-pane[hidden]{display:none}
+.tab-pane{animation:pgTabIn .25s ease}
+@keyframes pgTabIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.tab-pane{animation:none}}
+.live-pair{margin-bottom:12px;align-items:start}
+.live-row{margin-bottom:12px;align-items:start}
+.tab-pane > .card{margin-bottom:12px}
 /* CAMERA */
 .cam-w{position:relative;background:#000;aspect-ratio:16/9;overflow:hidden}
 .cam-w img{width:100%;height:100%;object-fit:cover;display:block}
@@ -293,6 +314,10 @@ body.tts-banner-on #hero{padding-top:106px}
 .wr-fig .hit{fill:transparent;cursor:crosshair}
 .wr-fig .hit:hover,.wr-fig .hit.on{fill:rgba(255,255,255,.05)}
 .wr-empty{font:12px/1.5 var(--sans);color:var(--txm);padding:6px 2px}
+@media(min-width:1024px){                               /* màn hình rộng: 2 biểu đồ / hàng, không kéo cao quá cỡ */
+  .wr-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .wr-charts > .wr-empty{grid-column:1/-1;order:-1}
+}
 .wr-table summary{cursor:pointer;font:11px/1 var(--mono);color:var(--txm);padding:4px 2px}
 .wr-table table{width:100%;border-collapse:collapse;margin-top:6px;font:11px/1.4 var(--mono);color:var(--tx)}
 .wr-table th,.wr-table td{padding:5px 6px;border-bottom:1px solid var(--bd);text-align:right}
@@ -528,6 +553,16 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 @media(max-width:1024px){
   .g2-16{grid-template-columns:1fr}
   .g2-eq{grid-template-columns:1fr}
+  .g3{grid-template-columns:1fr 1fr}
+  .g2-eq.live-pair{grid-template-columns:1fr 1fr}   /* camera | 3D vẫn cạnh nhau để đối chiếu */
+}
+@media(max-width:767px){
+  .g2-eq.live-pair{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .g3{grid-template-columns:1fr}
+  .tab{font-size:12px;gap:5px;padding:0 6px}
+  .tab-tx-long{display:none}
 }
 @media(max-width:768px){
   nav{padding:0 12px;height:56px;gap:10px}
@@ -644,9 +679,15 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   </div>
 </div>
 <div class="wrap">
-  <div class="g2 g2-16" style="margin-bottom:12px">
-    <div style="display:flex;flex-direction:column;gap:11px">
-      <div class="card">
+  <div class="tabbar" id="tabbar" role="tablist" aria-label="Các phần của dashboard">
+    <button class="tab" role="tab" id="tab-live" data-tab="live" aria-controls="pane-live" aria-selected="true" tabindex="0" title="Camera trực tiếp + mô hình 3D để đối chiếu"><span class="tab-ic" aria-hidden="true">🎥</span><span>Giám sát<span class="tab-tx-long"></span></span></button>
+    <button class="tab" role="tab" id="tab-report" data-tab="report" aria-controls="pane-report" aria-selected="false" tabindex="-1" title="Báo cáo tuần, biểu đồ, xuất Excel"><span class="tab-ic" aria-hidden="true">📊</span><span>Báo cáo<span class="tab-tx-long"> &amp; đồ thị</span></span></button>
+    <button class="tab" role="tab" id="tab-timer" data-tab="timer" aria-controls="pane-timer" aria-selected="false" tabindex="-1" title="Hẹn giờ làm việc, nhắc nghỉ"><span class="tab-ic" aria-hidden="true">⏱️</span><span>Hẹn giờ<span class="tab-tx-long"></span></span></button>
+    <button class="tab" role="tab" id="tab-settings" data-tab="settings" aria-controls="pane-settings" aria-selected="false" tabindex="-1" title="Ngưỡng góc khớp và thời gian cảnh báo"><span class="tab-ic" aria-hidden="true">⚙️</span><span>Cài đặt<span class="tab-tx-long"></span></span></button>
+  </div>
+  <section class="tab-pane" id="pane-live" role="tabpanel" aria-labelledby="tab-live">
+    <div class="g2 g2-eq live-pair">
+<div class="card">
         <div class="ch"><span class="cht">📷 VIDEO STREAM</span><span class="chs" id="fps-l">-- fps</span></div>
         <div class="cam-w">
           <img src="/static/standby.jpg" data-stream="/video_feed" id="vf" alt="Camera" decoding="async">
@@ -675,11 +716,111 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           </div>
         </div>
       </div>
-      <div class="card">
+<div class="card">
+      <div class="ch"><span class="cht">🧍 MÔ HÌNH NGƯỜI NGỒI 3D</span><span class="chs">↻ KÉO ĐỂ XOAY</span></div>
+      <div style="padding:12px">
+        <div id="th-w" role="group" aria-label="Mô hình 3D người ngồi theo tư thế thời gian thực">
+          <svg class="th-lines" id="th-lines" aria-hidden="true"></svg>
+          <div class="th-co ok" id="co-hd"><span class="th-co-l">Nghiêng đầu</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-sh"><span class="th-co-l">Lệch vai</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-el"><span class="th-co-l">Khuỷu T · P</span><b class="th-co-v">-- · --</b></div>
+          <div class="th-co ok" id="co-hp"><span class="th-co-l">Lệch hông</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-nk"><span class="th-co-l">Cổ / gù</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-tr"><span class="th-co-l">Nghiêng thân</span><b class="th-co-v">--</b></div>
+          <div class="th-co ok" id="co-sc"><span class="th-co-l">Điểm tư thế</span><b class="th-co-v">100</b></div>
+          <div class="th-hint">↻ Kéo để xoay</div>
+        </div>
+        <div class="th-legend">
+          <span><i style="background:var(--c1);color:var(--c1)"></i>Tốt</span>
+          <span><i style="background:var(--c4);color:var(--c4)"></i>Cần chú ý</span>
+          <span><i style="background:var(--c3);color:var(--c3)"></i>Sai tư thế</span>
+          <span>16 khớp phát sáng · khớp lỗi hiện đỏ khi điểm dưới 80</span>
+        </div>
+      </div>
+    </div>
+    </div>
+    <div class="g3 live-row">
+<div class="card">
+        <div class="ch"><span class="cht">🏆 POSTURE SCORE</span></div>
+        <div class="sr-w">
+          <div class="sr">
+            <svg width="96" height="96" viewBox="0 0 96 96">
+              <circle cx="48" cy="48" r="40" fill="none" stroke="var(--bd2)" stroke-width="7"/>
+              <circle cx="48" cy="48" r="40" fill="none" stroke="var(--c2)" stroke-width="7" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="0" id="src"/>
+            </svg>
+            <div class="sr-num"><div class="sr-n" id="srn" style="color:var(--c2)">100</div><div class="sr-l">/ 100</div></div>
+          </div>
+          <div class="sr-sub" id="srsub">TƯ THẾ TỐT ✓</div>
+        </div>
+      </div>
+<div class="card">
+        <div class="ch"><span class="cht">📡 ARDUINO SENSOR</span><span class="chs" id="ard-p">Chưa kết nối</span></div>
+        <div class="sns">
+          <div class="snc"><div class="snn" id="sn-d" style="color:var(--c1)">--</div><div class="snl">CM</div></div>
+          <div class="snc"><div class="snn" id="sn-s" style="color:var(--c2)">--</div><div class="snl">SCORE</div></div>
+          <div class="snc"><div class="snn" id="sn-st" style="color:var(--txm)">--</div><div class="snl">STATUS</div></div>
+          <div class="snc"><div class="snn" id="sn-ir" style="color:var(--c4)">--|--</div><div class="snl">IR L|R</div></div>
+        </div>
+        <div class="d-bar"><div class="d-fill" id="df"></div></div>
+        <div style="display:flex;justify-content:space-between;font:10px/1 var(--mono);color:var(--txf);padding:3px 12px 10px">
+          <span>10cm</span><span>55cm</span><span>100cm+</span>
+        </div>
+      </div>
+<div class="card">
+        <div class="ch"><span class="cht">📊 THỐNG KÊ</span></div>
+        <div class="sg">
+          <div class="sc2"><div class="sn" id="st-fr">0</div><div class="sl">Frames xử lý</div></div>
+          <div class="sc2"><div class="sn" id="st-bd">0</div><div class="sl">Frames sai</div></div>
+          <div class="sc2"><div class="sn" id="st-al">0</div><div class="sl">Cảnh báo</div></div>
+          <div class="sc2"><div class="sn" id="st-du" style="color:var(--c3)">0s</div><div class="sl">Sai liên tục</div></div>
+        </div>
+      </div>
+    </div>
+<div class="card">
+    <div class="ch"><span class="cht">📐 7 CHỈ SỐ PHÂN TÍCH GÓC KHỚP</span><span class="chs" id="mc-st">--</span></div>
+    <div class="g4" style="padding:12px">
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">🗣</div><div class="mc-lb">NGHIÊNG ĐẦU</div>
+        <div class="mc-v mv-ok" id="m-hd">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-hd"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">🦴</div><div class="mc-lb">GÙ LƯNG / CỔ</div>
+        <div class="mc-v mv-ok" id="m-nk">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-nk"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">🤷</div><div class="mc-lb">LỆCH VAI</div>
+        <div class="mc-v mv-ok" id="m-sh">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-sh"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">🧍</div><div class="mc-lb">NGHIÊNG THÂN</div>
+        <div class="mc-v mv-ok" id="m-tr">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-tr"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">🦵</div><div class="mc-lb">NGHIÊNG HÔNG</div>
+        <div class="mc-v mv-ok" id="m-hp">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-hp"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">💪</div><div class="mc-lb">KHUỶU TRÁI</div>
+        <div class="mc-v mv-ok" id="m-el">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-el"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
+        <div class="mc-ic">💪</div><div class="mc-lb">KHUỶU PHẢI</div>
+        <div class="mc-v mv-ok" id="m-er">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-er"></div></div>
+      </div>
+      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" style="border-color:rgba(0,229,255,.18)">
+        <div class="mc-ic">⭐</div><div class="mc-lb">POSTURE SCORE</div>
+        <div class="mc-v" id="m-sc" style="color:var(--c1)">100</div>
+        <div class="mc-bar"><div class="mc-fill" id="mb-sc" style="width:100%;background:var(--c2)"></div></div>
+      </div>
+    </div>
+  </div>
+<div class="card">
         <div class="ch"><span class="cht">📋 LỊCH SỬ CẢNH BÁO</span><span class="chs" id="h-cnt">0 cảnh báo</span></div>
         <div class="hist" id="hist"><div style="text-align:center;padding:18px;color:var(--txf);font:12px/1 var(--mono)">Chưa có cảnh báo...</div></div>
       </div>
-      <div class="card" id="wr-card">
+  </section>
+  <section class="tab-pane" id="pane-report" role="tabpanel" aria-labelledby="tab-report" hidden>
+<div class="card" id="wr-card">
         <div class="ch"><span class="cht">🎓 GIA SƯ &amp; BÁO CÁO TUẦN</span><span class="chs" id="wr-store"></span></div>
         <div class="wr-body">
           <div class="wr-prof">
@@ -721,23 +862,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="wr-text" id="wr-text">Quan sát viên tổng hợp tư thế ngồi + việc học mỗi tuần. Hỏi gia sư trong khung chat 🤖 và làm bài ôn tập 📝 để có dữ liệu nhé.</div>
         </div>
       </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:11px">
-      <div class="card">
-        <div class="ch"><span class="cht">🏆 POSTURE SCORE</span></div>
-        <div class="sr-w">
-          <div class="sr">
-            <svg width="96" height="96" viewBox="0 0 96 96">
-              <circle cx="48" cy="48" r="40" fill="none" stroke="var(--bd2)" stroke-width="7"/>
-              <circle cx="48" cy="48" r="40" fill="none" stroke="var(--c2)" stroke-width="7" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="0" id="src"/>
-            </svg>
-            <div class="sr-num"><div class="sr-n" id="srn" style="color:var(--c2)">100</div><div class="sr-l">/ 100</div></div>
-          </div>
-          <div class="sr-sub" id="srsub">TƯ THẾ TỐT ✓</div>
-        </div>
-      </div>
-      <!-- TIMER CARD -->
-      <div class="card">
+  </section>
+  <section class="tab-pane" id="pane-timer" role="tabpanel" aria-labelledby="tab-timer" hidden>
+<div class="card">
         <div class="ch"><span class="cht">⏱️ TIMER LÀM VIỆC</span></div>
         <div class="timer-input-group">
           <div style="display:flex;align-items:center;gap:4px;">
@@ -753,92 +880,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
         <div class="timer-display" id="timer-display">--:--</div>
       </div>
-      <div class="card">
-        <div class="ch"><span class="cht">📊 THỐNG KÊ</span></div>
-        <div class="sg">
-          <div class="sc2"><div class="sn" id="st-fr">0</div><div class="sl">Frames xử lý</div></div>
-          <div class="sc2"><div class="sn" id="st-bd">0</div><div class="sl">Frames sai</div></div>
-          <div class="sc2"><div class="sn" id="st-al">0</div><div class="sl">Cảnh báo</div></div>
-          <div class="sc2"><div class="sn" id="st-du" style="color:var(--c3)">0s</div><div class="sl">Sai liên tục</div></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="ch"><span class="cht">📡 ARDUINO SENSOR</span><span class="chs" id="ard-p">Chưa kết nối</span></div>
-        <div class="sns">
-          <div class="snc"><div class="snn" id="sn-d" style="color:var(--c1)">--</div><div class="snl">CM</div></div>
-          <div class="snc"><div class="snn" id="sn-s" style="color:var(--c2)">--</div><div class="snl">SCORE</div></div>
-          <div class="snc"><div class="snn" id="sn-st" style="color:var(--txm)">--</div><div class="snl">STATUS</div></div>
-          <div class="snc"><div class="snn" id="sn-ir" style="color:var(--c4)">--|--</div><div class="snl">IR L|R</div></div>
-        </div>
-        <div class="d-bar"><div class="d-fill" id="df"></div></div>
-        <div style="display:flex;justify-content:space-between;font:10px/1 var(--mono);color:var(--txf);padding:3px 12px 10px">
-          <span>10cm</span><span>55cm</span><span>100cm+</span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="card" style="margin-bottom:12px">
-    <div class="ch"><span class="cht">📐 7 CHỈ SỐ PHÂN TÍCH GÓC KHỚP</span><span class="chs" id="mc-st">--</span></div>
-    <div class="g4" style="padding:12px">
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">🗣</div><div class="mc-lb">NGHIÊNG ĐẦU</div>
-        <div class="mc-v mv-ok" id="m-hd">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-hd"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">🦴</div><div class="mc-lb">GÙ LƯNG / CỔ</div>
-        <div class="mc-v mv-ok" id="m-nk">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-nk"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">🤷</div><div class="mc-lb">LỆCH VAI</div>
-        <div class="mc-v mv-ok" id="m-sh">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-sh"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">🧍</div><div class="mc-lb">NGHIÊNG THÂN</div>
-        <div class="mc-v mv-ok" id="m-tr">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-tr"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">🦵</div><div class="mc-lb">NGHIÊNG HÔNG</div>
-        <div class="mc-v mv-ok" id="m-hp">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-hp"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">💪</div><div class="mc-lb">KHUỶU TRÁI</div>
-        <div class="mc-v mv-ok" id="m-el">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-el"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
-        <div class="mc-ic">💪</div><div class="mc-lb">KHUỶU PHẢI</div>
-        <div class="mc-v mv-ok" id="m-er">0.0°</div><div class="mc-bar"><div class="mc-fill" id="mb-er"></div></div>
-      </div>
-      <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" style="border-color:rgba(0,229,255,.18)">
-        <div class="mc-ic">⭐</div><div class="mc-lb">POSTURE SCORE</div>
-        <div class="mc-v" id="m-sc" style="color:var(--c1)">100</div>
-        <div class="mc-bar"><div class="mc-fill" id="mb-sc" style="width:100%;background:var(--c2)"></div></div>
-      </div>
-    </div>
-  </div>
-  <div class="g2 g2-16" style="margin-bottom:12px">
-    <div class="card">
-      <div class="ch"><span class="cht">🧍 MÔ HÌNH NGƯỜI NGỒI 3D</span><span class="chs">↻ KÉO ĐỂ XOAY</span></div>
-      <div style="padding:12px">
-        <div id="th-w" role="group" aria-label="Mô hình 3D người ngồi theo tư thế thời gian thực">
-          <svg class="th-lines" id="th-lines" aria-hidden="true"></svg>
-          <div class="th-co ok" id="co-hd"><span class="th-co-l">Nghiêng đầu</span><b class="th-co-v">--</b></div>
-          <div class="th-co ok" id="co-sh"><span class="th-co-l">Lệch vai</span><b class="th-co-v">--</b></div>
-          <div class="th-co ok" id="co-el"><span class="th-co-l">Khuỷu T · P</span><b class="th-co-v">-- · --</b></div>
-          <div class="th-co ok" id="co-hp"><span class="th-co-l">Lệch hông</span><b class="th-co-v">--</b></div>
-          <div class="th-co ok" id="co-nk"><span class="th-co-l">Cổ / gù</span><b class="th-co-v">--</b></div>
-          <div class="th-co ok" id="co-tr"><span class="th-co-l">Nghiêng thân</span><b class="th-co-v">--</b></div>
-          <div class="th-co ok" id="co-sc"><span class="th-co-l">Điểm tư thế</span><b class="th-co-v">100</b></div>
-          <div class="th-hint">↻ Kéo để xoay</div>
-        </div>
-        <div class="th-legend">
-          <span><i style="background:var(--c1);color:var(--c1)"></i>Tốt</span>
-          <span><i style="background:var(--c4);color:var(--c4)"></i>Cần chú ý</span>
-          <span><i style="background:var(--c3);color:var(--c3)"></i>Sai tư thế</span>
-          <span>16 khớp phát sáng · khớp lỗi hiện đỏ khi điểm dưới 80</span>
-        </div>
-      </div>
-    </div>
-    <div class="card">
+  </section>
+  <section class="tab-pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+<div class="card">
       <div class="ch"><span class="cht">⚙️ CÀI ĐẶT NGƯỠNG</span></div>
       <div class="set-g">
         <div>
@@ -865,7 +909,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
       </div>
     </div>
-  </div>
+  </section>
 </div>
 <footer>
   <span>© 2026 Bảo Vệ Dáng Ngồi AI · 2 Chế Độ</span>
@@ -2966,7 +3010,53 @@ function genWeekly(week){
   .catch(function(){ return null; })
   .finally(function(){ if(b){ b.disabled = false; b.textContent = '✍️ Viết báo cáo tuần này'; } });
 }
+/* ── THANH TAB DASHBOARD ─────────────────────────────────────────────────
+   Giám sát (camera + mô hình 3D cạnh nhau) · Báo cáo & đồ thị · Hẹn giờ · Cài đặt.
+   Nhớ tab đang mở (localStorage + #hash), phím ← → Home End, chuyển tab thì cuộn về đầu phần đó. */
+var _PG_TABS = ['live', 'report', 'timer', 'settings'];
+function pgTab(name, opts){
+  opts = opts || {};
+  if(_PG_TABS.indexOf(name) === -1) name = 'live';
+  _PG_TABS.forEach(function(k){
+    var t = document.getElementById('tab-' + k), p = document.getElementById('pane-' + k), on = k === name;
+    if(t){ t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; }
+    if(p) p.hidden = !on;
+  });
+  try{ localStorage.setItem('pg_tab', name); }catch(e){}
+  if(opts.hash !== false && history.replaceState) history.replaceState(null, '', '#' + name);
+  if(opts.focus){ var b = document.getElementById('tab-' + name); if(b) b.focus(); }
+  if(opts.scroll !== false){
+    var bar = document.getElementById('tabbar');
+    if(bar && bar.getBoundingClientRect().top < 70) window.scrollTo({top: bar.offsetTop - 64, behavior: 'smooth'});
+  }
+  if(name === 'report' && typeof _wrChart === 'function'){
+    var sel = document.getElementById('wr-week'); _wrChart(sel && sel.value ? sel.value : 'current');
+  }
+}
+function initTabs(){
+  var bar = document.getElementById('tabbar'); if(!bar) return;
+  bar.addEventListener('click', function(e){
+    var b = e.target.closest('.tab'); if(b) pgTab(b.getAttribute('data-tab'));
+  });
+  bar.addEventListener('keydown', function(e){
+    var i = _PG_TABS.indexOf((document.activeElement && document.activeElement.getAttribute('data-tab')) || '');
+    if(i === -1) return;
+    var j = e.key === 'ArrowRight' ? (i + 1) % _PG_TABS.length : e.key === 'ArrowLeft' ? (i + _PG_TABS.length - 1) % _PG_TABS.length
+          : e.key === 'Home' ? 0 : e.key === 'End' ? _PG_TABS.length - 1 : -1;
+    if(j === -1) return;
+    e.preventDefault(); pgTab(_PG_TABS[j], {focus: true});
+  });
+  var start = (location.hash || '').slice(1);
+  if(_PG_TABS.indexOf(start) === -1){ try{ start = localStorage.getItem('pg_tab') || 'live'; }catch(e){ start = 'live'; } }
+  pgTab(start, {hash: false, scroll: false});
+  window.addEventListener('hashchange', function(){
+    var h = (location.hash || '').slice(1); if(_PG_TABS.indexOf(h) !== -1) pgTab(h, {hash: false});
+  });
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTabs); else initTabs();
+
 function askWeeklyReport(){
+  pgTab('report', {scroll: false});
   var card = document.getElementById('wr-card');
   if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
   sv('chat-status', 'Quan sát viên đang tổng hợp...'); showTyping();

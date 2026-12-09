@@ -30,7 +30,9 @@ Link web: **https://postureguard-fnyi.onrender.com**
    - Ngồi sai dưới 5 giây → chỉ theo dõi; 5–15 giây → thẻ **"Cần chú ý"** màu cam;
      sai liên tục **quá 15 giây** → trang **nhắc bằng giọng nói** (ngồi thẳng lại là đếm lại từ đầu).
 6. Muốn trò chuyện với AI: bấm nút 🤖 góc dưới phải, gõ hoặc bấm 🎤 trong khung chat để nói.
-7. Báo cáo tuần: cuộn xuống thẻ **Báo cáo tuần** để xem biểu đồ thời gian ngồi đúng/sai và điểm theo ngày;
+7. Dưới tiêu đề có **thanh tab**: 🎥 Giám sát (camera + mô hình 3D cạnh nhau để đối chiếu, điểm, cảm biến,
+   7 chỉ số góc khớp, lịch sử cảnh báo) · 📊 Báo cáo & đồ thị · ⏱️ Hẹn giờ · ⚙️ Cài đặt. Trang nhớ tab đang mở.
+8. Báo cáo tuần: mở tab **📊 Báo cáo & đồ thị** để xem biểu đồ thời gian ngồi đúng/sai, điểm theo ngày và lỗi tư thế;
    bấm **📊 Xuất Excel** để tải file `.xlsx` (bảng + biểu đồ + báo cáo).
 
 > 🔒 Video **không rời khỏi máy** khi không ai xem — trình duyệt chỉ gửi 17 điểm khớp lên máy chủ.
