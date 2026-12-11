@@ -457,7 +457,9 @@ def _build_system_prompt(context: dict, language: str = "vi", memory_context: st
         status=context.get("status", "UNKNOWN"),
         reason=context.get("reason") or "Không có",
         camera_state="đang bật" if context.get("camera_active") else "đang tắt",
-        mode="thủ công" if context.get("manual_mode") else "tự động",
+        mode={"hardware": "1 - phần cứng (chỉ ESP32 + cảm biến, không dùng camera)",
+              "software": "2 - phần mềm (camera + AI)"}.get(
+            context.get("system_mode"), "thủ công" if context.get("manual_mode") else "tự động"),
         memory_context=memory_context or "Chưa có dữ liệu buổi trước.",
         wearable_context=wearable_context or "Không có dữ liệu.",
     )

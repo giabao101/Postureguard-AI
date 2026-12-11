@@ -156,7 +156,7 @@ class TestLuongWeb(unittest.TestCase):
         self.assertEqual(s["camera_source"], "browser")
         self.assertEqual(s["camera_owner"], c.get("/api/me").json()["client_id"])
 
-    def test_esp32_bat_camera_trinh_duyet(self):
+    def test_esp32_khong_bat_camera(self):
         c = TestClient(cs.app)
         self.login(c)
         dev = cs.devices["cam-test"]
@@ -167,7 +167,7 @@ class TestLuongWeb(unittest.TestCase):
         clock.t += 3.2
         r = c.post("/api/sensor", json={"score": 30, "status": "CUI_GAP"}, headers=h).json()
         self.assertEqual(r["mode"], "auto")
-        self.assertTrue(c.get("/api/stats").json()["camera_active"], "ESP32 báo sai 3 giây → bật cam trình duyệt")
+        self.assertFalse(c.get("/api/stats").json()["camera_active"], "chế độ 1 tách rời camera: cảm biến không mở camera")
 
     def test_canh_bao_den_trinh_duyet_va_esp32(self):
         c = TestClient(cs.app)

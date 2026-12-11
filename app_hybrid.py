@@ -18,13 +18,14 @@ import time
 from datetime import datetime, timedelta
 
 import cv2
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from config import Config
 from pose_detector import PostureDetector
-from camera_fsm import CameraFSM
+from camera_fsm import Action, CameraFSM
+from hardware_mode import HARDWARE, MODES, SOFTWARE, HardwareMonitor
 from posture_messages import WARNING_DEFAULTS
 from dashboard_html import DASHBOARD_HTML
 from api_common import create_common_router, sse_response
@@ -69,6 +70,8 @@ user_settings = {
     **WARNING_DEFAULTS,          # cảnh báo theo điểm: ngưỡng, giữ bao lâu, động viên, nhắc lại
 }
 fsm = CameraFSM(settings=user_settings)
+hw_monitor = HardwareMonitor(user_settings)
+system_mode = None            # None (chưa chọn) | "hardware" | "software" — xem _set_mode()
 
 stats = {
     "total_frames": 0,
@@ -366,7 +369,13 @@ def _on_sensor_data(parsed: dict, ts: float):
         return
     with sensor_lock:
         sensor_data.update(parsed, last_update=ts, connected=True)
-    _execute(fsm.on_sensor(parsed["score"], now=ts))
+    if system_mode != HARDWARE:
+        _execute(fsm.on_sensor(parsed["score"], now=ts))
+        return
+    ev = hw_monitor.update(parsed.get("status"), parsed["score"], ts)      # chế độ 1: không đụng tới camera
+    if ev:
+        _execute([Action(ev["kind"], alerts=ev["types"], reason=ev["text"],
+                         message={"code": "", "text": ev["text"], "speech": ev["text"]})])
 
 
 def _on_sensor_state(connected: bool, port):
@@ -421,7 +430,8 @@ def timer_check_loop():
             stats["timer_remaining"] = remaining
         if expired:
             print("[Timer] ⏰ Hết giờ làm việc → kiểm tra còn người không")
-            _execute(fsm.on_timer_expired())
+            _execute([Action("timer_alert", reason="Hết giờ làm việc")] if system_mode == HARDWARE
+                     else fsm.on_timer_expired())
         time.sleep(1.0)
 
 
@@ -443,6 +453,8 @@ def _stats_snapshot() -> dict:
             "bad_duration_sec": float(stats["bad_duration_sec"]) if fs["camera_active"] else 0.0,
             "camera_active": fs["camera_active"],
             "manual_mode": fs["manual"],
+            "system_mode": system_mode,
+            "hardware": hw_monitor.snapshot(),
             "timer_active": timer_on,
             "timer_remaining": int(stats.get("timer_remaining", 0)),
             "last_metrics": dict(stats["last_metrics"]),
@@ -477,6 +489,7 @@ def _chat_context() -> dict:
             "reason": stats["last_reason"],
             "camera_active": fs["camera_active"],
             "manual_mode": fs["manual"],
+            "system_mode": system_mode,
         }
 
 
@@ -485,16 +498,29 @@ def _set_manual(on: bool):
     _send_arduino_command("MODE_MANUAL" if on else "MODE_AUTO")
 
 
+def _set_mode(mode: str):
+    """Chế độ 1 (phần cứng): tắt camera, cảm biến tự nhắc. Chế độ 2 (phần mềm): camera do người dùng bật."""
+    global system_mode
+    if system_mode == mode:
+        return
+    system_mode = mode
+    hw_monitor.reset()
+    if mode == HARDWARE:
+        _execute(fsm.camera_off_request())
+        _publish_frame(_STANDBY_BYTES)
+    _set_manual(mode == SOFTWARE)
+
+
 def _apply_voice_action(action: str, data: dict):
     if action == "camera_on":
+        _set_mode(SOFTWARE)
         _execute(fsm.camera_on_request())
-        _send_arduino_command("MODE_MANUAL")
     elif action == "camera_off":
         _execute(fsm.camera_off_request())
     elif action == "set_manual":
-        _set_manual(True)
+        _set_mode(SOFTWARE)
     elif action == "set_auto":
-        _set_manual(False)
+        _set_mode(HARDWARE)
     elif action == "reset_arduino":
         _send_arduino_command("RESET")
     elif action == "start_timer":
@@ -625,8 +651,8 @@ def calibrate():
 
 @app.post("/api/camera/on")
 def camera_on():
+    _set_mode(SOFTWARE)
     _execute(fsm.camera_on_request())
-    _send_arduino_command("MODE_MANUAL")
     return {"success": True, "camera_active": True, "manual_mode": True}
 
 
@@ -637,9 +663,21 @@ def camera_off():
     return {"success": True, "camera_active": False, "manual_mode": fsm.manual}
 
 
+@app.post("/api/mode")
+async def set_mode(req: Request):
+    try:
+        mode = (await req.json()).get("mode")
+    except Exception:
+        mode = None
+    if mode not in MODES:
+        raise HTTPException(400, "Chế độ phải là hardware hoặc software")
+    _set_mode(mode)
+    return {"success": True, "mode": system_mode, "camera_active": fsm.camera_active}
+
+
 @app.post("/api/camera/manual/toggle")
 def toggle_manual():
-    _set_manual(not fsm.manual)
+    _set_mode(HARDWARE if system_mode == SOFTWARE else SOFTWARE)
     return {"manual_mode": fsm.manual, "camera_active": fsm.camera_active}
 
 
@@ -669,7 +707,7 @@ def reset_timer():
 @app.post("/api/arduino/reset")
 def reset_arduino():
     _send_arduino_command("RESET")
-    return {"success": True, "message": "Đã gửi lệnh đặt lại cho Arduino"}
+    return {"success": True, "message": "Đã gửi lệnh đặt lại cảm biến"}
 
 
 @app.get("/", response_class=HTMLResponse)

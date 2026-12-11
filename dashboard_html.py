@@ -130,6 +130,84 @@ body.tts-banner-on .tabbar{top:100px}
 .tab-pane{animation:pgTabIn .25s ease}
 @keyframes pgTabIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.tab-pane{animation:none}}
+/* HAI CHẾ ĐỘ — body[data-mode]: phần tử .m-hw chỉ hiện ở chế độ 1, .m-sw chỉ hiện ở chế độ 2 */
+body:not([data-mode="hardware"]) .m-hw{display:none!important}
+body[data-mode="hardware"] .m-sw,body[data-mode="hardware"] #cpill{display:none!important}
+.modebar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.mode-card{display:flex;align-items:center;gap:13px;min-height:68px;padding:11px 16px;border-radius:16px;cursor:pointer;text-align:left;
+  color:var(--txm);font-family:var(--sans);border:1px solid rgba(255,255,255,.1);
+  background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.015));backdrop-filter:blur(14px) saturate(140%);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transition:border-color .2s,background .2s,box-shadow .2s}
+.mode-card:hover{border-color:rgba(255,255,255,.22);color:var(--tx)}
+.mode-card:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.mode-card b{display:block;font-size:15px;line-height:1.25;color:var(--tx)}
+.mode-card small{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:#8fb3cc}
+.mode-ic{font-size:25px;line-height:1;flex-shrink:0}
+.mode-card{--mc:0,229,255}
+.mode-card[data-mode="hardware"]{--mc:0,255,136}
+.mode-card[aria-checked="true"]{border-color:rgba(var(--mc),.6);background:linear-gradient(150deg,rgba(var(--mc),.17),rgba(var(--mc),.04));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 22px rgba(var(--mc),.13)}
+#modeAsk{position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;
+  background:rgba(2,6,14,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#modeAsk[hidden]{display:none}
+.ma-box{width:100%;max-width:720px;margin:auto}
+.ma-box h2{font:700 22px/1.25 var(--sans);text-align:center;margin-bottom:6px}
+.ma-box>p{text-align:center;font:14px/1.5 var(--sans);color:#8fb3cc;margin-bottom:18px}
+.ma-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ma-grid .mode-card{flex-direction:column;align-items:flex-start;padding:20px;border-color:rgba(var(--mc),.35)}
+.ma-grid .mode-card:hover{border-color:rgba(var(--mc),.75);box-shadow:0 0 26px rgba(var(--mc),.18)}
+.ma-grid .mode-card b{font-size:18px}
+.ma-grid .mode-card small{font-size:13.5px;line-height:1.55;margin-top:8px}
+.hw-scene{padding:10px 12px 2px}
+.hw-scene svg{display:block;width:100%;height:auto}
+.hw-scene text{font:600 13px var(--sans);fill:#8fb3cc}
+#hwCm{font-size:17px;fill:var(--tx);paint-order:stroke;stroke:var(--bg2);stroke-width:5px}
+.hw-fig{transition:transform .5s ease,opacity .3s;transform-box:view-box;transform-origin:0 168px;fill:var(--c2)}
+.hw-fig.warn{fill:var(--c4)}.hw-fig.bad{fill:var(--c3)}.hw-fig.ghost{fill:#5d8aa8;opacity:.25}
+.hw-leg{display:flex;gap:14px;flex-wrap:wrap;padding:0 14px 10px;font:12px/1.4 var(--sans);color:#8fb3cc}
+.hw-leg i,.hw-ir i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hw-ir{display:flex;gap:8px;padding:0 12px 10px}
+.hw-ir span{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg3);font:600 13px/1.2 var(--sans);color:#8fb3cc}
+.hw-ir i{background:var(--c2);border-radius:50%}
+.hw-ir .off i{background:#3d5a72}.hw-ir .hit{border-color:rgba(255,77,109,.5);color:var(--tx)}.hw-ir .hit i{background:var(--c3)}
+.hw-hold{padding:4px 14px 14px}
+.hw-hold-h{display:flex;justify-content:space-between;font:600 13px/1.3 var(--sans);color:#8fb3cc;margin-bottom:7px}
+.hw-hold-h b{color:var(--tx)}
+.hw-track{position:relative;height:10px;border-radius:99px;background:var(--bg3);border:1px solid var(--bd);overflow:hidden}
+#hwHold{display:block;height:100%;width:0;background:var(--c2);transition:width .4s linear,background .3s}
+#hwHold.attention{background:var(--c4)}#hwHold.alert{background:var(--c3)}
+#hwTick{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)}
+.hw-hold-f{display:flex;justify-content:space-between;font:12px/1 var(--sans);color:#8fb3cc;margin-top:7px}
+.hw-guide{margin:0 12px 12px;padding:12px 14px;border-radius:12px;border:1px solid var(--bd2);background:rgba(255,255,255,.025);font:13px/1.6 var(--sans);color:#8fb3cc}
+.hw-guide[hidden]{display:none}
+.hw-guide b{color:var(--tx)}.hw-guide ol{padding-left:18px;margin-top:4px}
+.hw-guide code{font:700 13px/1 var(--mono);color:var(--c1)}
+.hw-info{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 12px 12px}
+.hw-info div{padding:9px 12px;border-radius:9px;border:1px solid var(--bd);background:var(--bg3);font:12px/1.35 var(--sans);color:#8fb3cc}
+.hw-info b{display:block;color:var(--tx);font-size:13px}
+/* KẾT QUẢ PHIÊN HỌC + GHI CẢNH BÁO SAI (tab Hẹn giờ) */
+.timer-state{margin:0 12px 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,179,71,.4);background:rgba(255,179,71,.08);font:600 14px/1.4 var(--sans);text-align:center}
+.timer-state[hidden],#ssCard[hidden],#frCard[hidden]{display:none}
+.ss-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ss-t{padding:14px;border-radius:12px;border:1px solid var(--bd);background:var(--bg3)}
+.ss-t span{display:block;font:12.5px/1.35 var(--sans);color:#8fb3cc;margin-bottom:7px}
+.ss-t b{font:700 20px/1.2 var(--sans);color:var(--tx)}
+.ss-trend{font:14px/1.5 var(--sans);color:var(--tx)}.ss-trend:empty{display:none}
+.fr-p{font:13px/1.5 var(--sans);color:#8fb3cc}
+.fr-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 2px;border-bottom:1px solid var(--bd);font:13.5px/1.4 var(--sans)}
+.fr-t{font:700 12px/1 var(--mono);color:#8fb3cc}.fr-x{flex:1;min-width:170px}.fr-ok{color:var(--c2);font-weight:600}
+.fr-h{font:600 13px/1 var(--sans);color:#8fb3cc;padding:8px 2px 2px}
+.fr-add{display:flex;gap:8px}
+.fr-add input{flex:1;min-width:0;min-height:40px;padding:8px 12px;border-radius:12px;color:var(--tx);font:14px/1.2 var(--sans);border:1px solid rgba(255,255,255,.14);
+  background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02));outline:none}
+.fr-add input:focus{border-color:rgba(0,229,255,.6);box-shadow:0 0 0 3px rgba(0,229,255,.14)}
+@media(max-width:640px){
+  .mode-card{padding:11px 12px;gap:9px;min-height:62px}
+  .mode-card b{font-size:14px}.mode-card small{font-size:11px}.mode-ic{font-size:20px}
+  .ma-grid{grid-template-columns:1fr}.ma-grid .mode-card{padding:16px}
+  .ss-tiles{grid-template-columns:1fr 1fr}.ss-t{padding:12px}.ss-t b{font-size:17px}
+  .hw-scene text{font-size:19px}#hwCm{font-size:24px}
+}
 .live-pair{margin-bottom:12px;align-items:start}
 .live-row{margin-bottom:12px;align-items:start}
 .tab-pane > .card{margin-bottom:12px}
@@ -236,17 +314,9 @@ body.tts-banner-on .tabbar{top:100px}
 @keyframes typingB{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
 .chat-chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 12px 10px}
 .chat-chip.on{border-color:var(--c2);color:var(--c2);background:rgba(0,255,136,.1)}
-/* Gia sư & báo cáo tuần */
+/* Báo cáo tư thế */
 .wr-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.wr-prof,.wr-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-.wr-prof label,.wr-prof .wr-f{display:flex;flex-direction:column;gap:4px;font:11px/1.2 var(--mono);color:var(--txm)}
-.wr-grow{flex:1;min-width:140px}
-.wr-prof .gsel{min-width:130px}
-.wr-prof input{min-height:36px;padding:8px 12px;border-radius:12px;color:var(--tx);font:13px/1.2 var(--sans);
-  background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.14);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);outline:none;transition:border-color .2s,box-shadow .2s}
-.wr-prof input:focus{border-color:rgba(0,229,255,.6);box-shadow:0 0 0 3px rgba(0,229,255,.14)}
-.wr-bar .gsel{flex:1;min-width:150px}
+.wr-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
 /* Ô chọn kiểu liquid glass (thay giao diện <select> gốc; <select> vẫn giữ giá trị + sự kiện change) */
 .gsel{position:relative;display:block}
 .gsel>select{position:absolute;inset:0;opacity:0;pointer-events:none}
@@ -644,26 +714,38 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         <path d="M12 8.5v1.5M12 13v1.5" stroke="#e4f2ff" stroke-width="1.4"/>
       </svg>
     </div>
-    <div><div class="logo-n">BẢO VỆ DÁNG NGỒI</div><div class="logo-s">Hệ Thống Giám Sát Tư Thế AI · 2 Chế Độ</div></div>
+    <div><div class="logo-n">BẢO VỆ DÁNG NGỒI</div><div class="logo-s">Giám sát tư thế · 2 chế độ</div></div>
   </div>
   <div class="nav-r" id="navBar">
     <div class="pill" id="cpill" title="Camera"><div class="bk"></div><span class="nav-ic" aria-hidden="true">🖥️</span><span id="cpt">Camera</span></div>
     <div class="pill" id="spill" title="Trạng thái tư thế"><div class="bk"></div><span id="spt">Đang tải...</span></div>
-    <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">🔹 Auto</span></div>
+    <div class="pill" id="mpill" title="Chế độ giám sát"><span id="mpt">--</span></div>
     <div id="clk">--:--:--</div>
     <div class="nav-more">
       <button type="button" class="nav-gear" id="navMenuBtn" aria-label="Mở menu cài đặt" aria-haspopup="true" aria-expanded="false" aria-controls="navMenu">⚙️</button>
       <div class="nav-menu" id="navMenu" hidden>
         <div class="nav-menu-sec" id="navMenuStatus"></div><div class="nav-menu-h">Thiết bị &amp; giọng nói</div>
-        <div class="pill" id="apill" title="Cảm biến Arduino"><span aria-hidden="true">🔌</span><span id="apt">Arduino</span></div>
+        <div class="pill" id="apill" title="Cảm biến ESP32"><span aria-hidden="true">🔌</span><span id="apt">ESP32</span></div>
         <div class="pill" id="mathpill" role="button" tabindex="0" onclick="toggleReadMath()" title="Cách đọc công thức khi trả lời bằng giọng nói"><span aria-hidden="true">∑</span><span id="mathpt">Công thức: đọc ngắn</span></div>
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
-        <button type="button" id="ard-reset" onclick="resetArduino()" title="Kết nối lại cảm biến Arduino">🔄 Reset Arduino</button>
+        <button type="button" id="ard-reset" onclick="resetArduino()" title="Đặt lại cảm biến ESP32">🔄 Đặt lại ESP32</button>
         <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span aria-hidden="true">🖥️</span><span id="devpt">--</span></div>
       </div>
     </div>
   </div>
 </nav>
+<div id="modeAsk" role="dialog" aria-modal="true" aria-labelledby="maH" hidden>
+  <div class="ma-box">
+    <h2 id="maH">Bạn muốn dùng chế độ nào?</h2>
+    <p>Đổi lại lúc nào cũng được, ngay đầu trang.</p>
+    <div class="ma-grid">
+      <button type="button" class="mode-card"  data-mode="hardware" onclick="pgSetMode('hardware')">
+      <span class="mode-ic" aria-hidden="true">📟</span><span><b>Chế độ 1 · Phần cứng</b><small>Chỉ ESP32 và cảm biến, cắm pin dự phòng. Không dùng camera, tự bíp nhắc kể cả khi không có mạng.</small></span></button>
+      <button type="button" class="mode-card"  data-mode="software" onclick="pgSetMode('software')">
+      <span class="mode-ic" aria-hidden="true">🎥</span><span><b>Chế độ 2 · Phần mềm</b><small>Camera và AI trên máy này. Phân tích từng góc khớp, mô hình 3D, nhắc bằng giọng nói.</small></span></button>
+    </div>
+  </div>
+</div>
 <div id="ttsBanner" role="status" aria-live="polite" hidden onclick="_ttsUnlock()">
   <span aria-hidden="true">🔊</span><span id="ttsBannerText">Chạm vào trang một lần để bật giọng nhắc tư thế</span>
 </div>
@@ -672,21 +754,72 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   <div class="hero-in">
     <div class="h-title">BẢO VỆ TƯ THẾ VỚI AI</div>
     <div class="h-sts">
-      <div><div class="hsi-n" id="h-fr">0</div><div class="hsi-l">FRAMES</div></div>
-      <div><div class="hsi-n" id="h-al">0</div><div class="hsi-l">CANH BAO</div></div>
-      <div><div class="hsi-n" id="h-sc">100</div><div class="hsi-l">SCORE</div></div>
+      <div class="m-sw"><div class="hsi-n" id="h-fr">0</div><div class="hsi-l">KHUNG HÌNH</div></div>
+      <div><div class="hsi-n" id="h-al">0</div><div class="hsi-l">CẢNH BÁO</div></div>
+      <div><div class="hsi-n" id="h-sc">100</div><div class="hsi-l">ĐIỂM</div></div>
     </div>
   </div>
 </div>
 <div class="wrap">
+  <div class="modebar" id="modeBar" role="radiogroup" aria-label="Chế độ hoạt động">
+    <button type="button" class="mode-card" role="radio" id="modeBtnHw" aria-checked="false" tabindex="-1" data-mode="hardware" onclick="pgSetMode('hardware')">
+      <span class="mode-ic" aria-hidden="true">📟</span><span><b>Chế độ 1 · Phần cứng</b><small>ESP32 + cảm biến, chạy pin dự phòng</small></span></button>
+    <button type="button" class="mode-card" role="radio" id="modeBtnSw" aria-checked="false" tabindex="0" data-mode="software" onclick="pgSetMode('software')">
+      <span class="mode-ic" aria-hidden="true">🎥</span><span><b>Chế độ 2 · Phần mềm</b><small>Camera + AI trên trình duyệt</small></span></button>
+  </div>
   <div class="tabbar" id="tabbar" role="tablist" aria-label="Các phần của dashboard">
     <button class="tab" role="tab" id="tab-live" data-tab="live" aria-controls="pane-live" aria-selected="true" tabindex="0" title="Camera trực tiếp + mô hình 3D để đối chiếu"><span class="tab-ic" aria-hidden="true">🎥</span><span>Giám sát<span class="tab-tx-long"></span></span></button>
-    <button class="tab" role="tab" id="tab-report" data-tab="report" aria-controls="pane-report" aria-selected="false" tabindex="-1" title="Báo cáo tuần, biểu đồ, xuất Excel"><span class="tab-ic" aria-hidden="true">📊</span><span>Báo cáo<span class="tab-tx-long"> &amp; đồ thị</span></span></button>
+    <button class="tab" role="tab" id="tab-report" data-tab="report" aria-controls="pane-report" aria-selected="false" tabindex="-1" title="Biểu đồ tư thế, xuất Excel"><span class="tab-ic" aria-hidden="true">📊</span><span>Báo cáo<span class="tab-tx-long"> &amp; đồ thị</span></span></button>
     <button class="tab" role="tab" id="tab-timer" data-tab="timer" aria-controls="pane-timer" aria-selected="false" tabindex="-1" title="Hẹn giờ làm việc, nhắc nghỉ"><span class="tab-ic" aria-hidden="true">⏱️</span><span>Hẹn giờ<span class="tab-tx-long"></span></span></button>
     <button class="tab" role="tab" id="tab-settings" data-tab="settings" aria-controls="pane-settings" aria-selected="false" tabindex="-1" title="Ngưỡng góc khớp và thời gian cảnh báo"><span class="tab-ic" aria-hidden="true">⚙️</span><span>Cài đặt<span class="tab-tx-long"></span></span></button>
   </div>
   <section class="tab-pane" id="pane-live" role="tabpanel" aria-labelledby="tab-live">
-    <div class="g2 g2-eq live-pair">
+    <div class="m-hw" id="hwView">
+    <div class="g2 g2-eq live-row">
+<div class="card">
+        <div class="ch"><span class="cht">📟 CẢM BIẾN TRỰC TIẾP</span><span class="chs" id="ard-p">Chưa kết nối</span></div>
+        <div class="hw-scene">
+          <svg viewBox="0 0 560 222" role="img" aria-label="Khoảng cách từ cảm biến tới người ngồi">
+            <rect x="60" y="176" width="54" height="12" rx="3" fill="#ff4d6d" opacity=".75"/>
+            <rect x="116" y="176" width="41" height="12" rx="3" fill="#ffb347" opacity=".75"/>
+            <rect x="159" y="176" width="36" height="12" rx="3" fill="#00ff88" opacity=".85"/>
+            <rect x="197" y="176" width="79" height="12" rx="3" fill="#ffb347" opacity=".75"/>
+            <rect x="278" y="176" width="214" height="12" rx="3" fill="#ff4d6d" opacity=".75"/>
+            <text x="114" y="208" text-anchor="middle">10</text><text x="157" y="208" text-anchor="middle">18</text>
+            <text x="197" y="208" text-anchor="middle">25</text><text x="276" y="208" text-anchor="middle">40</text>
+            <text x="492" y="208" text-anchor="middle">80 cm</text>
+            <rect x="16" y="92" width="30" height="44" rx="7" fill="#0a1830" stroke="#00e5ff"/>
+            <circle cx="46" cy="105" r="6" fill="#071122" stroke="#00e5ff"/><circle cx="46" cy="123" r="6" fill="#071122" stroke="#00e5ff"/>
+            <line id="hwBeam" x1="56" x2="280" y1="114" y2="114" stroke="#00e5ff" stroke-width="2" stroke-dasharray="5 6"/>
+            <g id="hwFig" class="hw-fig ghost"><circle cx="0" cy="58" r="20"/><path d="M-19 168V108a19 19 0 0 1 38 0v60z"/></g>
+            <text id="hwCm" x="280" y="102" text-anchor="middle">Chưa có tín hiệu</text>
+          </svg>
+        </div>
+        <div class="hw-leg"><span><i style="background:var(--c2)"></i>Chuẩn 18–25 cm</span><span><i style="background:var(--c4)"></i>Tạm được</span><span><i style="background:var(--c3)"></i>Quá gần / quá xa</span></div>
+        <div class="hw-ir"><span id="hwIrL"><i></i>Cảm biến trái</span><span id="hwIrR"><i></i>Cảm biến phải</span></div>
+        <div class="hw-info"><div><b>🔋 Pin dự phòng 5V</b>Cắm USB, chế độ tiết kiệm điện</div><div><b>📷 Camera: tắt</b>Cảm biến không bật camera</div></div>
+      </div>
+<div class="card">
+        <div class="ch"><span class="cht">🧍 TƯ THẾ HIỆN TẠI</span></div>
+        <div class="ab ab-warn" id="hwAb"><div class="ab-ic" id="hwAbIc">📡</div><div><div class="ab-t" id="hwAbT">Chưa có tín hiệu từ ESP32</div><div class="ab-s" id="hwAbS"></div></div></div>
+        <div class="hw-hold">
+          <div class="hw-hold-h"><span>Ngồi sai liên tục</span><b id="hwHoldL">0 giây</b></div>
+          <div class="hw-track"><i id="hwHold"></i><span id="hwTick"></span></div>
+          <div class="hw-hold-f"><span id="hwAt">5 s: chú ý</span><span id="hwAl">15 s: cảnh báo</span></div>
+        </div>
+        <div class="sns" style="padding-top:0">
+          <div class="snc"><div class="snn" id="sn-d" style="color:var(--c1)">--</div><div class="snl">KHOẢNG CÁCH (CM)</div></div>
+          <div class="snc"><div class="snn" id="sn-s" style="color:var(--c2)">--</div><div class="snl">ĐIỂM</div></div>
+          <div class="snc"><div class="snn" id="sn-st" style="font-size:15px">--</div><div class="snl">TRẠNG THÁI</div></div>
+          <div class="snc"><div class="snn" id="sn-ir" style="color:var(--c4);font-size:13px">-- | --</div><div class="snl">IR TRÁI | PHẢI</div></div>
+        </div>
+        <div class="hw-guide" id="hwGuide"><b>Cách bật chế độ 1</b>
+          <ol><li>Cắm pin dự phòng vào cổng USB của ESP32, nghe một tiếng bíp là đã chạy.</li>
+          <li>Muốn xem số liệu ở đây: mã máy trong firmware (<code>DEVICE_ID</code>) phải là <code id="hwId">--</code>.</li></ol></div>
+      </div>
+    </div>
+    </div>
+    <div class="g2 g2-eq live-pair m-sw">
 <div class="card">
         <div class="ch"><span class="cht">📷 VIDEO STREAM</span><span class="chs" id="fps-l">-- fps</span></div>
         <div class="cam-w">
@@ -707,13 +840,8 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div><div class="ab-t" id="abt" style="color:var(--c2)">Tư thế tốt</div><div class="ab-s" id="abs">Không phát hiện lỗi tư thế</div></div>
         </div>
         <div class="ctr">
-          <button class="btn-on" id="btnCamOn" onclick="camCtrl('on')" disabled>▶ Bat Camera</button>
-          <button class="btn-off" id="btnCamOff" onclick="camCtrl('off')" disabled>■ Tat Camera</button>
-          <div class="lg-navbar" id="modeSwitcher">
-            <div class="lg-pill"></div>
-            <button class="lg-nav-btn active" id="modeBtnAuto" onclick="setModeSwitch('auto')">🔹<span>Tự động</span></button>
-            <button class="lg-nav-btn" id="modeBtnManual" onclick="setModeSwitch('manual')">🔴<span>Thủ công</span></button>
-          </div>
+          <button class="btn-on" id="btnCamOn" onclick="camCtrl('on')">▶ Bật camera</button>
+          <button class="btn-off" id="btnCamOff" onclick="camCtrl('off')">■ Tắt camera</button>
         </div>
       </div>
 <div class="card">
@@ -739,7 +867,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
       </div>
     </div>
     </div>
-    <div class="g3 live-row">
+    <div class="g2 g2-eq live-row m-sw">
 <div class="card">
         <div class="ch"><span class="cht">🏆 POSTURE SCORE</span></div>
         <div class="sr-w">
@@ -754,19 +882,6 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
       </div>
 <div class="card">
-        <div class="ch"><span class="cht">📡 ARDUINO SENSOR</span><span class="chs" id="ard-p">Chưa kết nối</span></div>
-        <div class="sns">
-          <div class="snc"><div class="snn" id="sn-d" style="color:var(--c1)">--</div><div class="snl">CM</div></div>
-          <div class="snc"><div class="snn" id="sn-s" style="color:var(--c2)">--</div><div class="snl">SCORE</div></div>
-          <div class="snc"><div class="snn" id="sn-st" style="color:var(--txm)">--</div><div class="snl">STATUS</div></div>
-          <div class="snc"><div class="snn" id="sn-ir" style="color:var(--c4)">--|--</div><div class="snl">IR L|R</div></div>
-        </div>
-        <div class="d-bar"><div class="d-fill" id="df"></div></div>
-        <div style="display:flex;justify-content:space-between;font:10px/1 var(--mono);color:var(--txf);padding:3px 12px 10px">
-          <span>10cm</span><span>55cm</span><span>100cm+</span>
-        </div>
-      </div>
-<div class="card">
         <div class="ch"><span class="cht">📊 THỐNG KÊ</span></div>
         <div class="sg">
           <div class="sc2"><div class="sn" id="st-fr">0</div><div class="sl">Frames xử lý</div></div>
@@ -776,7 +891,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
       </div>
     </div>
-<div class="card">
+<div class="card m-sw">
     <div class="ch"><span class="cht">📐 7 CHỈ SỐ PHÂN TÍCH GÓC KHỚP</span><span class="chs" id="mc-st">--</span></div>
     <div class="g4" style="padding:12px">
       <div class="mc" data-tilt data-tilt-max="12" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.08">
@@ -821,23 +936,9 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   </section>
   <section class="tab-pane" id="pane-report" role="tabpanel" aria-labelledby="tab-report" hidden>
 <div class="card" id="wr-card">
-        <div class="ch"><span class="cht">🎓 GIA SƯ &amp; BÁO CÁO TUẦN</span><span class="chs" id="wr-store"></span></div>
+        <div class="ch"><span class="cht">📊 BÁO CÁO TƯ THẾ</span></div>
         <div class="wr-body">
-          <div class="wr-prof">
-            <div class="wr-f"><span id="lp-grade-lb">Lớp</span>
-              <select id="lp-grade" class="glass-select" data-cols="3" aria-labelledby="lp-grade-lb">
-                <option value="">— chọn —</option>
-                <option value="6">Lớp 6</option><option value="7">Lớp 7</option><option value="8">Lớp 8</option>
-                <option value="9">Lớp 9</option><option value="10">Lớp 10</option><option value="11">Lớp 11</option>
-                <option value="12">Lớp 12</option><option value="DH">Đại học</option><option value="KHAC">Tự học</option>
-              </select>
-            </div>
-            <label class="wr-grow">Môn ưu tiên<input id="lp-subjects" maxlength="120" placeholder="vd: Toán, Tiếng Anh"></label>
-            <button class="wr-btn" onclick="saveLearner(this)">Lưu</button>
-          </div>
           <div class="wr-bar">
-            <select id="wr-week" class="glass-select" onchange="showWeekly(this.value)" aria-label="Chọn tuần"></select>
-            <button class="wr-btn" id="wr-gen" onclick="genWeekly('current')">✍️ Viết báo cáo tuần này</button>
             <a class="wr-btn" id="wr-xlsx" href="/api/reports/weekly/export?week=current" download title="Tải file Excel: bảng theo ngày + biểu đồ + báo cáo">📊 Xuất Excel</a>
           </div>
           <div class="wr-stats" id="wr-stats"></div>
@@ -855,17 +956,16 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
               <figcaption><span>Phân tích lỗi tư thế — số lần bị nhắc</span></figcaption>
               <svg id="wr-c3" viewBox="0 0 560 60" role="img" aria-label="Biểu đồ thanh ngang số lần bị nhắc theo từng lỗi tư thế"></svg>
             </figure>
-            <div class="wr-empty" id="wr-empty" hidden>Tuần này chưa có dữ liệu ngồi trước camera — bật camera theo dõi, biểu đồ sẽ tự điền theo từng ngày.</div>
+            <div class="wr-empty" id="wr-empty" hidden>Chưa có dữ liệu ngồi học — bật camera hoặc ESP32, biểu đồ sẽ tự điền.</div>
             <details class="wr-table"><summary>Xem bảng số liệu</summary><table id="wr-tbl"></table></details>
             <div class="wr-tip" id="wr-tip" role="status" hidden></div>
           </div>
-          <div class="wr-text" id="wr-text">Quan sát viên tổng hợp tư thế ngồi + việc học mỗi tuần. Hỏi gia sư trong khung chat 🤖 và làm bài ôn tập 📝 để có dữ liệu nhé.</div>
         </div>
       </div>
   </section>
   <section class="tab-pane" id="pane-timer" role="tabpanel" aria-labelledby="tab-timer" hidden>
 <div class="card">
-        <div class="ch"><span class="cht">⏱️ TIMER LÀM VIỆC</span></div>
+        <div class="ch"><span class="cht">⏱️ HẸN GIỜ LÀM VIỆC</span></div>
         <div class="timer-input-group">
           <div style="display:flex;align-items:center;gap:4px;">
             <input type="number" id="timer-hours" value="0" min="0" max="24" style="width:60px;padding:6px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg3);color:var(--tx);font:600 14px/1 var(--mono);text-align:center;">
@@ -879,13 +979,44 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <button class="btn-timer-stop" onclick="stopTimer()">⏹ Dừng</button>
         </div>
         <div class="timer-display" id="timer-display">--:--</div>
+        <div class="timer-state" id="timer-state" role="status" hidden></div>
+      </div>
+<div class="card" id="ssCard">
+        <div class="ch"><span class="cht">📋 KẾT QUẢ PHIÊN HỌC</span><span class="chs" id="ss-when">Chưa có phiên nào</span></div>
+        <div class="wr-body">
+          <div class="ss-tiles">
+            <div class="ss-t"><span>Thời gian học</span><b id="ss-time">--</b></div>
+            <div class="ss-t"><span>Số lần cảnh báo</span><b id="ss-alerts">--</b></div>
+            <div class="ss-t"><span>Tư thế cần cải thiện nhiều nhất</span><b id="ss-top">--</b></div>
+            <div class="ss-t"><span>Thời gian tư thế cần chú ý</span><b id="ss-att">--</b></div>
+          </div>
+          <div class="ss-trend" id="ss-trend"></div>
+          <div class="wr-charts">
+            <figure class="wr-fig"><figcaption><span>Điểm tư thế theo phút (0–100)</span></figcaption>
+              <svg id="ss-c1" viewBox="0 0 480 220" role="img" aria-label="Điểm tư thế theo từng phút của phiên học"></svg></figure>
+            <figure class="wr-fig"><figcaption><span>Các phiên gần đây (phút)</span>
+              <span class="wr-leg"><i class="wr-sw wr-sw1"></i>Tốt<i class="wr-sw wr-sw2"></i>Cần chú ý</span></figcaption>
+              <svg id="ss-c2" viewBox="0 0 480 220" role="img" aria-label="Thời gian học và thời gian tư thế cần chú ý của các phiên gần đây"></svg></figure>
+          </div>
+          <div class="wr-bar"><button type="button" class="wr-btn" id="ss-png" onclick="pgSessionPng()" disabled>🖼️ Tải ảnh đồ thị</button>
+            <a class="wr-btn" href="/api/reports/weekly/export?week=current" download>📊 Xuất Excel</a></div>
+        </div>
+      </div>
+<div class="card" id="frCard">
+        <div class="ch"><span class="cht">🚩 GHI LẠI CẢNH BÁO SAI</span></div>
+        <div class="wr-body">
+          <div class="fr-p">Hệ thống nhắc nhầm? Bấm vào cảnh báo tương ứng để ghi lại. Các tình huống đã ghi nằm trong file Excel.</div>
+          <div id="fr-alerts"></div>
+          <div class="fr-add"><input id="fr-text" maxlength="300" aria-label="Mô tả tình huống khác" placeholder="Tình huống khác, vd: ngồi gù mà không được nhắc"><button type="button" class="wr-btn" onclick="pgReportFalse()">Ghi lại</button></div>
+          <div id="fr-list"></div>
+        </div>
       </div>
   </section>
   <section class="tab-pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
 <div class="card">
       <div class="ch"><span class="cht">⚙️ CÀI ĐẶT NGƯỠNG</span></div>
       <div class="set-g">
-        <div>
+        <div class="m-sw">
           <div class="sg-ttl">— ĐẦU & CỔ —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng đầu tối đa</span><span class="sl-v" id="v-hd">10°</span></div><input type="range" id="sl-hd" min="5" max="45" value="10" oninput="document.getElementById('v-hd').textContent=this.value+'°'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Gù lưng / cong cổ</span><span class="sl-v" id="v-hn">25°</span></div><input type="range" id="sl-hn" min="5" max="60" value="25" oninput="document.getElementById('v-hn').textContent=this.value+'°'"></div>
@@ -894,17 +1025,18 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Nghiêng thân</span><span class="sl-v" id="v-tr">10°</span></div><input type="range" id="sl-tr" min="5" max="45" value="10" oninput="document.getElementById('v-tr').textContent=this.value+'°'"></div>
         </div>
         <div>
-          <div class="sg-ttl">— HÔNG & TAY —</div>
+          <div class="m-sw"><div class="sg-ttl">— HÔNG & TAY —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Lệch hông</span><span class="sl-v" id="v-hp">10°</span></div><input type="range" id="sl-hp" min="3" max="30" value="10" oninput="document.getElementById('v-hp').textContent=this.value+'°'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Khuỷu tay duỗi</span><span class="sl-v" id="v-el">145°</span></div><input type="range" id="sl-el" min="100" max="175" value="145" oninput="document.getElementById('v-el').textContent=this.value+'°'"></div>
           <div class="sg-ttl" style="margin-top:13px">— THỜI GIAN —</div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Xác nhận sai (s)</span><span class="sl-v" id="v-du">15s</span></div><input type="range" id="sl-du" min="1" max="60" value="15" oninput="document.getElementById('v-du').textContent=this.value+'s'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cooldown cảnh báo (s)</span><span class="sl-v" id="v-cd">10s</span></div><input type="range" id="sl-cd" min="3" max="120" value="10" oninput="document.getElementById('v-cd').textContent=this.value+'s'"></div>
-          <div class="sg-ttl" style="margin-top:13px">— CẢNH BÁO THEO ĐIỂM —</div>
-          <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Ngưỡng cảnh báo (điểm)</span><span class="sl-v" id="v-as">80</span></div><input type="range" id="sl-as" min="50" max="95" value="80" oninput="document.getElementById('v-as').textContent=this.value"></div>
+          <div class="sg-ttl" style="margin-top:13px">— CẢNH BÁO THEO ĐIỂM —</div></div>
+          <div class="m-hw fr-p" style="margin-bottom:10px">Áp dụng cho trang web và báo cáo. ESP32 tự bíp theo mốc cố định 5 giây và 15 giây.</div>
+          <div class="sl-row m-sw"><div class="sl-hd"><span class="sl-lb">Ngưỡng cảnh báo (điểm)</span><span class="sl-v" id="v-as">80</span></div><input type="range" id="sl-as" min="50" max="95" value="80" oninput="document.getElementById('v-as').textContent=this.value"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cần chú ý sau (giây)</span><span class="sl-v" id="v-at">5s</span></div><input type="range" id="sl-at" min="1" max="30" step="0.5" value="5" oninput="document.getElementById('v-at').textContent=this.value+'s'"></div>
           <div class="sl-row"><div class="sl-hd"><span class="sl-lb">Cảnh báo sau (giây)</span><span class="sl-v" id="v-ah">15s</span></div><input type="range" id="sl-ah" min="1" max="60" step="0.5" value="15" oninput="document.getElementById('v-ah').textContent=this.value+'s'"></div>
-          <label class="sl-row" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" checked style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc cả khi ở chế độ thủ công</label>
+          <label class="sl-row m-sw" style="display:flex;align-items:center;gap:8px;font:12px/1.3 var(--mono);color:var(--txm);cursor:pointer"><input type="checkbox" id="sl-am" checked style="width:18px;height:18px;accent-color:var(--c1)"> Nhắc bằng giọng nói khi ngồi sai</label>
           <button class="btn-sv" onclick="saveSettings()">💾 Lưu Tất Cả Ngưỡng</button>
         </div>
       </div>
@@ -962,7 +1094,6 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
       <div class="chat-chip" onclick="askChip(this)">⏰ Khi nào nên nghỉ giải lao?</div>
       <div class="chat-chip" id="tutorChip" onclick="cycleTutorMode()" title="Tự động: câu hỏi học tập sẽ do gia sư trả lời">🎓 Gia sư: Tự động</div>
       <div class="chat-chip" onclick="startQuiz()" title="Gõ chủ đề vào ô chat rồi bấm, hoặc bấm để ôn chủ đề vừa học">📝 Ôn tập trắc nghiệm</div>
-      <div class="chat-chip" onclick="askWeeklyReport()">📈 Báo cáo tuần</div>
     </div>
     <div class="chat-img-preview-wrap" id="chat-img-preview-wrap">
       <img id="chat-img-preview" src="" alt="preview">
@@ -985,6 +1116,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   </button>
 </div>
 
+<script src="/static/js/pgmode.js"></script>
 <script>
 /* ── PRELOADER ─────────────────────────────────────────────── */
 (function(){
@@ -1878,7 +2010,7 @@ function speakAlert(reason){
  */
 var _pgPrevWarn=false, _pgPrevText='', _pgGoodText='', _pgGoodUntil=0;
 function _onPostureEvent(a){
-  if(a.kind==='timer_alert'){ speakVI('Hết giờ làm việc rồi, đứng dậy đi lại và nghỉ ngơi một chút nhé.'); return; }
+  if(a.kind==='timer_alert'){ speakVI(a.speech||'Hết giờ làm việc rồi, đứng dậy đi lại và nghỉ ngơi một chút nhé.'); return; }
   if(a.kind==='encourage'){
     _pgGoodText=a.text||''; _pgGoodUntil=Date.now()+8000;
     speakVI(a.speech||a.text); return;
@@ -1897,10 +2029,10 @@ function toggleVoiceBadge(){
 }
 
 function resetArduino(){
-  if(!confirm('Reset kết nối Arduino?')) return;
+  if(!confirm('Đặt lại cảm biến ESP32?')) return;
   fetch('/api/arduino/reset',{method:'POST'})
     .then(function(r){return r.json();})
-    .then(function(d){console.log('Arduino reset:',d);})
+    .then(function(d){console.log('ESP32 reset:',d);})
     .catch(function(e){console.error('Reset failed:',e);});
 }
 
@@ -2124,8 +2256,8 @@ function _updateWakeStatusPill(){}
 function _applyVoiceAction(action, data){
   if(action === 'camera_on'){
     var btnOn = document.getElementById('btnCamOn');
-    if(btnOn){ btnOn.disabled = false; btnOn.classList.add('active'); }
-    setPill('mpill', 'pill-manual', '🔴 Manual');
+    if(btnOn) btnOn.classList.add('active');
+    if(window.pgSetMode) pgSetMode('software');
     setPill('cpill', 'p-g', 'Camera On');
   }else if(action === 'camera_off'){
     setPill('cpill', 'pill', 'Camera Off');
@@ -2704,7 +2836,7 @@ function sendFeedback(el, useful){
   .catch(function(){ delete ds.sent; });
 }
 
-/* ── GIA SƯ: chế độ, ôn tập trắc nghiệm ─────────────────────────────────── */
+/* ── Trợ lý học tập: chế độ, ôn tập trắc nghiệm ─────────────────────────────────── */
 var _TUTOR_MODES = {auto:'🎓 Gia sư: Tự động', tutor:'🎓 Gia sư: Luôn bật', chat:'🎓 Gia sư: Tắt'};
 var _tutorMode = 'auto';
 try{ _tutorMode = localStorage.getItem('pg_tutor_mode') || 'auto'; }catch(e){}
@@ -2791,34 +2923,14 @@ function _finishQuiz(quiz, results, box){
     body: JSON.stringify({subject: quiz.subject, topic: quiz.topic, results: results})}).catch(function(){});
 }
 
-/* ── HỒ SƠ NGƯỜI HỌC + BÁO CÁO TUẦN (QUAN SÁT VIÊN) ───────────────────────── */
-var _weekly = [];
-function loadLearner(){
-  fetch('/api/learner', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
-  .then(function(d){
-    if(!d || !d.profile) return;
-    var g = document.getElementById('lp-grade'), s = document.getElementById('lp-subjects');
-    if(g) g.value = d.profile.grade || ''; if(s) s.value = d.profile.subjects || '';
-    gsRefresh('lp-grade');
-  }).catch(function(){});
-}
-function saveLearner(btn){
-  var g = document.getElementById('lp-grade'), s = document.getElementById('lp-subjects');
-  function flash(t){ if(!btn) return; btn.textContent = t; setTimeout(function(){ btn.textContent = 'Lưu'; }, 2000); }
-  fetch('/api/learner', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
-    body: JSON.stringify({grade: g ? g.value : '', subjects: s ? s.value : ''})})
-  .then(function(r){ return r.json(); })
-  .then(function(d){ flash(d.success ? '✓ Đã lưu' : '⚠️ Lỗi'); })
-  .catch(function(){ flash('⚠️ Lỗi'); });
-}
+/* ── SỐ LIỆU TÓM TẮT TRÊN THẺ BÁO CÁO ─────────────────────────────────────── */
 function _wrStats(st){
   var box = document.getElementById('wr-stats'); if(!box) return;
   box.innerHTML = '';
   if(!st || !st.posture) return;
-  var p = st.posture, s = st.study || {};
+  var p = st.posture;
   [['Ngồi', (p.present_minutes || 0) + ' phút'], ['Điểm TB', p.avg_score == null ? '--' : p.avg_score],
-   ['Bị nhắc', (p.alerts || 0) + ' lần'], ['Lượt học', s.events || 0],
-   ['Ôn tập', s.quiz_total ? (s.quiz_correct + '/' + s.quiz_total) : '--']].forEach(function(it){
+   ['Bị nhắc', (p.alerts || 0) + ' lần']].forEach(function(it){
     var c = document.createElement('span'); c.className = 'wr-stat';
     c.appendChild(document.createTextNode(it[0] + ' '));
     var b = document.createElement('b'); b.textContent = String(it[1]); c.appendChild(b);
@@ -2933,7 +3045,7 @@ function _wrDrawErrors(counts, names){
   if(!items.length){
     svg.setAttribute('viewBox', '0 0 ' + W + ' 40');
     _svgEl('line', {'class': 'b', x1: L, x2: L, y1: 4, y2: 36}, svg);
-    _svgEl('text', {x: L + 10, y: 24}, svg).textContent = 'Tuần này chưa bị nhắc lần nào';
+    _svgEl('text', {x: L + 10, y: 24}, svg).textContent = 'Chưa bị nhắc lần nào';
     return;
   }
   var H = T * 2 + items.length * rowH, pw = W - L - R, max = Math.max.apply(null, items.map(function(x){ return x.n; }));
@@ -2973,42 +3085,9 @@ function _wrChart(week){
     });
     var empty = !_wrRows.some(function(r){ return r.total > 0; });
     var em = document.getElementById('wr-empty'); if(em) em.hidden = !empty;   // biểu đồ vẫn hiện (trục 0), chỉ thêm ghi chú
-    _wrDrawBars(); _wrDrawLine(); _wrTable();
+    _wrStats(d.stats); _wrDrawBars(); _wrDrawLine(); _wrTable();
     _wrDrawErrors((d.stats && d.stats.posture && d.stats.posture.error_counts) || {}, d.error_names || {});
   }).catch(function(){});
-}
-function showWeekly(week){
-  _wrChart(week);
-  var r = _weekly.filter(function(x){ return x.week === week; })[0];
-  var t = document.getElementById('wr-text'); if(!t) return;
-  if(!r){ t.textContent = 'Tuần này chưa có báo cáo — bấm "Viết báo cáo tuần này" để quan sát viên tổng hợp đến hiện tại.'; _wrStats(null); return; }
-  t.textContent = r.report; _wrStats(r.stats);
-}
-function loadWeekly(selectWeek){
-  return fetch('/api/reports/weekly', {credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
-  .then(function(d){
-    if(!d || !d.success) return null;
-    _weekly = d.reports || [];
-    var st = document.getElementById('wr-store');
-    if(st) st.textContent = d.storage === 'postgres' ? 'lưu lâu dài' : 'lưu tạm';
-    var sel = document.getElementById('wr-week'); if(!sel) return d;
-    sel.innerHTML = '';
-    var weeks = _weekly.slice();
-    if(!weeks.some(function(x){ return x.week === d.current_week; })) weeks.unshift({week: d.current_week, label: d.current_label + ' (đang diễn ra)'});
-    weeks.forEach(function(w){ var o = document.createElement('option'); o.value = w.week; o.textContent = w.label; sel.appendChild(o); });
-    var pick = selectWeek || (_weekly[0] ? _weekly[0].week : d.current_week);
-    sel.value = pick; gsRefresh('wr-week'); showWeekly(pick);
-    return d;
-  }).catch(function(){ return null; });
-}
-function genWeekly(week){
-  var b = document.getElementById('wr-gen'); if(b){ b.disabled = true; b.textContent = '⏳ Đang viết…'; }
-  return fetch('/api/reports/weekly/generate', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
-    body: JSON.stringify({week: week || 'current'})})
-  .then(function(r){ return r.json(); })
-  .then(function(d){ return loadWeekly(d && d.report ? d.report.week : null).then(function(){ return d; }); })
-  .catch(function(){ return null; })
-  .finally(function(){ if(b){ b.disabled = false; b.textContent = '✍️ Viết báo cáo tuần này'; } });
 }
 /* ── THANH TAB DASHBOARD ─────────────────────────────────────────────────
    Giám sát (camera + mô hình 3D cạnh nhau) · Báo cáo & đồ thị · Hẹn giờ · Cài đặt.
@@ -3030,7 +3109,7 @@ function pgTab(name, opts){
     if(bar && bar.getBoundingClientRect().top < 70) window.scrollTo({top: bar.offsetTop - 64, behavior: 'smooth'});
   }
   if(name === 'report' && typeof _wrChart === 'function'){
-    var sel = document.getElementById('wr-week'); _wrChart(sel && sel.value ? sel.value : 'current');
+    _wrChart('current');
   }
 }
 function initTabs(){
@@ -3055,24 +3134,6 @@ function initTabs(){
 }
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTabs); else initTabs();
 
-function askWeeklyReport(){
-  pgTab('report', {scroll: false});
-  var card = document.getElementById('wr-card');
-  if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
-  sv('chat-status', 'Quan sát viên đang tổng hợp...'); showTyping();
-  loadWeekly().then(function(d){
-    var have = _weekly[0];
-    var p = have ? Promise.resolve({report: have}) : genWeekly('current');
-    return p.then(function(x){
-      hideTyping(); sv('chat-status', 'Sẵn sàng');
-      var rep = x && x.report && x.report.report;
-      if(!rep){ addChatBubble('⚠️ Chưa có dữ liệu để viết báo cáo tuần. Hãy học cùng gia sư và bật camera theo dõi tư thế nhé!', 'bot'); return; }
-      addChatBubble('📈 BÁO CÁO TUẦN — ' + (x.report.label || '') + '\n\n' + rep, 'bot', null, {kind: 'report'});
-      var first = rep.split(/\n\s*\n/).slice(0, 2).join(' ');
-      speakVI('Đây là báo cáo tuần của bạn. ' + first);
-    });
-  }).catch(function(){ hideTyping(); sv('chat-status', 'Sẵn sàng'); });
-}
 /* ── Ô CHỌN KIỂU LIQUID GLASS ────────────────────────────────────────────────
    Thay phần hiển thị của <select class="glass-select"> (danh sách gốc của trình duyệt nền trắng, không tô được).
    <select> vẫn ở đó, ẩn: giữ giá trị, sự kiện change, form. Danh sách gắn vào <body> (thẻ .card cắt phần tràn),
@@ -3197,8 +3258,7 @@ function gsRefresh(id){ var s = document.getElementById(id); if(s && s._gs) s._g
 Array.prototype.forEach.call(document.querySelectorAll('select.glass-select'), glassSelect);
 
 _syncTutorChip();
-loadLearner();
-loadWeekly();
+_wrChart('current');
 
 /* ── Priority #2: Báo cáo sức khỏe 7 ngày từ GROQ ── */
 function askHealthReport(){
@@ -3354,51 +3414,6 @@ function camCtrl(action){
     .catch(function(e){console.error('Camera '+action+' failed:',e);});
 }
 
-var _isManualActive = false;
-function toggleManual(){
-  _isManualActive = !_isManualActive;
-  var btnOn=document.getElementById('btnCamOn');
-  var btnOff=document.getElementById('btnCamOff');
-
-  // Optimistic UI Update tức thì trong 0 mili-giây
-  if(_isManualActive){
-    if(btnOn) { btnOn.disabled=false; btnOn.classList.add('active'); btnOn.style.opacity='1'; }
-    if(btnOff) { btnOff.disabled=false; btnOff.classList.add('active'); btnOff.style.opacity='1'; }
-    setPill('mpill','pill-manual','🔴 Manual');
-  }else{
-    if(btnOn) { btnOn.disabled=true; btnOn.classList.remove('active'); btnOn.style.opacity='0.5'; }
-    if(btnOff) { btnOff.disabled=true; btnOff.classList.remove('active'); btnOff.style.opacity='0.5'; }
-    setPill('mpill','pill','🔹 Auto');
-  }
-  _syncModeSwitcherUI();
-
-  fetch('/api/camera/manual/toggle',{method:'POST'})
-    .then(function(r){return r.json();})
-    .then(function(d){
-      _isManualActive = !!d.manual_mode;
-      _syncModeSwitcherUI();
-    })
-    .catch(function(){});
-}
-
-/** Bấm vào 1 trong 2 ô của thanh Liquid Glass Tự động/Thủ công. */
-function setModeSwitch(target){
-  var wantManual = (target === 'manual');
-  if(wantManual === _isManualActive){ _syncModeSwitcherUI(); return; } // đã đúng trạng thái rồi
-  toggleManual(); // hàm hiện có — tự đảo trạng thái + gọi API + cập nhật UI
-}
-
-/** Đồng bộ vị trí viên nhộng trượt + trạng thái active theo _isManualActive hiện tại. */
-function _syncModeSwitcherUI(){
-  var nav = document.getElementById('modeSwitcher');
-  var btnAuto = document.getElementById('modeBtnAuto');
-  var btnManual = document.getElementById('modeBtnManual');
-  if(!nav) return;
-  nav.classList.toggle('pos-1', _isManualActive);
-  if(btnAuto) btnAuto.classList.toggle('active', !_isManualActive);
-  if(btnManual) btnManual.classList.toggle('active', _isManualActive);
-}
-
 function saveSettings(){
   var d={
     head_tilt:parseFloat(document.getElementById('sl-hd').value),
@@ -3448,7 +3463,6 @@ function startPolling(){
     {
       var m=d.last_metrics||{}, s=d.sensor||{};
       var bad=(d.last_status==='BAD_POSTURE'), camOn=d.camera_active;
-      var manual=d.manual_mode;
       
       if(d.alert && d.alert.seq !== window._pgAlertSeq){
         if(window._pgAlertSeq !== undefined) _onPostureEvent(d.alert);
@@ -3463,7 +3477,7 @@ function startPolling(){
         sv('devpt', d.device.id);
         window._pgDeviceId = d.device.id;
       }
-      if(d.edge_online===false){
+      if(d.edge_online===false && d.camera_source!=='browser'){
         // Bản cloud: PC Mini tắt → không phải lỗi, chỉ là camera chờ
         setPill('cpill','pill','PC Mini đang tắt');
         camOn=false;
@@ -3471,26 +3485,11 @@ function startPolling(){
         setPill('cpill',camOn?'p-g':'pill',camOn?'Camera On':'Camera Off');
       }
       setPill('spill',bad?'p-r':camOn?'p-g':'pill',bad?'SAI TƯ THẾ':camOn?'Tốt':'Chờ...');
-      setPill('apill',s.connected?'p-a':'pill',s.connected?'Arduino OK':'No Arduino');
-      setPill('mpill',manual?'pill-manual':'pill',manual?'🔴 Manual':'🔹 Auto');
-      _isManualActive = !!manual;
-      _syncModeSwitcherUI();
-      
       var btnOn=document.getElementById('btnCamOn');
       var btnOff=document.getElementById('btnCamOff');
-      if(manual){
-        btnOn.disabled=false;
-        btnOn.classList.add('active');
-        btnOff.disabled=false;
-        btnOff.classList.add('active');
-      }else{
-        btnOn.disabled=true;
-        btnOn.classList.remove('active');
-        btnOff.disabled=true;
-        btnOff.classList.remove('active');
-      }
-      
-      sv('ard-p',s.port||'Chưa kết nối');
+      if(btnOn){ btnOn.classList.add('active'); btnOn.style.opacity=''; }
+      if(btnOff){ btnOff.classList.add('active'); btnOff.style.opacity=''; }
+
       // Banner: câu cảnh báo theo điểm (có hướng trái/phải) khi đang có đợt sai; lịch sử ghi mỗi đợt một lần
       var warn=!!d.warning_active;
       // Thời gian duy trì tư thế sai: < 5 s tiếp tục theo dõi · 5–15 s cần chú ý · > 15 s cảnh báo
@@ -3520,16 +3519,13 @@ function startPolling(){
       sv('st-fr',d.total_frames||0); sv('st-bd',d.total_bad_postures||0);
       sv('st-al',d.total_alerts||0); sv('st-du',(d.bad_duration_sec||0)+'s');
       sv('h-fr',d.total_frames||0); sv('h-al',d.total_alerts||0);
-      sv('sn-d',s.distance_cm>0?s.distance_cm+'cm':'--'); sv('sn-s',s.score||'--');
-      sv('sn-st',s.status||'--'); sv('sn-ir',(s.ir_left||'?')+'|'+(s.ir_right||'?'));
-      var dp=s.distance_cm>0?Math.min(100,Math.max(0,(s.distance_cm-10)/90*100)):50;
-      var df=document.getElementById('df'); if(df)df.style.width=dp+'%';
       sv('ft-st',camOn?(bad?'⚠ Sai tu the':'✓ Dang giam sat'):'Chờ bật camera...');
       sv('mc-st',bad?'⚠ SAI TƯ THẾ':'✓ ỔN ĐỊNH');
       
       if(d.timer_active!==undefined && d.timer_remaining!==undefined){
         updateTimerDisplay(d.timer_active ? d.timer_remaining : null);
       }
+      if(window.pgOnStats) pgOnStats(d);       // chế độ 1 / 2 + kết quả phiên học (static/js/pgmode.js)
       
       if(d.settings && window._pgSetThresholds) window._pgSetThresholds(d.settings);
       if(!synced&&d.settings){

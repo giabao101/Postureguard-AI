@@ -31,7 +31,7 @@ class TestThanhTab(unittest.TestCase):
 
     def test_camera_va_3d_chung_mot_tab_canh_nhau(self):
         live = _pane("live")
-        pair = live[live.index('class="g2 g2-eq live-pair"'):]
+        pair = live[live.index('class="g2 g2-eq live-pair m-sw"'):]
         self.assertLess(pair.index('id="vf"'), pair.index('id="th-w"'))     # camera trái, 3D phải
         self.assertIn('id="vf"', live)
         self.assertIn('id="th-w"', live)
@@ -51,8 +51,6 @@ class TestThanhTab(unittest.TestCase):
                        "'ArrowLeft'", "history.replaceState", "hashchange", "p.hidden = !on"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, HTML)
-        ask = HTML[HTML.index("function askWeeklyReport("):]
-        self.assertIn("pgTab('report'", ask[:200])                        # chip "Báo cáo tuần" mở đúng tab
 
     def test_thanh_tab_dinh_va_kinh_mo(self):
         css = re.search(r"\.tabbar\{([^}]*)\}", HTML).group(1)

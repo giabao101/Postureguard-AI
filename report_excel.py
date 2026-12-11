@@ -2,19 +2,28 @@
 report_excel.py — Xuất báo cáo tuần ra file Excel (.xlsx) kèm biểu đồ
 ═══════════════════════════════════════════════════════════════════════════
 Đầu vào: learning.week_stats(...) (+ văn bản báo cáo của quan sát viên nếu đã viết).
-Ba trang tính:
+Các trang tính:
   • "Theo ngày"   bảng 7 ngày (ngồi đúng / ngồi sai / tổng phút, điểm TB) + 2 biểu đồ:
                   cột chồng thời gian ngồi đúng–sai, đường điểm tư thế TB (hai biểu đồ riêng, không hai trục)
   • "Lỗi tư thế"  số lần bị nhắc theo từng lỗi + biểu đồ cột ngang
+  • "Phiên học"   kết quả từng phiên hẹn giờ + biểu đồ (nếu có phiên)
+  • "Cảnh báo sai" các tình huống người dùng ghi lại (nếu có)
   • "Báo cáo"     văn bản báo cáo tuần (nếu có)
+Biểu đồ phải đọc được trên Excel 2016: tiêu đề / chú giải KHÔNG đè lên vùng vẽ (overlay = 0), lưới xám nhạt,
+trục số nguyên, có nhãn số liệu; đặt dưới bảng và không đóng băng ô (đóng băng sẽ cắt ngang biểu đồ).
 Không gọi mạng; chỉ cần openpyxl.
 """
 
-from datetime import date
+import math
+from datetime import date, datetime
 from io import BytesIO
 
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.chart.axis import ChartLines
+from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.drawing.line import LineProperties
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
@@ -72,6 +81,34 @@ def _style_series(series, color: str, line: bool = False):
         series.graphicalProperties.line.solidFill = "FFFFFF"   # khe sáng giữa hai khối chồng
 
 
+def _polish(chart, top: float | None = None):
+    """Chỉnh biểu đồ cho Excel hiển thị đúng: không đè chữ, lưới nhạt, trục số nguyên."""
+    chart.title.overlay = False
+    chart.roundedCorners = False
+    if chart.legend is not None:
+        chart.legend.position = "b"
+        chart.legend.overlay = False
+    chart.x_axis.delete = chart.y_axis.delete = False
+    chart.y_axis.majorGridlines = ChartLines(
+        spPr=GraphicalProperties(ln=LineProperties(solidFill="E3E6EA", w=6350)))
+    chart.y_axis.number_format = "0"
+    chart.y_axis.scaling.min = 0
+    if top is not None:
+        step = max(1, next(k * 10 ** e for e in range(6) for k in (1, 2, 5) if k * 10 ** e >= top / 5))
+        chart.y_axis.majorUnit = step
+        chart.y_axis.scaling.max = step * (math.floor(top / step) + 1)     # luôn chừa chỗ cho nhãn số
+
+
+def _labels(series, pos: str | None = None):
+    """Hiện số ngay trên biểu đồ để chèn thẳng vào bài báo cáo."""
+    d = DataLabelList()
+    d.showVal = True
+    d.showSerName = d.showCatName = d.showLegendKey = d.showPercent = False
+    if pos:
+        d.dLblPos = pos
+    series.dLbls = d
+
+
 def _daily_sheet(wb: Workbook, stats: dict):
     ws = wb.active
     ws.title = "Theo ngày"
@@ -90,6 +127,8 @@ def _daily_sheet(wb: Workbook, stats: dict):
             cell = ws.cell(row=i, column=c, value=v)
             cell.border = BOX
             cell.alignment = Alignment(horizontal="center")
+            if c in (3, 4):
+                cell.number_format = "0;;;"                # ngày không ngồi → không in số 0 đè lên trục biểu đồ
     last = head + len(rows)
     tot = last + 1
     ws.cell(row=tot, column=1, value="Cả tuần").font = Font(bold=True)
@@ -104,7 +143,6 @@ def _daily_sheet(wb: Workbook, stats: dict):
     for col, w in zip("ABCDEF", (10, 11, 15, 15, 18, 18)):
         ws.column_dimensions[col].width = w
     ws.row_dimensions[head].height = 32
-    ws.freeze_panes = ws.cell(row=head + 1, column=1)
     if not rows:
         return
 
@@ -116,32 +154,28 @@ def _daily_sheet(wb: Workbook, stats: dict):
     bar.overlap = 100
     bar.gapWidth = 80
     bar.title = "Thời gian ngồi mỗi ngày (phút)"
-    bar.y_axis.title = "Phút"
-    bar.y_axis.majorGridlines.spPr = None
     bar.add_data(Reference(ws, min_col=3, max_col=4, min_row=head, max_row=last), titles_from_data=True)
     bar.set_categories(cats)
     _style_series(bar.series[0], COLOR_GOOD)
     _style_series(bar.series[1], COLOR_BAD)
-    bar.legend.position = "b"
-    bar.height, bar.width = 8.5, 17
-    bar.x_axis.delete = False
-    bar.y_axis.delete = False
-    ws.add_chart(bar, f"H{head}")
+    for s in bar.series:
+        _labels(s)
+    _polish(bar, max(r["total"] for r in rows) or 4)
+    bar.height, bar.width = 8.5, 18
+    ws.add_chart(bar, f"A{tot + 2}")
 
     line = LineChart()
     line.title = "Điểm tư thế trung bình mỗi ngày"
-    line.y_axis.title = "Điểm"
-    line.y_axis.scaling.min = 0
-    line.y_axis.scaling.max = 100
-    line.y_axis.majorUnit = 20
     line.add_data(Reference(ws, min_col=6, min_row=head, max_row=last), titles_from_data=True)
     line.set_categories(cats)
     _style_series(line.series[0], COLOR_GOOD, line=True)
     line.legend = None                                         # một chuỗi: tiêu đề đã gọi tên
-    line.height, line.width = 7.5, 17
-    line.x_axis.delete = False
-    line.y_axis.delete = False
-    ws.add_chart(line, f"H{head + 18}")
+    _labels(line.series[0], "t")
+    _polish(line)
+    line.y_axis.scaling.max = 100
+    line.y_axis.majorUnit = 20
+    line.height, line.width = 7.5, 18
+    ws.add_chart(line, f"A{tot + 21}")
 
 
 def _error_sheet(wb: Workbook, stats: dict):
@@ -157,7 +191,7 @@ def _error_sheet(wb: Workbook, stats: dict):
         c = ws.cell(row=i, column=2, value=int(n or 0))
         c.border = BOX
         c.alignment = Alignment(horizontal="center")
-    ws.column_dimensions["A"].width = 30
+    ws.column_dimensions["A"].width = 40
     ws.column_dimensions["B"].width = 10
     if not items:
         ws.cell(row=5, column=1, value="Tuần này chưa bị nhắc lần nào.")
@@ -170,19 +204,75 @@ def _error_sheet(wb: Workbook, stats: dict):
     _style_series(bar.series[0], COLOR_GOOD)
     bar.legend = None
     bar.gapWidth = 60
-    bar.height, bar.width = max(5.0, 1.1 * len(items) + 2), 15
-    bar.x_axis.delete = False
-    bar.y_axis.delete = False
-    ws.add_chart(bar, "D4")
+    _labels(bar.series[0], "outEnd")
+    _polish(bar)
+    bar.x_axis.scaling.orientation = "maxMin"      # nhiều lần nhất nằm trên cùng
+    bar.y_axis.delete = True                       # đã có số ở đầu thanh
+    bar.y_axis.majorGridlines = None
+    bar.height, bar.width = max(5.0, 1.1 * len(items) + 2), 16
+    ws.add_chart(bar, f"A{len(items) + 6}")
+
+
+def _hm(ts) -> str:
+    from learning import LOCAL_TZ
+    return datetime.fromtimestamp(float(ts), LOCAL_TZ).strftime("%H:%M %d/%m")
+
+
+def _session_sheet(wb: Workbook, sessions: list[dict]):
+    ws = wb.create_sheet("Phiên học")
+    _title(ws, "Kết quả từng phiên học", "Mỗi dòng là một lần hẹn giờ, phiên cũ ở trên")
+    _header(ws, 4, ["Phiên", "Bắt đầu", "Thời gian học (phút)", "Số lần cảnh báo",
+                    "Tư thế cần cải thiện nhiều nhất", "Thời gian tư thế cần chú ý (phút)", "Điểm TB"])
+    rows = list(reversed(sessions))
+    for i, s in enumerate(rows, 5):
+        vals = [f"P{i - 4}", _hm(s["started"]), round(s["elapsed_sec"] / 60, 1), s["alerts"],
+                s.get("top_error") or "Không có", round(s["attention_sec"] / 60, 1), s.get("avg_score")]
+        for c, v in enumerate(vals, 1):
+            cell = ws.cell(row=i, column=c, value=v)
+            cell.border = BOX
+            cell.alignment = Alignment(horizontal="center")
+    for col, w in zip("ABCDEFG", (8, 14, 15, 13, 30, 20, 10)):
+        ws.column_dimensions[col].width = w
+    ws.row_dimensions[4].height = 34
+    last = 4 + len(rows)
+    cats = Reference(ws, min_col=1, min_row=5, max_row=last)
+    for k, (col, title, color) in enumerate(((3, "Thời gian học mỗi phiên (phút)", COLOR_GOOD),
+                                             (6, "Thời gian tư thế cần chú ý mỗi phiên (phút)", COLOR_BAD),
+                                             (4, "Số lần cảnh báo mỗi phiên", COLOR_BAD))):
+        bar = BarChart()
+        bar.type = "col"
+        bar.gapWidth = 80
+        bar.title = title
+        bar.add_data(Reference(ws, min_col=col, min_row=4, max_row=last), titles_from_data=True)
+        bar.set_categories(cats)
+        bar.legend = None
+        _style_series(bar.series[0], color)
+        _labels(bar.series[0], "outEnd")
+        _polish(bar, max(float(ws.cell(row=r, column=col).value or 0) for r in range(5, last + 1)) or 4)
+        bar.height, bar.width = 7, 18
+        ws.add_chart(bar, f"A{last + 2 + k * 15}")
+
+
+def _false_sheet(wb: Workbook, items: list[dict]):
+    ws = wb.create_sheet("Cảnh báo sai")
+    _title(ws, "Tình huống nhận diện sai / cảnh báo không hợp lý", f"{len(items)} tình huống đã ghi")
+    _header(ws, 4, ["Thời điểm", "Loại", "Nội dung"])
+    for i, r in enumerate(items, 5):
+        for c, v in enumerate((_hm(r["ts"]), r["kind_name"], r["text"]), 1):
+            cell = ws.cell(row=i, column=c, value=v)
+            cell.data_type = "s" if isinstance(v, str) else cell.data_type    # chữ người dùng gõ, không phải công thức
+            cell.border = BOX
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    for col, w in zip("ABC", (16, 26, 80)):
+        ws.column_dimensions[col].width = w
 
 
 def _report_sheet(wb: Workbook, stats: dict, report: str):
     ws = wb.create_sheet("Báo cáo")
     _title(ws, "Báo cáo tuần của quan sát viên", stats.get("label", ""))
     ws.column_dimensions["A"].width = 110
-    text = (report or "").strip() or 'Chưa có báo cáo — bấm "Viết báo cáo tuần này" trên dashboard.'
     r = 4
-    for para in text.split("\n"):
+    for para in report.strip().split("\n"):
         cell = ws.cell(row=r, column=1, value=para)
         cell.alignment = Alignment(wrap_text=True, vertical="top")
         if para[:2].rstrip(".").isdigit():
@@ -190,11 +280,17 @@ def _report_sheet(wb: Workbook, stats: dict, report: str):
         r += 1
 
 
-def build_weekly_xlsx(stats: dict, report: str = "") -> bytes:
+def build_weekly_xlsx(stats: dict, report: str = "", sessions: list | None = None,
+                      false_reports: list | None = None) -> bytes:
     wb = Workbook()
     _daily_sheet(wb, stats)
     _error_sheet(wb, stats)
-    _report_sheet(wb, stats, report)
+    if sessions:
+        _session_sheet(wb, sessions)
+    if false_reports:
+        _false_sheet(wb, false_reports)
+    if (report or "").strip():
+        _report_sheet(wb, stats, report)
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

@@ -23,17 +23,23 @@ Link web: **https://postureguard-fnyi.onrender.com**
    > Lần đầu sau lúc web "ngủ", trang có thể mất ~50 giây để mở. Đợi một chút là được.
 2. **Không cần đăng nhập.** Trang tự cấp cho máy này một mã, ví dụ `may-7k3q`
    (xem ở nhãn **🖥️** trên thanh trên cùng). Trình duyệt nhớ mã này 1 năm.
-3. Ở ô video, chọn **Thủ công** → bấm **Bật Camera** → bấm **Cho phép** khi trình duyệt hỏi quyền camera.
+3. Chọn chế độ (đổi lại ở đầu trang lúc nào cũng được):
+   - **📟 Chế độ 1 · Phần cứng**: chỉ ESP32 + cảm biến, cắm pin dự phòng, không dùng camera (xem phần 5).
+   - **🎥 Chế độ 2 · Phần mềm**: bấm **Bật camera** → **Cho phép** khi trình duyệt hỏi quyền. Các bước 4, 5 dành cho chế độ này.
 4. Lần đầu trang tải bộ nhận dạng tư thế (~15 MB). Sau đó **ngồi thẳng 3 giây** để hệ thống hiệu chuẩn.
 5. Xong! Skeleton hiện trên video:
    - **Xanh** = ngồi tốt · **Đỏ** = sai tư thế.
    - Ngồi sai dưới 5 giây → chỉ theo dõi; 5–15 giây → thẻ **"Cần chú ý"** màu cam;
      sai liên tục **quá 15 giây** → trang **nhắc bằng giọng nói** (ngồi thẳng lại là đếm lại từ đầu).
 6. Muốn trò chuyện với AI: bấm nút 🤖 góc dưới phải, gõ hoặc bấm 🎤 trong khung chat để nói.
-7. Dưới tiêu đề có **thanh tab**: 🎥 Giám sát (camera + mô hình 3D cạnh nhau để đối chiếu, điểm, cảm biến,
-   7 chỉ số góc khớp, lịch sử cảnh báo) · 📊 Báo cáo & đồ thị · ⏱️ Hẹn giờ · ⚙️ Cài đặt. Trang nhớ tab đang mở.
-8. Báo cáo tuần: mở tab **📊 Báo cáo & đồ thị** để xem biểu đồ thời gian ngồi đúng/sai, điểm theo ngày và lỗi tư thế;
-   bấm **📊 Xuất Excel** để tải file `.xlsx` (bảng + biểu đồ + báo cáo).
+7. Dưới tiêu đề có **thanh tab**: Giám sát (chế độ 1: số liệu cảm biến; chế độ 2: camera + mô hình 3D, điểm,
+   7 chỉ số góc khớp; lịch sử cảnh báo) · 📊 Báo cáo & đồ thị · ⏱️ Hẹn giờ · ⚙️ Cài đặt. Trang nhớ tab đang mở.
+8. Tab **📊 Báo cáo & đồ thị**: biểu đồ thời gian ngồi đúng/sai, điểm theo ngày và lỗi tư thế; bấm **📊 Xuất Excel** để
+   tải file `.xlsx` (bảng + biểu đồ + kết quả phiên học + cảnh báo sai đã ghi).
+9. Tab **⏱️ Hẹn giờ**: đặt giờ học rồi bấm **Bắt đầu**. Hết giờ mà còn ngồi thì hệ thống nhắc nghỉ giải lao, rồi hiện **kết
+   quả phiên học** (thời gian học, số lần cảnh báo, tư thế cần cải thiện nhiều nhất, thời gian tư thế cần chú ý).
+   Bấm **🖼️ Tải ảnh đồ thị** để lấy ảnh chèn vào bài báo cáo. Hệ thống nhắc nhầm → bấm **Nhận diện sai** hoặc
+   **Không hợp lý** ngay bên dưới để ghi lại.
 
 > 🔒 Video **không rời khỏi máy** khi không ai xem — trình duyệt chỉ gửi 17 điểm khớp lên máy chủ.
 
@@ -122,7 +128,7 @@ ESP32 gửi số liệu lên một **broker MQTT** miễn phí; server Render ng
 4. Trong `esp32_mqtt/`, copy `secrets.h.example` thành **`secrets.h`** rồi điền WiFi, `DEVICE_TOKEN` (giống Render)
    và 4 dòng broker. Mở `esp32_mqtt.ino`, sửa `DEVICE_ID` = tên máy trên web nếu khác `pg-demo-s5suc`.
 5. Board **ESP32 Dev Module**, chọn cổng COM → **Upload** (báo `Connecting…` thì giữ nút BOOT).
-6. *Serial Monitor* 115200: đúng thì thấy `[MQTT] Da ket noi` rồi mỗi giây một dòng
+6. *Serial Monitor* 115200: đúng thì thấy `[MQTT] Da ket noi` rồi các dòng
    `[MQTT] CHUAN | 21.4cm | 100% | IR 00`. Web hiện cảm biến **ESP32-MQTT**.
 
 | Lỗi trên Serial | Cách sửa |
@@ -191,17 +197,21 @@ py -3.11 -m esphome run postureguard.yaml --device postureguard.local
 | Module IR ra tín hiệu tương tự | Làm theo khối "adc" ở cuối `postureguard.yaml` |
 | Lỗi chứng chỉ HTTPS | Tạm đặt `verify_ssl: false` trong `postureguard.yaml` |
 
-### 5.5 Hoạt động tự động
+### 5.5 Chế độ 1 · Phần cứng với pin dự phòng
 
-Ở chế độ **Tự động**: cảm biến báo sai ≥ 3 giây → camera trên trình duyệt (đang mở) **tự bật** →
-AI xác nhận → nhắc nhở + ESP32 bíp → ngồi thẳng 3 giây → camera **tự tắt**.
-Trang web phải đang mở trên máy giữ camera.
+1. Cắm pin dự phòng 5V vào cổng USB của ESP32, nghe một tiếng bíp là đã chạy. Không cần mở web, không cần camera.
+2. Ngồi sai 5 giây → tít ngắn; 15 giây → bíp cảnh báo; vẫn sai → bíp lại mỗi 30 giây.
+3. Nhấn nút **BOOT** trên ESP32 để tạm im lặng (1 bíp dài) / hoạt động lại (2 bíp ngắn).
+4. Muốn xem số liệu: mở web, chọn **Chế độ 1**. `DEVICE_ID` trong `esp32_mqtt.ino` phải trùng tên máy trên web.
+
+> Pin dự phòng tự ngắt sau vài chục giây: bật **chế độ dòng thấp** của pin (thường nhấn nút nguồn 2 lần), hoặc sửa
+> `#define POWER_SAVE 0` rồi nạp lại.
 
 ---
 
 ## 6. Trình chiếu cho khách hàng
 
-1. Trên laptop trình chiếu: mở `/login` → **tên + PIN** → laptop giữ camera → **Thủ công → Bật Camera**.
+1. Trên laptop trình chiếu: mở `/login` → **tên + PIN** → laptop giữ camera → **Chế độ 2 → Bật camera**.
 2. Bật ESP32 (nếu có). Tại chỗ khác WiFi đã nạp: đợi ~1 phút, ESP32 phát WiFi **PostureGuard Setup**
    → dùng điện thoại kết nối vào và chọn WiFi tại chỗ (phần 5.4).
 3. Bấm **🖥️ → Tạo mã liên kết** → khách **quét QR** → khách xem video, điểm số, mô hình 3D.
@@ -267,5 +277,5 @@ python -m pip install -r requirements_edge.txt
 | ESP32 `SAI DEVICE_TOKEN` | Sửa `device_token` trong `esphome/secrets.yaml` cho giống hệt Render, nạp lại |
 | ESP32 không vào WiFi | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) → chọn lại qua WiFi **PostureGuard Setup** |
 | ESP32 `Không gửi được` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |
-| Ô cảm biến "No Arduino" | `device_id` trong `esphome/postureguard.yaml` chưa giống tên máy trên web |
+| Web báo "ESP32 chưa nối" | `DEVICE_ID` trong `esp32_mqtt.ino` chưa giống tên máy trên web |
 | Chatbot báo lỗi | Kiểm tra `GROQ_API_KEY` trên Render → **Manual Deploy** |

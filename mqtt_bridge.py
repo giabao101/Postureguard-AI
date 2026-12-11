@@ -130,6 +130,13 @@ class MqttBridge:
         self.log(f"[MQTT] 🔌 Đang nối {self.cfg['host']}:{self.cfg['port']} (TLS {'bật' if self.cfg.get('tls') else 'tắt'})")
         return True
 
+    def push_mode(self, device_id: str, mode: str):
+        """Người dùng vừa đổi chế độ trên web → báo ESP32 ngay, không chờ tin cảm biến kế tiếp."""
+        if self.client is None or not self.connected:
+            return
+        self.router._last_mode[device_id] = mode
+        self.client.publish(f"{self.router.prefix}/{device_id}/mode", mode, qos=0, retain=True)
+
     def stop(self):
         if self.client is not None:
             try:

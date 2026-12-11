@@ -153,12 +153,16 @@ def execute(actions):
 
 
 # ── Cảm biến ─────────────────────────────────────────────────────────────────
+hardware_only = False        # chế độ 1 (phần cứng): cảm biến không được mở camera
+
+
 def on_serial(parsed, ts):
     if fsm.manual:
         return
     with lock:
         sensor.update(parsed, last_update=ts, connected=True, port="USB")
-    execute(fsm.on_sensor(parsed["score"], now=ts))
+    if not hardware_only:
+        execute(fsm.on_sensor(parsed["score"], now=ts))
 
 
 def on_serial_state(connected, port):
@@ -247,7 +251,10 @@ def frame_sender():
 # ── Lệnh từ web ──────────────────────────────────────────────────────────────
 def apply_command(c: dict):
     cmd = c.get("cmd")
+    global hardware_only
     print(f"[Cloud] ⬇️  Lệnh: {cmd}")
+    if cmd in ("camera_on", "set_manual", "set_auto"):
+        hardware_only = False
     if cmd == "camera_on":
         execute(fsm.camera_on_request())
         serial_link.send("MODE_MANUAL")
@@ -256,6 +263,11 @@ def apply_command(c: dict):
     elif cmd == "set_manual":
         fsm.set_manual(True)
         serial_link.send("MODE_MANUAL")
+    elif cmd == "set_hardware":
+        hardware_only = True
+        execute(fsm.camera_off_request())
+        fsm.set_manual(False)
+        serial_link.send("MODE_AUTO")
     elif cmd == "set_auto":
         fsm.set_manual(False)
         serial_link.send("MODE_AUTO")
@@ -281,7 +293,7 @@ def snapshot() -> dict:
         s = dict(state)
         s["last_metrics"] = dict(state["last_metrics"])
         sens = dict(sensor)
-    s.update(camera_active=fs["camera_active"], manual_mode=fs["manual"], camera_state=fs,
+    s.update(camera_active=fs["camera_active"], hardware_only=hardware_only, manual_mode=fs["manual"], camera_state=fs,
              settings=dict(settings), calibration=detector.calibration_status(),
              cooldown_remaining=round(max(0.0, settings["cooldown_sec"] - (time.time() - fsm.last_alert_time)), 0))
     s.update(fsm.warnings.snapshot())                  # khoá mới: alert_text, alert_code, warning_active
@@ -319,7 +331,7 @@ def sync_loop():
                 last_sensor_ts = ts
                 with lock:
                     sensor.update(sd, connected=True, port="ESP32-WiFi", last_update=time.time())
-                if not fsm.manual:
+                if not fsm.manual and not hardware_only:
                     execute(fsm.on_sensor(float(sd.get("score", 100))))
             if online is not True:
                 print(f"[Cloud] ✅ Đã kết nối {CLOUD_URL}")

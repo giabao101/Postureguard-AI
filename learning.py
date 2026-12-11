@@ -242,7 +242,8 @@ class PresenceTracker:
         self._lock = threading.Lock()
         self._acc: dict = {}          # user → {"last", "day", "present", "score", "bad", "flushed"}
 
-    def add(self, user_id: str, person: bool, score, is_bad: bool, now: float = None) -> bool:
+    def add(self, user_id: str, person: bool, score, is_bad: bool, now: float = None,
+            max_gap: float | None = None) -> bool:
         """Gọi mỗi khung. Trả về True nếu vừa ghi xuống CSDL."""
         now = time.time() if now is None else now
         day = local_day(now)
@@ -252,7 +253,7 @@ class PresenceTracker:
             if a is None:
                 a = self._acc[user_id] = {"last": now, "day": day, "present": 0.0, "score": 0.0,
                                           "bad": 0.0, "flushed": now}
-            dt = max(0.0, min(self.MAX_GAP, now - a["last"]))
+            dt = max(0.0, min(max_gap or self.MAX_GAP, now - a["last"]))
             a["last"] = now
             if a["day"] != day:                       # qua nửa đêm → ghi phần của ngày cũ trước
                 flush = dict(a)

@@ -75,7 +75,7 @@ def make_standby_jpeg(quality: int = 80) -> bytes:
     centered("CAM", cy - 10, 1.0, (184, 163, 148), 2)
     centered("OFF", cy + 35, 1.0, (184, 163, 148), 2)
     centered("CAMERA STANDBY", 440, 1.15, (240, 232, 226), 2)
-    centered("Arduino dang giam sat... Camera se bat khi phat hien tu the xau.", 490, 0.65, (139, 116, 100), 1)
+    centered("Bam nut Bat camera de bat dau theo doi tu the.", 490, 0.65, (139, 116, 100), 1)
     _, enc = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     return enc.tobytes()
 

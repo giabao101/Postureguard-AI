@@ -1,6 +1,7 @@
 # PostureGuard AI
 
-Theo dõi tư thế ngồi bằng camera của trình duyệt + AI, nhắc nhở bằng giọng nói, kết hợp cảm biến ESP32.
+Theo dõi tư thế ngồi và nhắc nhở, có hai chế độ: **1 · Phần cứng** (ESP32 + cảm biến, chạy pin dự phòng, không camera)
+và **2 · Phần mềm** (camera trình duyệt + AI, nhắc bằng giọng nói).
 Chạy 24/7 trên Render: https://postureguard-fnyi.onrender.com
 
 👉 **Hướng dẫn từng bước:** [HUONG_DAN.md](HUONG_DAN.md)
@@ -16,6 +17,8 @@ esp32_ai/
 │   ├── cloud_server.py          Server chính: tự nhận máy, đăng nhập tên+PIN, mã liên kết/QR,
 │   │                            máy giữ camera, chia sẻ video cho người xem, nhận dữ liệu ESP32,
 │   │                            hẹn giờ, nhắc nhở. Lệnh chạy: uvicorn cloud_server:app
+│   ├── hardware_mode.py         Chế độ 1 (phần cứng): đếm thời gian ngồi sai từ cảm biến, không dùng camera
+│   ├── sessions.py              Phiên học theo hẹn giờ, nhắc nghỉ khi hết giờ, nhật ký cảnh báo sai
 │   ├── browser_engine.py        Chấm điểm tư thế từ 17 điểm khớp trình duyệt gửi lên + điều khiển camera
 │   ├── api_common.py            API dùng chung: chat AI, giọng nói, báo cáo sức khỏe, SSE realtime
 │   ├── dashboard_html.py        Giao diện web: dashboard + trang /login (HTML/CSS/JS)
@@ -45,11 +48,12 @@ esp32_ai/
 ├── 🌐  static/  — FILE TRÌNH DUYỆT TẢI VỀ ──────────────────────────────────────
 │   ├── js/browsercam.js         Mở webcam, nhận dạng tư thế bằng MediaPipe ngay trên máy,
 │   │                            gửi điểm khớp + chia sẻ ảnh khi có người xem, nút "Dùng camera máy này"
+│   ├── js/pgmode.js             Giao diện hai chế độ + kết quả phiên học (tab Hẹn giờ)
 │   ├── js/wake.js               (không còn nạp trên dashboard) mic rảnh tay "Xin chào" cũ
 │   └── standby.jpg              Ảnh "CAMERA STANDBY" khi chưa có video
 │
 ├── 📶  esp32_mqtt/  — ESP32 GỬI QUA MQTT (Arduino IDE, cách đang dùng) ───────────
-│   ├── esp32_mqtt.ino           Đọc HC-SR04 + 2 IR, bíp buzzer, gửi broker MQTT mỗi giây, nhận chế độ/lệnh bíp
+│   ├── esp32_mqtt.ino           Đọc HC-SR04 + 2 IR, bíp buzzer, tiết kiệm pin, gửi broker MQTT, nhận chế độ/lệnh bíp
 │   ├── secrets.h.example        Mẫu file bí mật (WiFi, DEVICE_TOKEN, broker MQTT)
 │   └── secrets.h                (tự tạo, KHÔNG lên GitHub)
 ├── mqtt_bridge.py               Server nghe broker MQTT → cùng đường với POST /api/sensor
@@ -100,9 +104,12 @@ esp32_ai/
 ## Luồng hoạt động (bản web)
 
 ```
+ Chế độ 2 · Phần mềm
  Laptop/PC/điện thoại mở web ──► MediaPipe nhận dạng trên máy ──► 17 điểm khớp ──► Render chấm điểm
           ▲                                                                           │
           └──────── nhắc nhở bằng giọng nói · điểm số · mô hình 3D ◄─────────────────┤
- Điện thoại khách (quét QR) ◄── ảnh video (chỉ khi có người xem) ◄────────────────────┤
- ESP32 (HC-SR04 + IR + buzzer) ──► Render ──► cảm biến báo sai 3 giây → bật camera ───┘
+ Điện thoại khách (quét QR) ◄── ảnh video (chỉ khi có người xem) ◄────────────────────┘
+
+ Chế độ 1 · Phần cứng
+ ESP32 (HC-SR04 + IR + buzzer, pin dự phòng) ──► tự chấm, tự bíp ──► (có mạng) MQTT ──► Render ──► web
 ```

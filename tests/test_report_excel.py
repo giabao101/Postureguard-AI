@@ -72,7 +72,7 @@ class TestFileExcel(_TempDB):
         wb = load_workbook(io.BytesIO(report_excel.build_weekly_xlsx(learning.week_stats("rong", key))))
         self.assertEqual(wb["Theo ngày"]["E5"].value, 0)
         self.assertIn("chưa bị nhắc", wb["Lỗi tư thế"]["A5"].value)
-        self.assertIn("Chưa có báo cáo", wb["Báo cáo"]["A4"].value)
+        self.assertNotIn("Báo cáo", wb.sheetnames)        # chưa viết báo cáo chữ → không có trang trống
 
 
 class TestAPIBieuDoVaExcel(_TempDB):
@@ -115,8 +115,8 @@ class TestDashboard(unittest.TestCase):
     def test_the_bao_cao_co_bieu_do_va_nut_excel(self):
         from dashboard_html import DASHBOARD_HTML as h
         for needle in ('id="wr-c1"', 'id="wr-c2"', 'id="wr-xlsx"', "/api/reports/weekly/export",
-                       "/api/reports/weekly/stats", 'id="wr-tbl"', "Ngồi đúng", "Ngồi sai", "_wrChart(week)",
-                       'id="wr-c3"', "function _wrDrawErrors(", "Tuần này chưa bị nhắc lần nào"):
+                       "/api/reports/weekly/stats", 'id="wr-tbl"', "Ngồi đúng", "Ngồi sai", "_wrChart('current')",
+                       'id="wr-c3"', "function _wrDrawErrors(", "Chưa bị nhắc lần nào"):
             self.assertIn(needle, h)
         # tuần trống: vẫn vẽ biểu đồ (trục 0) + ghi chú, không ẩn khung biểu đồ
         self.assertNotIn("f.hidden = empty", h)

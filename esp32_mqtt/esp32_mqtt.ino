@@ -1,9 +1,17 @@
 // ==============================================================================
-//  POSTURE GUARD — ESP32 GỬI DỮ LIỆU QUA MQTT (WiFi) — thay cho ESPHome
+//  POSTURE GUARD — CHẾ ĐỘ 1 "PHẦN CỨNG": ESP32 + CẢM BIẾN, CHẠY PIN DỰ PHÒNG
 // ==============================================================================
-//  Đọc HC-SR04 + 2 cảm biến IR, tự chấm tư thế, buzzer kêu MỘT lần cho mỗi đợt ngồi sai
-//  (chạy cả khi mất mạng), gửi số liệu lên broker MQTT mỗi giây. Server Render (mqtt_bridge.py)
-//  nghe broker, đưa vào FSM y như POST /api/sensor, rồi gửi lại chế độ / lệnh bíp / lệnh reset.
+//  Đọc HC-SR04 + 2 cảm biến IR, tự chấm tư thế, tự nhắc bằng buzzer — KHÔNG cần camera, KHÔNG cần mạng.
+//  Ngồi sai liên tục: < 5 s chỉ theo dõi · 5 s tít ngắn (cần chú ý) · 15 s bíp cảnh báo, vẫn sai thì
+//  30 s bíp lại · ngồi đúng lại là đếm về 0.
+//  Có WiFi thì gửi thêm số liệu qua MQTT để xem trên web và vào báo cáo tuần (mqtt_bridge.py).
+//  Web chuyển sang chế độ 2 (camera) → ESP32 im lặng, ngừng đo.
+//
+//  Nguồn: pin dự phòng 5V cắm cổng USB của ESP32. Tiết kiệm điện (POWER_SAVE 1): CPU 80 MHz, WiFi ngủ
+//  giữa hai nhịp, đo thưa hơn khi không có người, chỉ gửi khi số liệu đổi, mất WiFi thì tắt sóng.
+//  Pin dự phòng tự ngắt sau vài chục giây (dòng quá nhỏ)? Bật chế độ dòng thấp của pin, hoặc POWER_SAVE 0.
+//
+//  Nút BOOT trên bo: bấm để bật / tắt nhắc ngay tại chỗ (2 bíp ngắn = đang canh, 1 bíp dài = im lặng).
 //
 //  Đấu nối — đúng docs/so_do_noi_day_esp32.png:
 //    HC-SR04 VCC → VIN (5V) | GND → GND | TRIG → GPIO 5
@@ -14,7 +22,7 @@
 //  Chủ đề MQTT (<id> = DEVICE_ID):
 //    gửi   postureguard/<id>/sensor  {"token","status","score","distance_cm","ir_left","ir_right","buzzer"}
 //    gửi   postureguard/<id>/online  "1" / "0" (Last Will khi mất điện, mất mạng)
-//    nhận  postureguard/<id>/mode    "auto" | "manual"   (thủ công → tắt buzzer)
+//    nhận  postureguard/<id>/mode    "auto" (chế độ 1) | "manual" (chế độ 2, camera lo → im lặng)
 //    nhận  postureguard/<id>/cmd     {"buzz":true}  → bíp 2000 Hz/180 ms (AI vừa cảnh báo)
 //                                    {"reset":true} → xoá cờ đã bíp
 //
@@ -28,9 +36,10 @@
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include "secrets.h"
 
 // ── CẤU HÌNH ──────────────────────────────────────────────────────────────────
+#include "secrets.h"
+
 // Mã máy trên web (chữ thường, không dấu cách) — giống bản ESPHome cũ
 const char* DEVICE_ID    = "pg-demo-s5suc";
 const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREFIX trên Render
@@ -55,22 +64,47 @@ const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREF
 #define DIST_TOO_FAR    40.0f
 #define DIST_NO_PERSON  80.0f
 
-#define ANALYZE_INTERVAL_MS  200     // chấm 5 lần/giây
-#define SEND_INTERVAL_MS     1000    // gửi 1 lần/giây
-#define BAD_BEEP_AFTER_MS    1200    // sai liên tục 1,2 s → bíp 1 lần
-#define WIFI_RETRY_MS        10000
-#define MQTT_RETRY_MS        5000
+// ── Nhắc theo thời gian ngồi sai liên tục (giống mốc của chế độ camera) ───────
+#define ATTENTION_AFTER_MS  5000     // sai 5 s  → tít ngắn "cần chú ý"
+#define ALERT_AFTER_MS      15000    // sai 15 s → bíp cảnh báo
+#define ALERT_REPEAT_MS     30000    // vẫn sai  → bíp lại sau mỗi 30 s
+
+// ── Nguồn pin dự phòng ────────────────────────────────────────────────────────
+#define POWER_SAVE  1                // 0 = chạy hết công suất (cắm sạc, hoặc pin tự ngắt vì dòng nhỏ)
+
+#if POWER_SAVE
+  #define ANALYZE_INTERVAL_MS  500   // có người: đo 2 lần/giây
+  #define ANALYZE_EMPTY_MS     1000  // không có người: đo 1 lần/giây
+  #define SEND_IDLE_MS         4000  // không có gì mới: 4 s báo một lần cho web biết còn sống (web chờ tối đa 10 s)
+#else
+  #define ANALYZE_INTERVAL_MS  200
+  #define ANALYZE_EMPTY_MS     200
+  #define SEND_IDLE_MS         1000
+#endif
+#define SEND_MIN_MS          1000    // có thay đổi: gửi ngay, nhưng không quá 1 tin/giây
+#define SEND_DIST_STEP_CM    3.0f    // khoảng cách đổi từng này mới coi là thay đổi
+#define WIFI_TRY_MS          10000   // mỗi lần thử nối WiFi tối đa 10 s
+#define RETRY_MIN_MS         15000   // mất mạng: thử lại sau 15 s, rồi 30 s, 60 s, tối đa 2 phút
+#define RETRY_MAX_MS         120000
+#define BOOT_BUTTON          0       // nút BOOT có sẵn trên bo
 
 // ── Trạng thái ────────────────────────────────────────────────────────────────
-bool manualMode = false;
-bool buzzerBeeped = false;
-unsigned long badSince = 0;
-unsigned long lastAnalyze = 0, lastSend = 0, lastWifiTry = 0, lastMqttTry = 0;
+bool manualMode = false;             // true = chế độ 2 (camera lo phần nhắc) → ESP32 im lặng
+int  serverMode = -1;                // chế độ server báo lần gần nhất (-1 = chưa báo)
+bool attentionBeeped = false;
+bool buzzerBeeped = false;           // đợt sai này đã bíp cảnh báo
+unsigned long badSince = 0, lastAlert = 0;
+unsigned long lastAnalyze = 0, lastSend = 0, lastWifiTry = 0, lastMqttTry = 0, lastButton = 0;
+unsigned long wifiRetryMs = RETRY_MIN_MS, mqttRetryMs = RETRY_MIN_MS;
+bool wifiTrying = false;
 
 const char* postureStatus = "KHOI_DONG";
 int postureScore = 100;
 float lastDist = 0;
 bool lastIrL = false, lastIrR = false;
+const char* sentStatus = "";         // số liệu của tin gửi gần nhất → không đổi thì khỏi gửi
+float sentDist = -100;
+bool sentMode = false;
 
 char topicSensor[96], topicOnline[96], topicMode[96], topicCmd[96];
 
@@ -79,7 +113,7 @@ PubSubClient mqtt(net);
 
 // ── Buzzer ────────────────────────────────────────────────────────────────────
 void beep(int freq, int ms) {
-  if (manualMode) return;                // chế độ thủ công → không kêu
+  if (manualMode) return;                // chế độ 2 → không kêu
   tone(BUZZER_PIN, freq, ms);            // core ESP32 3.x: không chặn vòng lặp
 }
 
@@ -134,8 +168,13 @@ void analyze(float d, bool l, bool r, const char*& st, int& sc, bool& bad) {
   else                                               { st = "BINH_THUONG";  sc = 80;  bad = false; }
 }
 
+void resetBadRun() {
+  badSince = 0;
+  attentionBeeped = buzzerBeeped = false;
+}
+
 void analyzeTick() {
-  if (manualMode) return;                // thủ công: ngừng chấm, tắt buzzer (giống ESPHome)
+  if (manualMode) return;                // chế độ 2: ngừng đo, tắt buzzer
   float d = readDistanceCm();
   bool l = readIr(IR_LEFT_PIN, IR_THRESHOLD_LEFT);
   bool r = readIr(IR_RIGHT_PIN, IR_THRESHOLD_RIGHT);
@@ -143,18 +182,48 @@ void analyzeTick() {
   analyze(d, l, r, postureStatus, postureScore, bad);
   lastDist = d; lastIrL = l; lastIrR = r;
 
-  // Buzzer kêu MỘT lần cho mỗi đợt sai
   unsigned long now = millis();
-  if (bad) {
-    if (badSince == 0) badSince = now ? now : 1;
-    if (now - badSince >= BAD_BEEP_AFTER_MS && !buzzerBeeped) {
+  if (!bad) {
+    resetBadRun();
+    return;
+  }
+  if (badSince == 0) badSince = now ? now : 1;
+  unsigned long held = now - badSince;
+  if (held >= ALERT_AFTER_MS) {
+    if (!buzzerBeeped || now - lastAlert >= ALERT_REPEAT_MS) {
       buzzerBeeped = true;
-      beep(1800, 250);
-      Serial.printf("[Buzzer] Bip: %s\n", postureStatus);
+      lastAlert = now;
+      beep(1800, 400);
+      Serial.printf("[Buzzer] Canh bao: %s (%lu s)\n", postureStatus, held / 1000);
     }
+  } else if (held >= ATTENTION_AFTER_MS && !attentionBeeped) {
+    attentionBeeped = true;
+    beep(1500, 60);
+  }
+}
+
+// ── Bật / tắt nhắc ────────────────────────────────────────────────────────────
+void setManual(bool manual) {
+  if (manual == manualMode) return;
+  manualMode = manual;
+  resetBadRun();
+  noTone(BUZZER_PIN);
+  Serial.println(manual ? "[Mode] Che do 2 (camera) - ESP32 im lang" : "[Mode] Che do 1 (phan cung) - dang canh");
+}
+
+void checkButton() {
+  if (digitalRead(BOOT_BUTTON) == HIGH) return;
+  unsigned long now = millis();
+  bool held = now - lastButton < 400;                   // chống dội + giữ nút chỉ tính một lần
+  lastButton = now;
+  if (held) return;
+  setManual(!manualMode);
+  if (manualMode) {
+    tone(BUZZER_PIN, 800, 500);
   } else {
-    badSince = 0;
-    buzzerBeeped = false;
+    tone(BUZZER_PIN, 2000, 80);
+    delay(160);
+    tone(BUZZER_PIN, 2000, 80);
   }
 }
 
@@ -162,10 +231,10 @@ void analyzeTick() {
 void onMessage(char* topic, byte* payload, unsigned int len) {
   if (strcmp(topic, topicMode) == 0) {
     bool manual = len >= 6 && strncmp((const char*)payload, "manual", 6) == 0;
-    if (manual != manualMode) {
-      manualMode = manual;
-      noTone(BUZZER_PIN);
-      Serial.println(manual ? "[MQTT] Che do THU CONG - tat buzzer" : "[MQTT] Che do TU DONG");
+    // Tin retain cũ gửi lại khi nối lại mạng → bỏ qua, không đè lên nút BOOT vừa bấm
+    if (serverMode != (int)manual) {
+      serverMode = manual;
+      setManual(manual);
     }
     return;
   }
@@ -173,24 +242,52 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
     JsonDocument doc;
     if (deserializeJson(doc, payload, len)) return;
     if (doc["buzz"] | false) beep(2000, 180);           // AI vừa cảnh báo
-    if (doc["reset"] | false) { buzzerBeeped = false; badSince = 0; }
+    if (doc["reset"] | false) resetBadRun();
   }
 }
 
 // ── Kết nối ───────────────────────────────────────────────────────────────────
 void ensureWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  if (lastWifiTry != 0 && millis() - lastWifiTry < WIFI_RETRY_MS) return;
-  lastWifiTry = millis();
+  unsigned long now = millis();
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiTrying = false;
+    wifiRetryMs = RETRY_MIN_MS;
+    return;
+  }
+  if (wifiTrying) {
+    if (now - lastWifiTry < WIFI_TRY_MS) return;
+    wifiTrying = false;                                 // không nối được → tắt sóng, chờ lâu dần cho đỡ tốn pin
+    lastWifiTry = now;
+#if POWER_SAVE
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+#endif
+    Serial.printf("[WiFi] Chua noi duoc, thu lai sau %lu s\n", wifiRetryMs / 1000);
+    return;
+  }
+  if (lastWifiTry != 0) {
+    if (now - lastWifiTry < wifiRetryMs) return;
+    wifiRetryMs = min(wifiRetryMs * 2, (unsigned long)RETRY_MAX_MS);
+  }
+  lastWifiTry = now ? now : 1;
+  wifiTrying = true;
   Serial.printf("[WiFi] Dang ket noi '%s'...\n", SECRET_WIFI_SSID);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(false);                         // tự quản việc nối lại ở trên
+#if POWER_SAVE
+  WiFi.setSleep(WIFI_PS_MAX_MODEM);                     // sóng ngủ giữa các nhịp của router
+#endif
   WiFi.begin(SECRET_WIFI_SSID, SECRET_WIFI_PASSWORD);   // không chặn: vòng lặp vẫn chấm + bíp
 }
 
 void ensureMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
-  if (lastMqttTry != 0 && millis() - lastMqttTry < MQTT_RETRY_MS) return;
-  lastMqttTry = millis();
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (mqtt.connected()) {
+    mqttRetryMs = RETRY_MIN_MS;
+    return;
+  }
+  unsigned long now = millis();
+  if (lastMqttTry != 0 && now - lastMqttTry < mqttRetryMs) return;
   String cid = String("pg-esp32-") + DEVICE_ID + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   Serial.printf("[MQTT] Dang noi %s:%d ...\n", SECRET_MQTT_HOST, SECRET_MQTT_PORT);
   // Last Will: mất điện / mất mạng → broker tự báo "0"
@@ -201,8 +298,16 @@ void ensureMqtt() {
     Serial.println("[MQTT] Da ket noi");
   } else {
     // -2: không mở được TLS/cổng · 4: sai user/pass · 5: không có quyền
-    Serial.printf("[MQTT] Loi %d - thu lai sau %d s\n", mqtt.state(), MQTT_RETRY_MS / 1000);
+    Serial.printf("[MQTT] Loi %d - thu lai sau %lu s\n", mqtt.state(), mqttRetryMs / 1000);
+    mqttRetryMs = min(mqttRetryMs * 2, (unsigned long)RETRY_MAX_MS);
   }
+  lastMqttTry = millis();
+}
+
+// Có gì mới để gửi không: đổi trạng thái / chế độ, hoặc khoảng cách lệch đáng kể
+bool sensorChanged() {
+  return strcmp(postureStatus, sentStatus) != 0 || manualMode != sentMode
+      || fabsf(lastDist - sentDist) >= SEND_DIST_STEP_CM;
 }
 
 void sendSensor() {
@@ -218,18 +323,23 @@ void sendSensor() {
   char buf[256];
   size_t n = serializeJson(doc, buf, sizeof(buf));
   if (mqtt.publish(topicSensor, (const uint8_t*)buf, n, false)) {
+    sentStatus = postureStatus; sentDist = lastDist; sentMode = manualMode;
     Serial.printf("[MQTT] %s | %.1fcm | %d%% | IR %d%d\n", postureStatus, lastDist, postureScore, lastIrL, lastIrR);
   }
 }
 
 // ── setup / loop ──────────────────────────────────────────────────────────────
 void setup() {
+#if POWER_SAVE
+  setCpuFrequencyMhz(80);               // 240 → 80 MHz (mức thấp nhất mà WiFi còn chạy)
+#endif
   Serial.begin(115200);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(IR_LEFT_PIN, INPUT);     // GPIO 34/35 không có trở kéo lên nội bộ → dùng 10kΩ ngoài
   pinMode(IR_RIGHT_PIN, INPUT);
   pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(BOOT_BUTTON, INPUT_PULLUP);
   digitalWrite(TRIG_PIN, LOW);
 
   snprintf(topicSensor, sizeof(topicSensor), "%s/%s/sensor", TOPIC_PREFIX, DEVICE_ID);
@@ -247,23 +357,29 @@ void setup() {
   mqtt.setBufferSize(512);
   mqtt.setKeepAlive(30);
 
-  Serial.println("\n=== PostureGuard ESP32 (MQTT) ===");
+  Serial.println("\n=== PostureGuard ESP32 - che do phan cung ===");
   tone(BUZZER_PIN, 2000, 100);          // bíp khởi động
   ensureWifi();
 }
 
 void loop() {
+  checkButton();
   ensureWifi();
   ensureMqtt();
   mqtt.loop();
 
   unsigned long now = millis();
-  if (now - lastAnalyze >= ANALYZE_INTERVAL_MS) {
+  bool empty = strcmp(postureStatus, "KHONG_NGUOI") == 0;
+  if (now - lastAnalyze >= (empty ? ANALYZE_EMPTY_MS : ANALYZE_INTERVAL_MS)) {
     lastAnalyze = now;
     analyzeTick();
   }
-  if (now - lastSend >= SEND_INTERVAL_MS) {
+  unsigned long sinceSend = now - lastSend;
+  if (sinceSend >= SEND_IDLE_MS || (sinceSend >= SEND_MIN_MS && sensorChanged())) {
     lastSend = now;
     sendSensor();
   }
+#if POWER_SAVE
+  delay(20);                            // nhường CPU cho tác vụ rảnh → lõi nghỉ, đỡ tốn điện
+#endif
 }

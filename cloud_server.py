@@ -8,7 +8,9 @@ CAMERA CỦA TRÌNH DUYỆT (mặc định, v15.3)
     "máy giữ camera"; máy khác bấm "Dùng camera máy này" để chuyển.
   • Trình duyệt chạy MediaPipe Pose, gửi 17 điểm khớp lên /api/browser/pose (~5 lần/giây).
     Render chấm điểm bằng posture_algorithms + CameraFSM (browser_engine.py) — không gửi video.
-  • ESP32 gắn theo cùng tên máy: cảm biến báo sai → FSM bật camera của trình duyệt giữ camera.
+  • HAI CHẾ ĐỘ tách rời (Device.mode, đổi bằng POST /api/mode):
+      1 "hardware" — chỉ ESP32 + cảm biến (pin dự phòng); server KHÔNG BAO GIỜ mở camera.
+      2 "software" — camera + AI; ESP32 im lặng. Chưa chọn (None): ESP32 vẫn chấm + bíp.
   • PC Mini chạy edge_client.py vẫn được hỗ trợ (cách cũ), dùng khi trình duyệt không giữ camera.
 
 NHIỀU MÁY + ĐĂNG NHẬP
@@ -53,12 +55,16 @@ try:
 except ImportError:
     pass
 
+import hardware_mode
 import learning
 import mqtt_bridge
 import posture_memory
+import sessions
 from api_common import create_common_router, sse_response
 from browser_engine import BrowserEngine, validate_keypoints
+from camera_fsm import Action
 from dashboard_html import DASHBOARD_HTML, LOGIN_HTML
+from hardware_mode import HARDWARE, SOFTWARE, HardwareMonitor
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "").strip()
@@ -155,11 +161,20 @@ class Device:
         self.reset_pending = False
         self.last_alerts = None
         self.timer = None
+        self.session = None               # sessions.SessionTracker của lần hẹn giờ đang chạy
+        self.last_session_id = None       # phiên vừa lưu → trang web biết để tải kết quả
+        self.break_check = None           # sessions.BreakCheck: hết giờ, đang xem còn ngồi không
+        self.break_cam = False            # camera do bước kiểm tra này tự mở → xong thì tự tắt
+        self.seen_at = 0.0                # lần cuối thấy người (camera hoặc cảm biến)
+        self.observed_at = 0.0            # lần cuối có số liệu, kể cả không thấy người
         self.settings: dict = {}
         self.voice_on = True
         self.watchers: dict[str, float] = {}   # client_id → lần cuối lấy video
         self.frame_from = None                 # "browser" | "pc-mini"
         self.engine = BrowserEngine()     # chấm điểm cho camera của trình duyệt
+        self.engine.fsm.manual = True     # camera chỉ do người dùng bật/tắt, cảm biến không mở được
+        self.mode = None                  # None (chưa chọn) | "hardware" | "software"
+        self.hw = HardwareMonitor(self.engine.settings)   # chế độ 1: đếm thời gian sai từ cảm biến
         self.cam_owner = None             # client_id của trình duyệt đang giữ camera
         self.last_pose_post = 0.0
         self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
@@ -371,27 +386,29 @@ def _log_alert(dev_id: str, types: list, score: int, reason: str):
         print(f"[Memory] ⚠️ {e}")
 
 
-def _handle_actions(dev: Device, actions):
+def _handle_actions(dev: Device, actions, score=None, buzz=True):
     """
-    Action từ FSM của máy (camera trình duyệt): ghi nhớ cảnh báo, báo ESP32 bíp, báo trình duyệt đọc.
+    Action từ FSM của máy (camera trình duyệt) hoặc từ cảm biến (chế độ 1, buzz=False vì ESP32 tự bíp): ghi nhớ cảnh báo, báo ESP32 bíp, báo trình duyệt đọc.
     warning (điểm thấp 3 giây) đi CÙNG đường với alert; encourage chỉ đọc (không bíp, không ghi lỗi);
     alert quiet (đợt đã được nhắc) chỉ ghi nhớ, không bíp / đọc lại.
     """
     for a in actions or []:
         if a.kind not in ("alert", "timer_alert", "warning", "encourage"):
             continue
-        score = int(dev.engine.stats["last_metrics"].get("posture_score", 100))
+        sc = int(dev.engine.stats["last_metrics"].get("posture_score", 100) if score is None else score)
         msg = a.message or {}
         if not a.quiet:
             with lock:
-                dev.buzz_pending = dev.buzz_pending or a.kind != "encourage"
+                dev.buzz_pending = dev.buzz_pending or (buzz and a.kind != "encourage")
                 dev.alert_seq += 1
                 dev.last_alert = {"seq": dev.alert_seq, "kind": a.kind, "types": list(a.alerts or []),
                                   "reason": a.reason, "ts": time.time(), "code": msg.get("code", ""),
                                   "text": msg.get("text", ""), "speech": msg.get("speech", "")}
             print(f"🔔 Máy {dev.id}: {a.kind} {msg.get('code', '')}")
         if a.kind in ("alert", "warning") and not a.quiet:
-            threading.Thread(target=_log_alert, args=(dev.id, a.alerts, score, msg.get("text") or a.reason),
+            if dev.session is not None:
+                dev.session.alert(time.time(), msg.get("text") or a.reason)
+            threading.Thread(target=_log_alert, args=(dev.id, a.alerts, sc, msg.get("text") or a.reason),
                              daemon=True).start()
 
 
@@ -410,13 +427,90 @@ def _timer_loop():
                     dev.timer = None
                     expired.append(dev)
         for dev in expired:
-            print(f"[Timer] ⏰ Máy {dev.id}: hết giờ → bật camera kiểm tra còn người không")
-            if _uses_browser(dev):
-                _handle_actions(dev, dev.engine.on_timer_expired())
-            else:
-                _queue(dev, "timer_expired")
+            print(f"[Timer] ⏰ Máy {dev.id}: hết giờ")
+            try:
+                _timer_expired(dev)
+            except Exception as e:                   # luồng hẹn giờ không được chết vì một máy lỗi
+                print(f"[Timer] ⚠️ {type(e).__name__}: {e}")
+        with lock:
+            checking = [d for d in devices.values() if d.break_check is not None]
+        for dev in checking:
+            try:
+                _break_tick(dev)
+            except Exception as e:
+                print(f"[Timer] ⚠️ {type(e).__name__}: {e}")
         _purge_idle_auto()
         time.sleep(1.0)
+
+
+def _say(dev: Device, text: str):
+    _handle_actions(dev, [Action("timer_alert", reason=text, message={"code": "BREAK", "text": text, "speech": text})])
+
+
+def _timer_expired(dev: Device):
+    """Hết giờ: chốt kết quả phiên học rồi kiểm tra còn ai ngồi không — còn ngồi thì nhắc nghỉ giải lao."""
+    _finish_session(dev)
+    if dev.mode != HARDWARE and not _uses_browser(dev):
+        _queue(dev, "timer_expired")                 # PC Mini (cách cũ) tự kiểm tra bằng camera của nó
+        return
+    _say(dev, "Hết giờ làm việc rồi.")
+    with lock:
+        dev.break_check = sessions.BreakCheck(time.time())
+    if dev.mode == SOFTWARE and not dev.engine.fsm.camera_active:
+        dev.break_cam = True                         # chế độ 2 mà camera đang tắt → mở tạm để kiểm tra
+        _handle_actions(dev, dev.engine.fsm.camera_on_request())
+
+
+BREAK_LINES = ("Bạn vẫn đang ngồi, đứng dậy nghỉ giải lao vài phút nhé.",
+               "Bạn vẫn chưa nghỉ. Đứng lên vươn vai, đi lại một chút nhé.",
+               "Mắt và lưng cần nghỉ rồi, bạn rời bàn vài phút nhé.")
+
+
+def _break_tick(dev: Device, now: float | None = None):
+    """Mỗi giây sau khi hết giờ: còn ngồi → nhắc nghỉ (mỗi phút một lần, tối đa 5); đã đứng dậy → thôi."""
+    bc = dev.break_check
+    if bc is None:
+        return
+    r = bc.tick(time.time() if now is None else now, dev.seen_at, dev.observed_at)
+    if r == "remind":
+        _say(dev, BREAK_LINES[(bc.reminders - 1) % len(BREAK_LINES)])
+    elif r == "unknown":
+        _say(dev, "Nếu bạn vẫn đang ngồi thì đứng dậy nghỉ giải lao nhé.")
+    if r in bc.DONE:
+        _end_break(dev)
+
+
+def _end_break(dev: Device):
+    with lock:
+        dev.break_check, opened, dev.break_cam = None, dev.break_cam, False
+    if opened:
+        _handle_actions(dev, dev.engine.camera_off())
+
+
+def _finish_session(dev: Device):
+    with lock:
+        tracker, dev.session = dev.session, None
+    if tracker is None:
+        return
+    try:
+        sid = sessions.save(dev.id, tracker.summary())
+        if sid is not None:
+            dev.last_session_id = sid
+    except Exception as e:
+        print(f"[Session] ⚠️ Không lưu được phiên: {type(e).__name__}")
+
+
+def _observe(dev: Device, now: float, person: bool, score, bad: bool, attention: bool, labels, max_gap: float = 2.0):
+    """Một lần quan sát (khung camera / tin cảm biến): cho kiểm tra hết giờ và kết quả phiên học."""
+    dev.observed_at = now
+    if person:
+        dev.seen_at = now
+    if dev.session is not None:
+        dev.session.add(now, person, score, bad, attention, labels, max_gap)
+
+
+def _error_labels(codes) -> list[str]:
+    return [posture_memory.VIETNAMESE_ERROR_NAMES.get(c, "sai tư thế khác") for c in codes or ()]
 
 
 def _purge_idle_auto(now: float | None = None):
@@ -427,7 +521,7 @@ def _purge_idle_auto(now: float | None = None):
     now = now or time.time()
     with lock:
         for did in [d.id for d in devices.values()
-                    if d.auto and not d.has_pin and d.timer is None and not d.engine.fsm.camera_active
+                    if d.auto and not d.has_pin and d.timer is None and d.break_check is None and not d.engine.fsm.camera_active
                     and now - max(d.created_at, d.last_pose_post, d.sensor_seen, d.last_seen) > AUTO_IDLE_PURGE]:
             del devices[did]
 
@@ -460,10 +554,17 @@ def snapshot(dev: Device) -> dict:
         s["camera_owner_live"] = now - dev.last_pose_post < 6.0
         s["alert"] = dev.last_alert
         s["timer_active"] = dev.timer is not None
+        s["session"] = {"active": dev.session is not None, "last_id": dev.last_session_id}
+        s["break_check"] = None if dev.break_check is None else {"reminders": dev.break_check.reminders}
         s["timer_remaining"] = max(0, int((dev.timer - datetime.now()).total_seconds())) if dev.timer else 0
         s["voice_enabled"] = dev.voice_on
         s["device"] = {"id": dev.id, "hostname": dev.hostname, "lan_ip": dev.lan_ip}
         sd, fresh, source = dev.sensor, dev.sensor_fresh(now), dev.sensor_source
+        s["system_mode"] = dev.mode                    # khoá mới: None = chưa chọn
+        s["manual_mode"] = dev.mode == SOFTWARE        # khoá cũ: "thủ công" = camera do người dùng bật
+    s["hardware"] = dev.hw.snapshot(now)
+    if dev.session is not None:
+        s["session"].update(dev.session.summary(now))
     if sd and fresh:
         s["sensor"] = {"connected": True, "port": source, "status": sd.get("status", "UNKNOWN"),
                        "distance_cm": int(sd.get("distance_cm", -1)), "score": int(sd.get("score", 100)),
@@ -481,29 +582,60 @@ def _dev(req: Request) -> Device:
 
 def _chat_context(req: Request) -> dict:
     s = snapshot(_dev(req))
+    if s["system_mode"] == HARDWARE:             # chế độ 1: trợ lý nói theo cảm biến, không theo camera
+        hw, sd = s["hardware"], s["sensor"]
+        return {"posture_score": sd["score"], "status": "BAD_POSTURE" if hw["bad_hold_sec"] > 0 else
+                ("GOOD_POSTURE" if sd["connected"] else "WAITING"), "reason": hw["text"],
+                "camera_active": False, "manual_mode": False, "system_mode": HARDWARE}
     return {"posture_score": s["last_metrics"].get("posture_score", 100), "status": s["last_status"],
-            "reason": s["last_reason"], "camera_active": s["camera_active"], "manual_mode": s["manual_mode"]}
+            "reason": s["last_reason"], "camera_active": s["camera_active"], "manual_mode": s["manual_mode"],
+            "system_mode": s["system_mode"]}
 
 
 def _start_timer(dev: Device, minutes: int) -> datetime:
     minutes = max(1, min(1440, int(minutes)))
+    _stop_timer(dev)                                 # đang chạy phiên khác → chốt phiên đó trước
     with lock:
         dev.timer = datetime.now() + timedelta(minutes=minutes)
+        dev.session = sessions.SessionTracker(minutes)
         return dev.timer
 
 
+def _stop_timer(dev: Device):
+    """Dừng hẹn giờ / dừng nhắc nghỉ, chốt kết quả phiên học đang chạy."""
+    with lock:
+        dev.timer = None
+    _end_break(dev)
+    _finish_session(dev)
+
+
 def _camera_cmd(dev: Device, cmd: str):
-    """Bật/tắt cam, đổi chế độ: camera trình duyệt → FSM trên Render; PC Mini (cách cũ) → hàng lệnh."""
+    """Bật/tắt cam: camera trình duyệt → FSM trên Render; PC Mini (cách cũ) → hàng lệnh."""
+    if cmd == "camera_on":
+        _set_mode(dev, SOFTWARE)                 # bật camera = dùng chế độ 2
+        dev.break_cam = False                    # người dùng tự bật → kiểm tra hết giờ không được tắt hộ
     if not _uses_browser(dev):
         _queue(dev, cmd)
-        return
-    eng = dev.engine
-    if cmd == "camera_on":
-        _handle_actions(dev, eng.camera_on())
-    elif cmd == "camera_off":
-        _handle_actions(dev, eng.camera_off())
-    elif cmd in ("set_manual", "set_auto"):
-        eng.set_manual(cmd == "set_manual")
+    elif cmd == "camera_on":
+        _handle_actions(dev, dev.engine.camera_on())
+    else:
+        _handle_actions(dev, dev.engine.camera_off())
+
+
+def _set_mode(dev: Device, mode: str):
+    """Đổi chế độ 1 (phần cứng) / 2 (phần mềm). Vào chế độ 1 là tắt hẳn camera; báo ESP32 ngay nếu đang nối."""
+    with lock:
+        if dev.mode == mode:
+            return
+        dev.mode = mode
+    dev.hw.reset()
+    if mode == HARDWARE:
+        _handle_actions(dev, dev.engine.camera_off())
+    if dev.online() and (mode == HARDWARE or not _uses_browser(dev)):   # PC Mini (cách cũ) đang chạy
+        _queue(dev, "set_hardware" if mode == HARDWARE else "set_manual")
+    if mqtt is not None and dev.sensor_fresh():
+        mqtt.push_mode(dev.id, "manual" if _is_manual(dev) else "auto")
+    print(f"[Mode] Máy {dev.id}: chế độ {'1 phần cứng' if mode == HARDWARE else '2 phần mềm'}")
 
 
 def _apply_voice_action(req: Request, action: str, data: dict):
@@ -511,15 +643,17 @@ def _apply_voice_action(req: Request, action: str, data: dict):
     if action in ("camera_on", "camera_off", "set_manual", "set_auto"):
         if action == "camera_on" and _uses_browser(dev):
             dev.cam_owner = getattr(req.state, "client_id", None) or dev.cam_owner   # nói ở máy nào, bật cam máy đó
-        _camera_cmd(dev, action)
+        if action in ("set_manual", "set_auto"):
+            _set_mode(dev, SOFTWARE if action == "set_manual" else HARDWARE)
+        else:
+            _camera_cmd(dev, action)
     elif action == "reset_arduino":
         _queue(dev, action)
         dev.reset_pending = True
     elif action == "start_timer":
         _start_timer(dev, int(data.get("minutes", 30)))
     elif action == "stop_timer":
-        with lock:
-            dev.timer = None
+        _stop_timer(dev)
 
 
 app.include_router(create_common_router(_chat_context, _apply_voice_action,
@@ -554,9 +688,20 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         dev.commands.clear()
         sd = dev.sensor if dev.sensor_fresh(now) else None
         sensor_ts = dev.sensor_seen if sd else None
-    st = str(stats.get("last_status") or "")
-    await _track_presence(dev.id, st in ("GOOD_POSTURE", "BAD_POSTURE"),
-                          (stats.get("last_metrics") or {}).get("posture_score"), st == "BAD_POSTURE", now)
+    if (dev.mode == HARDWARE or (dev.mode == SOFTWARE and not _uses_browser(dev))) \
+            and stats.get("manual_mode") is False and not stats.get("hardware_only"):
+        # PC Mini vừa khởi động lại, còn ở chế độ tự động kiểu cũ → nhắc lại chế độ đã chọn
+        cmds.append({"cmd": "set_hardware" if dev.mode == HARDWARE else "set_manual", "ts": now})
+    edge_sensor = stats.get("sensor") or {}
+    if dev.mode == HARDWARE:
+        if edge_sensor.get("connected") and not sd:
+            await asyncio.to_thread(_feed_sensor, dev, edge_sensor)
+    else:
+        st = str(stats.get("last_status") or "")
+        _observe(dev, now, st in ("GOOD_POSTURE", "BAD_POSTURE"), (stats.get("last_metrics") or {}).get("posture_score"),
+                 st == "BAD_POSTURE", stats.get("posture_stage") in ("attention", "alert"), [])
+        await _track_presence(dev.id, st in ("GOOD_POSTURE", "BAD_POSTURE"),
+                              (stats.get("last_metrics") or {}).get("posture_score"), st == "BAD_POSTURE", now)
     for a in body.get("alerts") or []:
         try:
             await asyncio.to_thread(posture_memory.log_posture_errors,
@@ -584,11 +729,11 @@ async def edge_frame(req: Request, dev: Device = Depends(device_auth)):
 async def sensor_push(req: Request, dev: Device = Depends(device_auth)):
     """ESP32 gửi: {"status","score","distance_cm","ir_left","ir_right"}."""
     data = await req.json()
-    return {"ok": True, **_ingest_sensor(dev, data, "ESP32-WiFi")}
+    return {"ok": True, **await asyncio.to_thread(_ingest_sensor, dev, data, "ESP32-WiFi")}
 
 
 def _ingest_sensor(dev: Device, data: dict, source: str) -> dict:
-    """Dùng chung cho HTTP (/api/sensor) và MQTT: lưu số liệu, đưa vào FSM, lấy lệnh trả về ESP32."""
+    """Dùng chung cho HTTP (/api/sensor) và MQTT: lưu số liệu, đếm thời gian sai, lấy lệnh trả về ESP32."""
     with lock:
         dev.sensor, dev.sensor_seen, dev.sensor_source = data, time.time(), source
     _feed_sensor(dev, data)
@@ -605,18 +750,39 @@ def _mqtt_sensor(device_id: str, data: dict) -> dict:
 
 
 def _is_manual(dev: Device) -> bool:
-    if _uses_browser(dev):
-        return dev.engine.fsm.manual
-    return bool(dev.stats and dev.stats.get("manual_mode")) and dev.online()
+    """ESP32 có phải im lặng không: chỉ khi đang ở chế độ 2 (camera lo phần nhắc)."""
+    return dev.mode == SOFTWARE
+
+
+SENSOR_MAX_GAP = 6.0          # ESP32 tiết kiệm pin: không đổi trạng thái thì ~5 giây mới gửi một tin
 
 
 def _feed_sensor(dev: Device, data: dict):
-    """Cảm biến báo sai ≥ 3 giây → FSM của máy bật camera trình duyệt đang giữ camera."""
-    if _uses_browser(dev) and data.get("score") is not None:
-        try:
-            _handle_actions(dev, dev.engine.on_sensor(float(data["score"])))
-        except (TypeError, ValueError):
-            pass
+    """
+    Chế độ 1 (hoặc chưa chọn): đếm thời gian ngồi sai từ cảm biến, nhắc trên web + ghi nhật ký, cộng vào
+    báo cáo tuần. KHÔNG đụng tới camera. Chế độ 2: bỏ qua, camera lo hết.
+    """
+    if dev.mode == SOFTWARE or (dev.mode is None and dev.online()):
+        return
+    status = data.get("status")
+    try:
+        score = float(data["score"])
+    except (KeyError, TypeError, ValueError):
+        return
+    now = time.time()
+    ev = dev.hw.update(status, score, now)
+    bad = hardware_mode.is_bad(status, score)
+    _observe(dev, now, hardware_mode.is_person(status), score, bad, dev.hw.snapshot(now)["stage"] != "ok",
+             [hardware_mode.LABELS.get(status, "sai tư thế khác")] if bad else [], SENSOR_MAX_GAP)
+    if ev:
+        msg = {"code": str(status or ""), "text": ev["text"], "speech": ev["text"]}
+        _handle_actions(dev, [Action(ev["kind"], alerts=ev["types"], reason=ev["text"], message=msg)],
+                        score=score, buzz=False)
+    try:
+        learning.presence.add(dev.id, hardware_mode.is_person(status), score,
+                              bad, now, max_gap=SENSOR_MAX_GAP)
+    except Exception as e:
+        print(f"[Learning] ⚠️ {type(e).__name__}")
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -864,7 +1030,10 @@ async def browser_pose(req: Request, dev: Device = Depends(require_device)):
         raise HTTPException(400, f"Dữ liệu tư thế không hợp lệ: {e}")
     result, actions = dev.engine.process_pose(kp, w, h, now=now)
     _handle_actions(dev, actions)
-    await _track_presence(dev.id, bool(result.get("person")), result.get("score"), bool(result.get("is_bad")), now)
+    if dev.mode != HARDWARE:
+        _observe(dev, now, bool(result.get("person")), result.get("score"), bool(result.get("is_bad")),
+                 dev.engine.fsm.warnings.stage(now) != "ok", _error_labels(result.get("alerts")))
+        await _track_presence(dev.id, bool(result.get("person")), result.get("score"), bool(result.get("is_bad")), now)
     result.update(success=True, owner=True, camera_active=dev.engine.fsm.camera_active, viewers=dev.viewers())
     return result
 
@@ -965,10 +1134,24 @@ def camera_off(dev: Device = Depends(require_device)):
     return {"success": True, "camera_active": False, "manual_mode": snapshot(dev)["manual_mode"]}
 
 
+@app.post("/api/mode")
+async def set_mode(req: Request, dev: Device = Depends(require_device)):
+    """{"mode": "hardware" | "software"} — chọn chế độ 1 (ESP32 + cảm biến) hoặc 2 (camera + AI)."""
+    try:
+        mode = (await req.json()).get("mode")
+    except Exception:
+        mode = None
+    if mode not in hardware_mode.MODES:
+        raise HTTPException(400, "Chế độ phải là hardware hoặc software")
+    _set_mode(dev, mode)
+    return {"success": True, "mode": dev.mode, "camera_active": snapshot(dev).get("camera_active", False)}
+
+
 @app.post("/api/camera/manual/toggle")
 def toggle_manual(dev: Device = Depends(require_device)):
-    manual = not snapshot(dev)["manual_mode"]
-    _camera_cmd(dev, "set_manual" if manual else "set_auto")
+    """Đường dẫn cũ, client cũ còn dùng: "thủ công" = chế độ 2, "tự động" = chế độ 1."""
+    manual = dev.mode != SOFTWARE
+    _set_mode(dev, SOFTWARE if manual else HARDWARE)
     return {"manual_mode": manual, "camera_active": snapshot(dev)["camera_active"]}
 
 
@@ -986,8 +1169,7 @@ async def start_timer(req: Request, dev: Device = Depends(require_device)):
 @app.post("/api/timer/stop")
 @app.post("/api/timer/reset")
 def stop_timer(dev: Device = Depends(require_device)):
-    with lock:
-        dev.timer = None
+    _stop_timer(dev)
     return {"success": True}
 
 

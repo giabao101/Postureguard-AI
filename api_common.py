@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 import learning
 import posture_memory
+import sessions
 import voice_command
 import wake_engine
 import deeptutor_client
@@ -322,6 +323,31 @@ def create_common_router(get_context: Callable[[Request], dict],
         rep = await asyncio.to_thread(learning.generate_report, user_of(req), week)
         return {"success": True, "report": rep}
 
+    # ── Phiên học (hẹn giờ) + nhật ký cảnh báo sai ───────────────────────────
+    @router.get("/api/sessions")
+    async def study_sessions(req: Request):
+        user = user_of(req)
+
+        def load():
+            rows = sessions.recent(user, 8)
+            return {"success": True, "sessions": rows, "false_reports": sessions.false_reports(user, 20),
+                    "compare": sessions.compare(rows[0], rows[1] if len(rows) > 1 else None) if rows else None}
+        return await asyncio.to_thread(load)
+
+    @router.post("/api/false-report")
+    async def false_report(req: Request):
+        """{"kind": "wrong" | "unfair" | "other", "text", "ts"?} — hệ thống nhận diện sai / nhắc không hợp lý."""
+        try:
+            data = await req.json()
+            ts = float(data["ts"]) if data.get("ts") else None
+            ok = await asyncio.to_thread(sessions.add_false_report, user_of(req), str(data.get("kind")),
+                                         data.get("text"), ts)
+        except (ValueError, TypeError, AttributeError):
+            ok = False
+        if not ok:
+            return JSONResponse({"success": False, "error": "Thiếu nội dung"}, status_code=400)
+        return {"success": True}
+
     @router.get("/api/reports/weekly/stats")
     async def weekly_stats(req: Request, week: str = "current"):
         """Số liệu tuần tính trực tiếp (kể cả tuần đang diễn ra) — dữ liệu cho biểu đồ trên dashboard."""
@@ -343,7 +369,7 @@ def create_common_router(get_context: Callable[[Request], dict],
             import report_excel
             stats = learning.week_stats(user, key)
             rep = next((r["report"] for r in learning.list_reports(user, 30) if r["week"] == key), "")
-            return report_excel.build_weekly_xlsx(stats, rep)
+            return report_excel.build_weekly_xlsx(stats, rep, sessions.recent(user, 10), sessions.false_reports(user))
 
         data = await asyncio.to_thread(build)
         import report_excel
