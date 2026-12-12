@@ -313,11 +313,16 @@ def session_from_request(request: Request):
         dev = devices.get(did)
         if dev is None:                      # Render vừa khởi động lại → khôi phục máy từ cookie hợp lệ
             dev = devices[did] = Device(did)
+            dev.cam_owner = cid
+        if dev.effective_pin_hash is None:
+            # Chưa ai nhận máy này: vừa tạo ở trên, HOẶC ESP32 (4 s/tin) đã gửi /api/sensor trước khi trình
+            # duyệt quay lại sau khi Render khởi động lại. Cookie đã ký đúng → trả lại quyền cho trình duyệt.
             if hmac.compare_digest(ph, auto_marker(did)):
                 dev.auto = True
             else:
                 dev.pin_hash = ph
-            dev.cam_owner = cid
+            if dev.cam_owner is None:
+                dev.cam_owner = cid
     if dev.effective_pin_hash != ph:         # PIN đã đổi → phiên cũ hết hiệu lực
         return None, None
     return dev, cid

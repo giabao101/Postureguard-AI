@@ -65,6 +65,31 @@ class TestTuNhanMay(Base):
         self.assertEqual(again["id"], me["id"], "cookie khôi phục đúng mã máy cũ")
         self.assertTrue(again["auto"])
 
+    def test_esp32_gui_truoc_khi_trinh_duyet_quay_lai(self):
+        """Render khởi động lại → ESP32 (4 s/tin) luôn gửi trước trình duyệt → máy được tạo 'trống quyền'.
+        Cookie đã ký vẫn phải nhận lại đúng máy, không bị cấp mã mới (lỗi may-djd5 → may-pt3a)."""
+        c, me = self.open_new()
+        with cs.lock:
+            del cs.devices[me["id"]]
+        esp = TestClient(cs.app)
+        r = esp.post("/api/sensor", headers={"X-Device-Token": cs.DEVICE_TOKEN, "X-Device-Id": me["id"]},
+                     json={"status": "CHUAN", "score": 100, "distance_cm": 21, "ir_left": 0, "ir_right": 0})
+        self.assertEqual(r.status_code, 200)
+        c.get("/")
+        again = c.get("/api/me").json()
+        self.assertEqual(again["id"], me["id"], "giữ mã máy cũ dù ESP32 gửi trước")
+        self.assertTrue(again["auto"])
+        self.assertEqual(c.get("/api/stats").json()["sensor"]["status"], "CHUAN", "thấy luôn số liệu ESP32")
+
+    def test_may_chi_co_esp32_khong_bi_chiem_bang_cookie_gia(self):
+        esp = TestClient(cs.app)
+        esp.post("/api/sensor", headers={"X-Device-Token": cs.DEVICE_TOKEN, "X-Device-Id": "may-esp9"},
+                 json={"status": "CHUAN", "score": 100})
+        c = TestClient(cs.app)
+        did, cid, exp = "may-esp9", "x" * 20, int(time.time()) + 999
+        c.cookies.set(cs.COOKIE, f"{did}|{cid}|{exp}|{'0' * 64}|{'f' * 64}")    # chữ ký sai
+        self.assertEqual(c.get("/api/stats").status_code, 401)
+
     def test_khong_gia_mao_duoc_may_tu_nhan(self):
         c = TestClient(cs.app)
         did, cid, exp = "may-gia1", "x" * 20, int(time.time()) + 999
