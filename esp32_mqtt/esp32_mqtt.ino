@@ -399,6 +399,10 @@ bool sensorChanged() {
 // Tác vụ gửi: chờ tin trong outQ → POST → đẩy câu trả lời vào replyQ
 void httpTask(void*) {
   String url = String(SERVER_URL) + "/api/sensor";
+  String host = String(SERVER_URL);
+  host.replace("https://", "");
+  host.replace("http://", "");
+  if (host.indexOf('/') >= 0) host = host.substring(0, host.indexOf('/'));
   WiFiClientSecure tls;
 #ifdef SECRET_SERVER_CA_CERT
   tls.setCACert(SECRET_SERVER_CA_CERT);   // kiểm tra chứng chỉ web
@@ -430,7 +434,17 @@ void httpTask(void*) {
         }
       } else {
         // <0: không nối được (mạng / web đang ngủ dậy) · 401: sai DEVICE_TOKEN · 503: web chưa cài DEVICE_TOKEN
-        Serial.printf("[HTTPS] Loi %d\n", code);
+        if (code < 0) {
+          // Chỉ rõ hỏng ở đâu: không tra được tên miền (WiFi không có Internet) hay bắt tay TLS thất bại
+          char tlsErr[96] = "";
+          tls.lastError(tlsErr, sizeof(tlsErr));
+          IPAddress ip;
+          bool dns = WiFi.hostByName(host.c_str(), ip) == 1;
+          Serial.printf("[HTTPS] Loi %d (%s) | DNS %s | TLS: %s\n", code, http.errorToString(code).c_str(),
+                        dns ? ip.toString().c_str() : "LOI - WiFi khong co Internet?", tlsErr[0] ? tlsErr : "-");
+        } else {
+          Serial.printf("[HTTPS] Loi %d\n", code);
+        }
         http.end();                       // bỏ kết nối hỏng, lần sau mở lại
       }
     }
