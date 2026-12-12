@@ -210,6 +210,19 @@ class TestFirmwareKhopServer(unittest.TestCase):
         self.assertEqual(got, {"KHONG_NGUOI": 100, "VAT_CAN": 20, "NGHIENG_TRAI": 40, "NGHIENG_PHAI": 40,
                                "CUI_GAP": 30, "NGOI_XA": 45, "CHUAN": 100, "BINH_THUONG": 80})
 
+    def test_ir_xet_truoc_khoang_cach(self):
+        """Nghiêng ra khỏi tia HC-SR04 (đo ≥ 80 cm) mà IR vẫn thấy → nghiêng, không phải không có người."""
+        order = [st for st, _ in re.findall(r'st = "(\w+)";\s+sc = (\d+);', self.ino)]
+        for st in ("VAT_CAN", "NGHIENG_TRAI", "NGHIENG_PHAI"):
+            self.assertLess(order.index(st), order.index("KHONG_NGUOI"))
+
+    def test_coi_keu_tu_5_giay(self):
+        attention = self.ino.split("held >= ATTENTION_AFTER_MS && !attentionBeeped", 1)[1].split("}", 1)[0]
+        ms = [int(m) for m in re.findall(r"beep\(\d+, (\d+)\)", attention)]
+        self.assertTrue(ms and ms[0] >= 200, "mốc 5 s phải là tiếng còi nghe rõ, không phải tít 60 ms")
+        self.assertIn("#define ATTENTION_AFTER_MS  5000", self.ino)
+        self.assertIn("#define ALERT_AFTER_MS      15000", self.ino)
+
     def test_mac_dinh_gui_https(self):
         """Không cần broker: mặc định gửi thẳng /api/sensor, đúng header mà device_auth đọc."""
         self.assertRegex(self.ino, r"#define NET_MODE\s+NET_HTTPS")

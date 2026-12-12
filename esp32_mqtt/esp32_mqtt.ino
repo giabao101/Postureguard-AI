@@ -2,7 +2,7 @@
 //  POSTURE GUARD — CHẾ ĐỘ 1 "PHẦN CỨNG": ESP32 + CẢM BIẾN, CHẠY PIN DỰ PHÒNG
 // ==============================================================================
 //  Đọc HC-SR04 + 2 cảm biến IR, tự chấm tư thế, tự nhắc bằng buzzer — KHÔNG cần camera, KHÔNG cần mạng.
-//  Ngồi sai liên tục: < 5 s chỉ theo dõi · 5 s tít ngắn (cần chú ý) · 15 s bíp cảnh báo, vẫn sai thì
+//  Ngồi sai liên tục: < 5 s chỉ theo dõi · 5 s còi kêu (cần chú ý) · 15 s còi dài + web báo, vẫn sai thì
 //  30 s bíp lại · ngồi đúng lại là đếm về 0.
 //  Có WiFi thì gửi thêm số liệu lên web để xem trực tiếp và vào báo cáo (chọn kiểu gửi ở NET_MODE):
 //    NET_HTTPS (mặc định) — gửi thẳng tới <SERVER_URL>/api/sensor, chỉ cần WiFi + DEVICE_TOKEN
@@ -106,7 +106,7 @@ const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREF
 #define DIST_NO_PERSON  80.0f
 
 // ── Nhắc theo thời gian ngồi sai liên tục (giống mốc của chế độ camera) ───────
-#define ATTENTION_AFTER_MS  5000     // sai 5 s  → tít ngắn "cần chú ý"
+#define ATTENTION_AFTER_MS  5000     // sai 5 s  → còi kêu "cần chú ý"
 #define ALERT_AFTER_MS      15000    // sai 15 s → bíp cảnh báo
 #define ALERT_REPEAT_MS     30000    // vẫn sai  → bíp lại sau mỗi 30 s
 
@@ -208,11 +208,13 @@ bool readIr(int pin, int threshold) {
 }
 
 // ── Chấm tư thế (giống bảng mục 1 docs/logic_hoat_dong.md) ────────────────────
+// IR xét TRƯỚC khoảng cách: nghiêng hẳn sang một bên thì người ra khỏi tia HC-SR04 (đo thành rất xa),
+// nhưng IR bên đó vẫn thấy → vẫn là nghiêng, không phải "không có người".
 void analyze(float d, bool l, bool r, const char*& st, int& sc, bool& bad) {
-  if (d >= DIST_NO_PERSON || d <= 0.5f)              { st = "KHONG_NGUOI";  sc = 100; bad = false; }
-  else if (l && r)                                   { st = "VAT_CAN";      sc = 20;  bad = true; }
+  if (l && r)                                        { st = "VAT_CAN";      sc = 20;  bad = true; }
   else if (l)                                        { st = "NGHIENG_TRAI"; sc = 40;  bad = true; }
   else if (r)                                        { st = "NGHIENG_PHAI"; sc = 40;  bad = true; }
+  else if (d >= DIST_NO_PERSON || d <= 0.5f)         { st = "KHONG_NGUOI";  sc = 100; bad = false; }
   else if (d < DIST_TOO_CLOSE)                       { st = "CUI_GAP";      sc = 30;  bad = true; }
   else if (d >= DIST_TOO_FAR)                        { st = "NGOI_XA";      sc = 45;  bad = true; }
   else if (d >= DIST_MIN_GOOD && d <= DIST_MAX_GOOD) { st = "CHUAN";        sc = 100; bad = false; }
@@ -244,12 +246,13 @@ void analyzeTick() {
     if (!buzzerBeeped || now - lastAlert >= ALERT_REPEAT_MS) {
       buzzerBeeped = true;
       lastAlert = now;
-      beep(1800, 400);
+      beep(2200, 600);                   // mốc 15 s (web cũng báo) và mỗi 30 s sau đó
       Serial.printf("[Buzzer] Canh bao: %s (%lu s)\n", postureStatus, held / 1000);
     }
   } else if (held >= ATTENTION_AFTER_MS && !attentionBeeped) {
     attentionBeeped = true;
-    beep(1500, 60);
+    beep(1800, 250);                     // sai 5 s → còi kêu (web mới báo ở mốc 15 s)
+    Serial.printf("[Buzzer] Chu y: %s (5 s)\n", postureStatus);
   }
 }
 

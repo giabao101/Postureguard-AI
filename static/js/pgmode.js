@@ -91,7 +91,9 @@ function renderSensor(d){
   sv('hwId', (d.device && d.device.id) || '--');
 
   // hình minh hoạ: 5,4 px mỗi cm, gốc x = 60
-  var fig = $('hwFig'), cm = on && s.distance_cm > 0 ? Math.max(4, Math.min(84, s.distance_cm)) : 84, x = 60 + cm * 5.4;
+  // nghiêng ra khỏi tia siêu âm (IR vẫn thấy, đo ≥ 80 cm) → vẽ người ở chỗ ngồi bình thường
+  var far = on && !none && !(s.distance_cm > 0 && s.distance_cm < 80);
+  var fig = $('hwFig'), cm = far ? 22 : on && s.distance_cm > 0 ? Math.max(4, Math.min(84, s.distance_cm)) : 84, x = 60 + cm * 5.4;
   if(fig){
     var tilt = on && s.ir_left && !s.ir_right ? -12 : on && s.ir_right && !s.ir_left ? 12 : 0;
     fig.style.transform = 'translate(' + x + 'px,0) rotate(' + tilt + 'deg)';
@@ -99,7 +101,8 @@ function renderSensor(d){
   }
   var beam = $('hwBeam'); if(beam){ beam.setAttribute('x2', x - 22); beam.style.opacity = on && !none ? 1 : 0; }
   var lb = $('hwCm');
-  if(lb){ lb.textContent = !on ? 'Chưa có tín hiệu' : none ? 'Không có người' : s.distance_cm + ' cm';
+  if(lb){ lb.textContent = !on ? 'Chưa có tín hiệu' : none ? 'Không có người'
+                       : s.distance_cm >= 80 ? 'Ngoài tầm siêu âm' : s.distance_cm + ' cm';
           lb.setAttribute('x', on && !none ? (46 + x) / 2 : 280); }
   [['hwIrL', s.ir_left], ['hwIrR', s.ir_right]].forEach(function(a){ var e = $(a[0]); if(e){ e.classList.toggle('hit', on && !!a[1]); e.classList.toggle('off', !on); } });
 

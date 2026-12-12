@@ -44,21 +44,23 @@ Arduino Uno dùng TRIG A0, ECHO A1, IR A4/A5, buzzer D9, LED D13.
 **Chu kỳ:** ESP32 chấm 5 lần/giây; Arduino khoảng 5 lần/giây. Khoảng cách lấy trung vị / trung bình 3 lần đo;
 IR lọc nhiễu (ESP32: giữ trạng thái 15 ms, Arduino: đúng 2/3 lần đọc).
 
-**Chấm tư thế — xét theo thứ tự, gặp điều kiện nào trước thì dừng:**
+**Chấm tư thế — xét theo thứ tự, gặp điều kiện nào trước thì dừng.** IR xét trước khoảng cách: nghiêng hẳn
+sang một bên thì người ra khỏi tia HC-SR04 (đo thành ≥ 80 cm) nhưng IR bên đó vẫn thấy → vẫn tính là nghiêng.
+(ESP32 `esp32_mqtt.ino`; Arduino Uno / ESPHome cũ vẫn xét "không có người" trước.)
 
 | # | Điều kiện | Trạng thái | Điểm | Sai? |
 |---|---|---|---|---|
-| 1 | khoảng cách ≥ 80 cm (hoặc không đo được) | `KHONG_NGUOI` | 100 | không |
-| 2 | cả 2 IR thấy vật | `VAT_CAN` | 20 | sai |
-| 3 | chỉ IR trái thấy vật | `NGHIENG_TRAI` | 40 | sai |
-| 4 | chỉ IR phải thấy vật | `NGHIENG_PHAI` | 40 | sai |
+| 1 | cả 2 IR thấy vật | `VAT_CAN` | 20 | sai |
+| 2 | chỉ IR trái thấy vật | `NGHIENG_TRAI` | 40 | sai |
+| 3 | chỉ IR phải thấy vật | `NGHIENG_PHAI` | 40 | sai |
+| 4 | khoảng cách ≥ 80 cm (hoặc không đo được) | `KHONG_NGUOI` | 100 | không |
 | 5 | khoảng cách < 10 cm | `CUI_GAP` | 30 | sai |
 | 6 | khoảng cách ≥ 40 cm | `NGOI_XA` | 45 | sai |
 | 7 | 18 – 25 cm | `CHUAN` (Arduino: `GOOD_POSTURE`) | 100 | không |
 | 8 | còn lại (10–18 cm, 25–40 cm) | `BINH_THUONG` | 80 | không |
 
-**Buzzer (ESP32, `esp32_mqtt.ino`):** sai liên tục **5 giây** → tít ngắn; **15 giây** → bíp cảnh báo; vẫn sai →
-bíp lại mỗi **30 giây**. Ngồi đúng lại → đếm từ 0. Nút **BOOT**: đổi im lặng / hoạt động ngay trên mạch.
+**Buzzer (ESP32, `esp32_mqtt.ino`):** sai liên tục **5 giây** → còi kêu (250 ms); **15 giây** → còi dài (600 ms)
+và web báo cảnh báo; vẫn sai → kêu lại mỗi **30 giây**. Ngồi đúng lại → đếm từ 0. Nút **BOOT**: đổi im lặng / hoạt động ngay trên mạch.
 (Arduino Uno và bản ESPHome cũ: bíp một lần sau 1,2 giây.)
 
 **Pin dự phòng (`POWER_SAVE 1`):** CPU 80 MHz, WiFi ngủ giữa các gói; đo mỗi 500 ms (không có người: 1 giây);
