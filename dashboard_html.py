@@ -815,7 +815,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
         <div class="hw-guide" id="hwGuide"><b>Cách bật chế độ 1</b>
           <ol><li>Cắm pin dự phòng vào cổng USB của ESP32, nghe một tiếng bíp là đã chạy.</li>
-          <li>Muốn xem số liệu ở đây: mã máy trong firmware (<code>DEVICE_ID</code>) phải là <code id="hwId">--</code>.</li></ol></div>
+          <li>Muốn xem số liệu ở đây: trong <code>secrets.h</code> đặt <code>SECRET_DEVICE_ID</code> = <code id="hwId">--</code>.</li></ol></div>
       </div>
     </div>
     </div>
@@ -3620,7 +3620,7 @@ function startPolling(){
     <div class="dp-h"><span id="dpTitle">🖥️ Máy này</span><button class="dp-x" type="button" onclick="closeDevicePanel()" aria-label="Đóng">×</button></div>
     <div class="dp-sec">
       <div class="dp-t">Mã máy</div>
-      <div class="dp-s">Trình duyệt này tự được nhận diện — không cần đăng nhập. Điền mã này vào <b>DEVICE_ID</b> của ESP32.</div>
+      <div class="dp-s">Trình duyệt này tự được nhận diện — không cần đăng nhập. Điền mã này vào <b>SECRET_DEVICE_ID</b> (secrets.h) của ESP32.</div>
       <div class="dp-id"><code id="dpId">--</code><button class="dp-btn" type="button" onclick="copyDeviceId()">Sao chép</button></div>
     </div>
     <div class="dp-sec">

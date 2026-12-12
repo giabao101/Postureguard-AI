@@ -132,7 +132,7 @@ Mặc định ESP32 gửi **thẳng lên web qua HTTPS** (`NET_MODE NET_HTTPS`) 
    (Benoit Blanchon, ≥ 7).
 3. Trong `esp32_mqtt/`, copy `secrets.h.example` thành **`secrets.h`**, điền WiFi và `DEVICE_TOKEN` (giống hệt
    Render). Web không phải `postureguard-rnfj.onrender.com` thì bỏ `//` ở dòng `SECRET_SERVER_URL` và sửa.
-   Mở `esp32_mqtt.ino`, sửa `DEVICE_ID` = tên máy trên web nếu khác `pg-demo-s5suc`.
+   `SECRET_DEVICE_ID` = mã máy web hiện ở **Chế độ 1** (dòng *"DEVICE_ID phải là …"*, vd `may-2xw6`).
 4. Board **ESP32S3 Dev Module** (mạch ESP32 thường: **ESP32 Dev Module**), chọn cổng COM → **Upload**
    (báo `Connecting…` thì giữ nút BOOT).
 5. *Serial Monitor* 115200: đúng thì thấy `[Mang] Gui HTTPS len https://…` rồi các dòng
@@ -226,7 +226,7 @@ py -3.11 -m esphome run postureguard.yaml --device postureguard.local
 1. Cắm pin dự phòng 5V vào cổng USB của ESP32, nghe một tiếng bíp là đã chạy. Không cần mở web, không cần camera.
 2. Ngồi sai 5 giây → tít ngắn; 15 giây → bíp cảnh báo; vẫn sai → bíp lại mỗi 30 giây.
 3. Nhấn nút **BOOT** trên ESP32 để tạm im lặng (1 bíp dài) / hoạt động lại (2 bíp ngắn).
-4. Muốn xem số liệu: mở web, chọn **Chế độ 1**. `DEVICE_ID` trong `esp32_mqtt.ino` phải trùng tên máy trên web.
+4. Muốn xem số liệu: mở web, chọn **Chế độ 1**. `SECRET_DEVICE_ID` trong `secrets.h` phải trùng mã máy trên web.
 
 > Pin dự phòng tự ngắt sau vài chục giây: bật **chế độ dòng thấp** của pin (thường nhấn nút nguồn 2 lần), hoặc sửa
 > `#define POWER_SAVE 0` rồi nạp lại.
@@ -301,5 +301,5 @@ python -m pip install -r requirements_edge.txt
 | ESP32 `SAI DEVICE_TOKEN` | Sửa `device_token` trong `esphome/secrets.yaml` cho giống hệt Render, nạp lại |
 | ESP32 không vào WiFi | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) → chọn lại qua WiFi **PostureGuard Setup** |
 | ESP32 `Không gửi được` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |
-| Web báo "ESP32 chưa nối" | `DEVICE_ID` trong `esp32_mqtt.ino` chưa giống tên máy trên web |
+| Web báo "ESP32 chưa nối" / "Chưa có tín hiệu" | `SECRET_DEVICE_ID` trong `secrets.h` chưa giống mã máy trên web → sửa, nạp lại |
 | Chatbot báo lỗi | Kiểm tra `GROQ_API_KEY` trên Render → **Manual Deploy** |

@@ -69,7 +69,12 @@ const char* SERVER_URL = "https://postureguard-rnfj.onrender.com";
 #endif
 
 // Mã máy trên web (chữ thường, không dấu cách) — giống bản ESPHome cũ
+// Mã máy trên web: đặt SECRET_DEVICE_ID trong secrets.h = mã web hiện ở Chế độ 1 ("phải là …")
+#ifdef SECRET_DEVICE_ID
+const char* DEVICE_ID    = SECRET_DEVICE_ID;
+#else
 const char* DEVICE_ID    = "pg-demo-s5suc";
+#endif
 const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREFIX trên Render
 
 // ── Chân (theo sơ đồ) ─────────────────────────────────────────────────────────
