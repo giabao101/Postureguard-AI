@@ -136,7 +136,7 @@ Mặc định ESP32 gửi **thẳng lên web qua HTTPS** (`NET_MODE NET_HTTPS`) 
 4. Board **ESP32S3 Dev Module** (mạch ESP32 thường: **ESP32 Dev Module**), chọn cổng COM → **Upload**
    (báo `Connecting…` thì giữ nút BOOT).
 5. *Serial Monitor* 115200: đúng thì thấy `[Mang] Gui HTTPS len https://…` rồi các dòng
-   `[HTTPS] CHUAN | 21.4cm | 100% | IR 00`. Web hiện cảm biến **ESP32-WiFi**.
+   `[HTTPS] may-xxxx | CHUAN | 21.4cm | 100% | IR 00` (mã máy phải giống web). Web hiện cảm biến **ESP32-WiFi**.
 
 | Lỗi trên Serial | Cách sửa |
 |---|---|

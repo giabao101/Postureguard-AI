@@ -426,7 +426,7 @@ void pollReply() {
   }
   httpRetryMs = 0;
   sentStatus = rep.status; sentDist = rep.dist; sentMode = rep.manual;
-  Serial.printf("[HTTPS] %s | %.1fcm | %d%% | IR %d%d\n", postureStatus, lastDist, postureScore, lastIrL, lastIrR);
+  Serial.printf("[HTTPS] %s | %s | %.1fcm | %d%% | IR %d%d\n", DEVICE_ID, postureStatus, lastDist, postureScore, lastIrL, lastIrR);
   if (rep.mode >= 0) applyServerMode(rep.mode == 1);
   if (rep.buzz) beep(2000, 180);          // AI vừa cảnh báo
   if (rep.reset) resetBadRun();
@@ -518,7 +518,7 @@ void setup() {
   Serial.println("[Mang] Tat - ESP32 tu do va tu bip");
 #else
 #if NET_MODE == NET_HTTPS
-  Serial.printf("[Mang] Gui HTTPS len %s\n", SERVER_URL);
+  Serial.printf("[Mang] Gui HTTPS len %s - ma may %s\n", SERVER_URL, DEVICE_ID);
 #else
   Serial.printf("[Mang] Gui MQTT qua %s\n", SECRET_MQTT_HOST);
 #endif
