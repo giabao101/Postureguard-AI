@@ -797,7 +797,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         </div>
         <div class="hw-leg"><span><i style="background:var(--c2)"></i>Chuẩn 18–25 cm</span><span><i style="background:var(--c4)"></i>Tạm được</span><span><i style="background:var(--c3)"></i>Quá gần / quá xa</span></div>
         <div class="hw-ir"><span id="hwIrL"><i></i>Cảm biến trái</span><span id="hwIrR"><i></i>Cảm biến phải</span></div>
-        <div class="hw-info"><div><b>🔋 Pin dự phòng 5V</b>Cắm USB, chế độ tiết kiệm điện</div><div><b>📷 Camera: tắt</b>Cảm biến không bật camera</div></div>
+        <div class="hw-info"><div><b>🔋 Pin dự phòng</b>Cắm USB, cảm biến lấy 3,3V</div><div><b>📷 Camera: tắt</b>Cảm biến không bật camera</div></div>
       </div>
 <div class="card">
         <div class="ch"><span class="cht">🧍 TƯ THẾ HIỆN TẠI</span></div>

@@ -14,10 +14,11 @@
 //  Nút BOOT trên bo: bấm để bật / tắt nhắc ngay tại chỗ (2 bíp ngắn = đang canh, 1 bíp dài = im lặng).
 //
 //  Đấu nối — đúng docs/so_do_noi_day_esp32.png:
-//    HC-SR04 VCC → VIN (5V) | GND → GND | TRIG → GPIO 5
-//    HC-SR04 ECHO → [1kΩ] → GPIO 18, và GPIO 18 → [2kΩ] → GND   (BẮT BUỘC chia áp 5V → 3,3V)
-//    IR trái OUT → GPIO 34 | IR phải OUT → GPIO 35 (chỉ đọc, trở kéo lên 10kΩ → 3,3V)
-//    IR VCC → 3V3 (để tín hiệu không vượt 3,3V) | Buzzer thụ động + → GPIO 19, − → GND
+//    Tất cả lấy nguồn 3,3V từ chân 3V3 (pin dự phòng cắm cổng USB của ESP32):
+//    HC-SR04 VCC → 3V3 | GND → GND | TRIG → GPIO 5 | ECHO → GPIO 18 (nguồn 3,3V nên ECHO ra 3,3V, nối thẳng)
+//    IR trái OUT → GPIO 32 | IR phải OUT → GPIO 33 (dùng trở kéo lên bên trong, không cần trở ngoài)
+//    IR VCC → 3V3 | Buzzer thụ động + → GPIO 19, − → GND
+//    HC-SR04 bản thường cần 5V, ở 3,3V có thể đo sai → nên dùng HC-SR04P (chạy 3–5,5V).
 //
 //  Chủ đề MQTT (<id> = DEVICE_ID):
 //    gửi   postureguard/<id>/sensor  {"token","status","score","distance_cm","ir_left","ir_right","buzzer"}
@@ -47,8 +48,8 @@ const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREF
 // ── Chân (theo sơ đồ) ─────────────────────────────────────────────────────────
 #define TRIG_PIN      5
 #define ECHO_PIN      18
-#define IR_LEFT_PIN   34
-#define IR_RIGHT_PIN  35
+#define IR_LEFT_PIN   32
+#define IR_RIGHT_PIN  33
 #define BUZZER_PIN    19
 
 // Module IR ra tín hiệu SỐ (LOW = có vật) → để IR_ANALOG 0.
@@ -336,8 +337,13 @@ void setup() {
   Serial.begin(115200);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
-  pinMode(IR_LEFT_PIN, INPUT);     // GPIO 34/35 không có trở kéo lên nội bộ → dùng 10kΩ ngoài
+#if IR_ANALOG
+  pinMode(IR_LEFT_PIN, INPUT);
   pinMode(IR_RIGHT_PIN, INPUT);
+#else
+  pinMode(IR_LEFT_PIN, INPUT_PULLUP);     // GPIO 32/33 có trở kéo lên bên trong → không cần trở 10kΩ ngoài
+  pinMode(IR_RIGHT_PIN, INPUT_PULLUP);
+#endif
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(BOOT_BUTTON, INPUT_PULLUP);
   digitalWrite(TRIG_PIN, LOW);

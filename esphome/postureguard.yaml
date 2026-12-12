@@ -13,9 +13,9 @@
 #    • Kiểm tra chứng chỉ HTTPS của Render (bản Arduino bỏ qua kiểm tra).
 #
 #  Đấu nối (giống bản Arduino, xem HUONG_DAN.md phần 5):
-#    HC-SR04 VCC → VIN (5V) | GND → GND | TRIG → GPIO 5
-#    HC-SR04 ECHO → [1kΩ] → GPIO 18, và GPIO 18 → [2kΩ] → GND   (BẮT BUỘC chia áp 5V → 3,3V)
-#    IR trái OUT → GPIO 34 | IR phải OUT → GPIO 35 (chỉ đọc, cần trở kéo lên 10kΩ → 3,3V)
+#    Tất cả lấy nguồn 3,3V từ chân 3V3. HC-SR04 VCC → 3V3 | GND → GND | TRIG → GPIO 5
+#    HC-SR04 ECHO → GPIO 18 (nguồn 3,3V nên nối thẳng; nên dùng HC-SR04P chạy được 3,3V)
+#    IR trái OUT → GPIO 32 | IR phải OUT → GPIO 33 (trở kéo lên bên trong), IR VCC → 3V3
 #    Buzzer + → GPIO 19 | Buzzer − → GND
 #
 #  Bí mật (WiFi, DEVICE_TOKEN, mật khẩu OTA) nằm trong secrets.yaml — copy secrets.yaml.example
@@ -169,8 +169,11 @@ binary_sensor:
     id: ir_left
     name: "IR trái"
     pin:
-      number: GPIO34           # GPIO 34/35 không có trở kéo lên nội bộ
+      number: GPIO32
       inverted: true
+      mode:
+        input: true
+        pullup: true           # trở kéo lên bên trong → không cần trở 10kΩ ngoài
     filters:
       - delayed_on_off: 15ms   # chống nhiễu, thay cho đọc 3 lần của bản Arduino
 
@@ -178,8 +181,11 @@ binary_sensor:
     id: ir_right
     name: "IR phải"
     pin:
-      number: GPIO35
+      number: GPIO33
       inverted: true
+      mode:
+        input: true
+        pullup: true
     filters:
       - delayed_on_off: 15ms
 
@@ -293,7 +299,7 @@ interval:
 # sensor:
 #   - platform: adc
 #     id: ir_left_raw
-#     pin: GPIO34
+#     pin: GPIO32
 #     attenuation: 12db
 #     raw: true
 #     update_interval: 50ms
@@ -302,4 +308,4 @@ interval:
 #     id: ir_left
 #     name: "IR trái"
 #     lambda: "return id(ir_left_raw).state < 1800;"   # ngưỡng ADC 0–4095, chỉnh theo module
-#   (làm tương tự cho ir_right với GPIO35, ngưỡng 1600)
+#   (làm tương tự cho ir_right với GPIO33, ngưỡng 1600)

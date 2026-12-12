@@ -197,8 +197,8 @@ class TestFirmwareKhopServer(unittest.TestCase):
 
     def test_chan_theo_so_do(self):
         pins = dict(re.findall(r"#define (\w+_PIN)\s+(\d+)", self.ino))
-        self.assertEqual(pins, {"TRIG_PIN": "5", "ECHO_PIN": "18", "IR_LEFT_PIN": "34",
-                                "IR_RIGHT_PIN": "35", "BUZZER_PIN": "19"})
+        self.assertEqual(pins, {"TRIG_PIN": "5", "ECHO_PIN": "18", "IR_LEFT_PIN": "32",
+                                "IR_RIGHT_PIN": "33", "BUZZER_PIN": "19"})
 
     def test_bang_cham_diem(self):
         got = dict((st, int(sc)) for st, sc in re.findall(r'st = "(\w+)";\s+sc = (\d+);', self.ino))
