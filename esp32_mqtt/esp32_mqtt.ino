@@ -14,10 +14,12 @@
 //  Nút BOOT trên bo: bấm để bật / tắt nhắc ngay tại chỗ (2 bíp ngắn = đang canh, 1 bíp dài = im lặng).
 //
 //  Đấu nối — đúng docs/so_do_noi_day_esp32.png:
-//    Tất cả lấy nguồn 3,3V từ chân 3V3 (pin dự phòng cắm cổng USB của ESP32):
+//    Tất cả lấy nguồn 3,3V từ chân 3V3 (pin dự phòng cắm cổng USB-C của ESP32). Mạch ESP32-S3 (N16R8):
 //    HC-SR04 VCC → 3V3 | GND → GND | TRIG → GPIO 5 | ECHO → GPIO 18 (nguồn 3,3V nên ECHO ra 3,3V, nối thẳng)
-//    IR trái OUT → GPIO 32 | IR phải OUT → GPIO 33 (dùng trở kéo lên bên trong, không cần trở ngoài)
-//    IR VCC → 3V3 | Buzzer thụ động + → GPIO 19, − → GND
+//    IR trái OUT → GPIO 6 | IR phải OUT → GPIO 7 (dùng trở kéo lên bên trong, không cần trở ngoài)
+//    IR VCC → 3V3 | Buzzer thụ động + → GPIO 16, − → GND
+//    ESP32-S3 KHÔNG dùng: GPIO 19/20 (USB), 35/36/37 (PSRAM của bản R8), 0/3/45/46 (chân khởi động).
+//    Mạch ESP32 thường (WROOM-32): IR → GPIO 32/33, buzzer → GPIO 19 (tự chọn theo board khi biên dịch).
 //    HC-SR04 bản thường cần 5V, ở 3,3V có thể đo sai → nên dùng HC-SR04P (chạy 3–5,5V).
 //
 //  Chủ đề MQTT (<id> = DEVICE_ID):
@@ -27,7 +29,7 @@
 //    nhận  postureguard/<id>/cmd     {"buzz":true}  → bíp 2000 Hz/180 ms (AI vừa cảnh báo)
 //                                    {"reset":true} → xoá cờ đã bíp
 //
-//  Arduino IDE: Board "ESP32 Dev Module" (core esp32 ≥ 3.0).
+//  Arduino IDE: Board "ESP32S3 Dev Module" (mạch ESP32 thường: "ESP32 Dev Module"), core esp32 ≥ 3.0.
 //  Thư viện (Library Manager): PubSubClient (Nick O'Leary) ≥ 2.8, ArduinoJson (Benoit Blanchon) ≥ 7.
 //  Bí mật nằm trong secrets.h — copy secrets.h.example → secrets.h rồi điền (đã bị .gitignore chặn).
 //  ESP32 chỉ bắt WiFi 2,4 GHz.
@@ -46,11 +48,19 @@ const char* DEVICE_ID    = "pg-demo-s5suc";
 const char* TOPIC_PREFIX = "postureguard";     // phải giống MQTT_TOPIC_PREFIX trên Render
 
 // ── Chân (theo sơ đồ) ─────────────────────────────────────────────────────────
-#define TRIG_PIN      5
-#define ECHO_PIN      18
-#define IR_LEFT_PIN   32
-#define IR_RIGHT_PIN  33
-#define BUZZER_PIN    19
+#if CONFIG_IDF_TARGET_ESP32S3          // ESP32-S3 DevKit (N16R8) — mạch đang dùng
+  #define TRIG_PIN      5
+  #define ECHO_PIN      18
+  #define IR_LEFT_PIN   6
+  #define IR_RIGHT_PIN  7
+  #define BUZZER_PIN    16
+#else                                   // ESP32 thường (WROOM-32 DevKit)
+  #define TRIG_PIN      5
+  #define ECHO_PIN      18
+  #define IR_LEFT_PIN   32
+  #define IR_RIGHT_PIN  33
+  #define BUZZER_PIN    19
+#endif
 
 // Module IR ra tín hiệu SỐ (LOW = có vật) → để IR_ANALOG 0.
 // Module ra tín hiệu TƯƠNG TỰ → đặt 1 và chỉnh ngưỡng (ADC ESP32 0–4095).
@@ -341,7 +351,7 @@ void setup() {
   pinMode(IR_LEFT_PIN, INPUT);
   pinMode(IR_RIGHT_PIN, INPUT);
 #else
-  pinMode(IR_LEFT_PIN, INPUT_PULLUP);     // GPIO 32/33 có trở kéo lên bên trong → không cần trở 10kΩ ngoài
+  pinMode(IR_LEFT_PIN, INPUT_PULLUP);     // trở kéo lên bên trong → không cần trở 10kΩ ngoài
   pinMode(IR_RIGHT_PIN, INPUT_PULLUP);
 #endif
   pinMode(BUZZER_PIN, OUTPUT);

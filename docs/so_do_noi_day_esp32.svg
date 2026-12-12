@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1100" width="1680" height="1100">
 <rect width="1680" height="1100" fill="#0b1626"/>
-<text x="40" y="52" font-size="28" fill="#e8f4ff" font-weight="800" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">SƠ ĐỒ NỐI DÂY — ESP32 + HC-SR04 + 2 CẢM BIẾN IR + BUZZER</text>
-<text x="40" y="82" font-size="16" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">PostureGuard AI · chế độ 1 · tất cả lấy nguồn 3,3V từ chân 3V3 · không cần điện trở · pin dự phòng cắm cổng USB</text>
+<text x="40" y="52" font-size="28" fill="#e8f4ff" font-weight="800" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">SƠ ĐỒ NỐI DÂY — ESP32-S3 + HC-SR04 + 2 CẢM BIẾN IR + BUZZER</text>
+<text x="40" y="82" font-size="16" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">PostureGuard AI · chế độ 1 · mạch ESP32-S3-N16R8 · tất cả lấy nguồn 3,3V từ chân 3V3 · không cần điện trở</text>
 <rect x="120" y="150" width="380" height="140" rx="16" fill="#13213a" stroke="#00e57a" stroke-width="3"/>
 <text x="142" y="188" font-size="22" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR trái</text>
 <text x="142" y="214" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">module hồng ngoại · tín hiệu số</text>
-<text x="478" y="188" font-size="17" fill="#00e57a" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">→ GPIO 32</text>
+<text x="478" y="188" font-size="17" fill="#00e57a" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">→ GPIO 6</text>
 <rect x="120" y="500" width="380" height="140" rx="16" fill="#13213a" stroke="#b78cff" stroke-width="3"/>
 <text x="142" y="538" font-size="22" fill="#e8f4ff" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR phải</text>
 <text x="142" y="564" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">module hồng ngoại · tín hiệu số</text>
-<text x="478" y="538" font-size="17" fill="#b78cff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">→ GPIO 33</text>
+<text x="478" y="538" font-size="17" fill="#b78cff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">→ GPIO 7</text>
 <circle cx="160" cy="250" r="17" fill="#eef3f8"/><circle cx="204" cy="250" r="17" fill="#111"/>
 <circle cx="160" cy="600" r="17" fill="#eef3f8"/><circle cx="204" cy="600" r="17" fill="#111"/>
 <rect x="1180" y="130" width="440" height="170" rx="16" fill="#13213a" stroke="#00d8ff" stroke-width="3"/>
@@ -25,13 +25,13 @@
 <circle cx="1530" cy="740" r="28" fill="#111" stroke="#555" stroke-width="3"/><circle cx="1530" cy="740" r="5" fill="#555"/>
 <rect x="660" y="150" width="360" height="630" rx="18" fill="#17202c" stroke="#3a5a7a" stroke-width="3"/>
 <rect x="755" y="178" width="170" height="130" rx="8" fill="#c3ccd6" stroke="#7d8996" stroke-width="2"/>
-<text x="840" y="240" font-size="28" fill="#2a3440" font-weight="800" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ESP32</text>
-<text x="840" y="266" font-size="15" fill="#2a3440" font-weight="600" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">WROOM-32</text>
-<text x="840" y="350" font-size="22" fill="#e8f4ff" font-weight="700" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ESP32 DevKit</text>
-<text x="840" y="376" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">nối theo TÊN chân in trên mạch</text>
+<text x="840" y="240" font-size="26" fill="#2a3440" font-weight="800" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ESP32-S3</text>
+<text x="840" y="266" font-size="15" fill="#2a3440" font-weight="600" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">N16R8</text>
+<text x="840" y="350" font-size="22" fill="#e8f4ff" font-weight="700" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">ESP32-S3 DevKit</text>
+<text x="840" y="376" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">nối theo SỐ in cạnh chân trên mạch</text>
 <text x="840" y="397" font-size="14" fill="#8aa4bf" font-weight="400" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">(vị trí chân tuỳ loại mạch)</text>
 <rect x="810" y="740" width="60" height="40" rx="5" fill="#c3ccd6" stroke="#7d8996"/>
-<text x="840" y="725" font-size="15" fill="#e8f4ff" font-weight="600" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">USB ← pin dự phòng 5V</text>
+<text x="840" y="725" font-size="15" fill="#e8f4ff" font-weight="600" text-anchor="middle" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">USB-C ← pin dự phòng 5V</text>
 <polyline points="50,900 1660,900" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round"/>
 <polyline points="50,900 1660,900" fill="none" stroke="#ffb347" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="50,950 1660,950" fill="none" stroke="#0b1626" stroke-width="11" stroke-linejoin="round"/>
@@ -100,21 +100,21 @@
 <rect x="1291" y="766" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
 <text x="1318" y="781" font-size="18" fill="#9aa8b8" font-weight="700" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">−</text>
 <rect x="651" y="411" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
-<text x="680" y="425" font-size="15" fill="#00e57a" font-weight="700" text-anchor="start" style="font-family:Consolas,'Space Mono',monospace;">D32</text>
+<text x="680" y="425" font-size="15" fill="#00e57a" font-weight="700" text-anchor="start" style="font-family:Consolas,'Space Mono',monospace;">6</text>
 <rect x="651" y="461" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
-<text x="680" y="475" font-size="15" fill="#b78cff" font-weight="700" text-anchor="start" style="font-family:Consolas,'Space Mono',monospace;">D33</text>
+<text x="680" y="475" font-size="15" fill="#b78cff" font-weight="700" text-anchor="start" style="font-family:Consolas,'Space Mono',monospace;">7</text>
 <rect x="1011" y="391" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
-<text x="1000" y="405" font-size="15" fill="#00d8ff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">D5</text>
+<text x="1000" y="405" font-size="15" fill="#00d8ff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">5</text>
 <rect x="1011" y="441" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
-<text x="1000" y="455" font-size="15" fill="#4d8dff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">D18</text>
+<text x="1000" y="455" font-size="15" fill="#4d8dff" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">18</text>
 <rect x="1011" y="511" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
-<text x="1000" y="525" font-size="15" fill="#ff5fc8" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">D19</text>
+<text x="1000" y="525" font-size="15" fill="#ff5fc8" font-weight="700" text-anchor="end" style="font-family:Consolas,'Space Mono',monospace;">16</text>
 <rect x="751" y="771" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
 <text x="760" y="762" font-size="15" fill="#ffb347" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Space Mono',monospace;">3V3</text>
 <rect x="911" y="771" width="18" height="18" rx="3" fill="#d7b33a" stroke="#7a6418"/>
 <text x="920" y="762" font-size="15" fill="#9aa8b8" font-weight="700" text-anchor="middle" style="font-family:Consolas,'Space Mono',monospace;">GND</text>
 <rect x="1180" y="355" width="0" height="0"/>
 <text x="40" y="1000" font-size="15" fill="#ff8fa3" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">⚠ HC-SR04 bản thường cần 5V, cấp 3,3V có thể đo sai → dùng HC-SR04P (chạy 3–5,5V). Nếu vẫn dùng HC-SR04 5V: VCC → VIN và ECHO phải qua cầu chia áp 1kΩ/2kΩ.</text>
-<text x="40" y="1028" font-size="15" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR dùng trở kéo lên bên trong ESP32 (GPIO 32/33) nên không cần trở 10kΩ · Buzzer thụ động: + → GPIO 19 · ESP32 chỉ bắt WiFi 2,4 GHz</text>
-<text x="40" y="1056" font-size="15" fill="#e8f4ff" font-weight="600" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">Tóm tắt: IR trái OUT → GPIO 32 · IR phải OUT → GPIO 33 · TRIG → GPIO 5 · ECHO → GPIO 18 · Buzzer + → GPIO 19 · Mọi VCC → 3V3 · Mọi GND → GND</text>
+<text x="40" y="1028" font-size="15" fill="#8aa4bf" font-weight="400" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">IR dùng trở kéo lên bên trong (không cần trở 10kΩ) · KHÔNG dùng chân 19/20 (USB), 35/36/37 (PSRAM), 0/3/45/46 (khởi động) · chỉ bắt WiFi 2,4 GHz</text>
+<text x="40" y="1056" font-size="15" fill="#e8f4ff" font-weight="600" text-anchor="start" style="font-family:'Segoe UI',Roboto,Arial,sans-serif;">Tóm tắt: IR trái OUT → GPIO 6 · IR phải OUT → GPIO 7 · TRIG → GPIO 5 · ECHO → GPIO 18 · Buzzer + → GPIO 16 · Mọi VCC → 3V3 · Mọi GND → GND</text>
 </svg>

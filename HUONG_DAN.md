@@ -102,21 +102,25 @@ Kiểm tra web còn sống: mở `https://postureguard-fnyi.onrender.com/api/hea
 
 ### 5.1 Đấu dây
 
-Sơ đồ: `docs/so_do_noi_day_esp32.png`. Tất cả lấy nguồn **3,3V từ chân 3V3**, không cần điện trở nào.
+Sơ đồ: `docs/so_do_noi_day_esp32.png` (mạch **ESP32-S3 N16R8**, 2 cổng USB-C). Tất cả lấy nguồn **3,3V từ chân
+3V3**, không cần điện trở nào.
 
 | Linh kiện | Chân ESP32 | Ghi chú |
 |---|---|---|
 | HC-SR04 VCC / GND | 3V3 / GND | nên dùng **HC-SR04P** (chạy 3–5,5V) |
 | HC-SR04 TRIG | GPIO 5 | nối thẳng |
 | HC-SR04 ECHO | GPIO 18 | nối thẳng (nguồn 3,3V nên ECHO ra 3,3V) |
-| IR trái OUT | GPIO 32 | trở kéo lên bên trong ESP32 |
-| IR phải OUT | GPIO 33 | trở kéo lên bên trong ESP32 |
+| IR trái OUT | GPIO 6 | trở kéo lên bên trong ESP32 |
+| IR phải OUT | GPIO 7 | trở kéo lên bên trong ESP32 |
 | IR VCC / GND | 3V3 / GND | |
-| Buzzer + / − | GPIO 19 / GND | |
+| Buzzer + / − | GPIO 16 / GND | |
 
 > ⚠️ HC-SR04 bản thường cần 5V; cấp 3,3V có thể đo sai hoặc luôn báo "không có người". Gặp vậy thì đổi sang
 > HC-SR04P, hoặc cấp HC-SR04 từ chân VIN (5V) **và** thêm cầu chia áp ECHO →1kΩ→ GPIO18 →2kΩ→ GND.
 > Không bao giờ nối ECHO của HC-SR04 chạy 5V thẳng vào ESP32.
+>
+> ESP32-S3 **không** dùng GPIO 19/20 (USB), 35/36/37 (PSRAM của bản R8), 0/3/45/46 (chân khởi động).
+> Mạch ESP32 thường (WROOM-32): IR → GPIO 32/33, buzzer → GPIO 19; firmware tự chọn theo board lúc nạp.
 
 ### 5.1b Nạp bản MQTT (Arduino IDE — thay cho ESPHome ở mục 5.2–5.4)
 
@@ -131,7 +135,7 @@ ESP32 gửi số liệu lên một **broker MQTT** miễn phí; server Render ng
    (Nick O'Leary) và **ArduinoJson** (Benoit Blanchon, ≥ 7).
 4. Trong `esp32_mqtt/`, copy `secrets.h.example` thành **`secrets.h`** rồi điền WiFi, `DEVICE_TOKEN` (giống Render)
    và 4 dòng broker. Mở `esp32_mqtt.ino`, sửa `DEVICE_ID` = tên máy trên web nếu khác `pg-demo-s5suc`.
-5. Board **ESP32 Dev Module**, chọn cổng COM → **Upload** (báo `Connecting…` thì giữ nút BOOT).
+5. Board **ESP32S3 Dev Module** (mạch ESP32 thường: **ESP32 Dev Module**), chọn cổng COM → **Upload** (báo `Connecting…` thì giữ nút BOOT).
 6. *Serial Monitor* 115200: đúng thì thấy `[MQTT] Da ket noi` rồi các dòng
    `[MQTT] CHUAN | 21.4cm | 100% | IR 00`. Web hiện cảm biến **ESP32-MQTT**.
 

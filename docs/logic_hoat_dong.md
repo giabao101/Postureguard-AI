@@ -38,7 +38,7 @@ Hai chế độ **tách rời**: mỗi lúc chỉ một bên canh tư thế.
 ## 1. Tầng mạch cảm biến (chạy độc lập, kể cả khi mất mạng)
 
 **Phần cứng:** HC-SR04 (khoảng cách ngực/mặt – bàn), 2 cảm biến IR (trái / phải), buzzer, LED.
-ESP32 dùng TRIG GPIO5, ECHO GPIO18, IR GPIO32/33 (trở kéo lên bên trong), buzzer GPIO19; tất cả lấy nguồn 3,3V.
+ESP32-S3 dùng TRIG GPIO5, ECHO GPIO18, IR GPIO6/7 (trở kéo lên bên trong), buzzer GPIO16 (ESP32 thường: IR 32/33, buzzer 19); tất cả lấy nguồn 3,3V.
 Arduino Uno dùng TRIG A0, ECHO A1, IR A4/A5, buzzer D9, LED D13.
 
 **Chu kỳ:** ESP32 chấm 5 lần/giây; Arduino khoảng 5 lần/giây. Khoảng cách lấy trung vị / trung bình 3 lần đo;

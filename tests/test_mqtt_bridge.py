@@ -196,9 +196,14 @@ class TestFirmwareKhopServer(unittest.TestCase):
             self.assertIn(f'doc["{key}"]', self.ino)
 
     def test_chan_theo_so_do(self):
-        pins = dict(re.findall(r"#define (\w+_PIN)\s+(\d+)", self.ino))
-        self.assertEqual(pins, {"TRIG_PIN": "5", "ECHO_PIN": "18", "IR_LEFT_PIN": "32",
-                                "IR_RIGHT_PIN": "33", "BUZZER_PIN": "19"})
+        s3, classic = self.ino.split("#if CONFIG_IDF_TARGET_ESP32S3", 1)[1].split("#endif", 1)[0].split("#else", 1)
+        pins = lambda block: dict(re.findall(r"#define (\w+_PIN)\s+(\d+)", block))
+        self.assertEqual(pins(s3), {"TRIG_PIN": "5", "ECHO_PIN": "18", "IR_LEFT_PIN": "6",       # ESP32-S3 N16R8
+                                    "IR_RIGHT_PIN": "7", "BUZZER_PIN": "16"})
+        self.assertEqual(pins(classic), {"TRIG_PIN": "5", "ECHO_PIN": "18", "IR_LEFT_PIN": "32",
+                                         "IR_RIGHT_PIN": "33", "BUZZER_PIN": "19"})
+        for bad in ("19", "20", "35", "36", "37", "0", "3", "45", "46"):              # USB, PSRAM, chân khởi động
+            self.assertNotIn(bad, pins(s3).values())
 
     def test_bang_cham_diem(self):
         got = dict((st, int(sc)) for st, sc in re.findall(r'st = "(\w+)";\s+sc = (\d+);', self.ino))
