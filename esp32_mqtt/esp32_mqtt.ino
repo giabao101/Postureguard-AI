@@ -4,7 +4,10 @@
 //  Đọc HC-SR04 + 2 cảm biến IR, tự chấm tư thế, tự nhắc bằng buzzer — KHÔNG cần camera, KHÔNG cần mạng.
 //  Ngồi sai liên tục: < 5 s chỉ theo dõi · 5 s tít ngắn (cần chú ý) · 15 s bíp cảnh báo, vẫn sai thì
 //  30 s bíp lại · ngồi đúng lại là đếm về 0.
-//  Có WiFi thì gửi thêm số liệu qua MQTT để xem trên web và vào báo cáo tuần (mqtt_bridge.py).
+//  Có WiFi thì gửi thêm số liệu lên web để xem trực tiếp và vào báo cáo (chọn kiểu gửi ở NET_MODE):
+//    NET_HTTPS (mặc định) — gửi thẳng tới <SERVER_URL>/api/sensor, chỉ cần WiFi + DEVICE_TOKEN
+//    NET_MQTT             — qua broker MQTT (HiveMQ…, mqtt_bridge.py), cần thêm tài khoản broker
+//    NET_OFF              — không bật WiFi: ESP32 tự đo, tự bíp, tốn pin ít nhất, web không có số liệu
 //  Web chuyển sang chế độ 2 (camera) → ESP32 im lặng, ngừng đo.
 //
 //  Nguồn: pin dự phòng 5V cắm cổng USB của ESP32. Tiết kiệm điện (POWER_SAVE 1): CPU 80 MHz, WiFi ngủ
@@ -22,6 +25,10 @@
 //    Mạch ESP32 thường (WROOM-32): IR → GPIO 32/33, buzzer → GPIO 19 (tự chọn theo board khi biên dịch).
 //    HC-SR04 bản thường cần 5V, ở 3,3V có thể đo sai → nên dùng HC-SR04P (chạy 3–5,5V).
 //
+//  HTTPS: POST <SERVER_URL>/api/sensor, header X-Device-Token + X-Device-Id,
+//         thân {"status","score","distance_cm","ir_left","ir_right","buzzer"}
+//         trả về {"ok","mode":"auto"|"manual","buzz","reset"} (cùng ý nghĩa với 2 chủ đề nhận bên dưới)
+//
 //  Chủ đề MQTT (<id> = DEVICE_ID):
 //    gửi   postureguard/<id>/sensor  {"token","status","score","distance_cm","ir_left","ir_right","buzzer"}
 //    gửi   postureguard/<id>/online  "1" / "0" (Last Will khi mất điện, mất mạng)
@@ -30,18 +37,36 @@
 //                                    {"reset":true} → xoá cờ đã bíp
 //
 //  Arduino IDE: Board "ESP32S3 Dev Module" (mạch ESP32 thường: "ESP32 Dev Module"), core esp32 ≥ 3.0.
-//  Thư viện (Library Manager): PubSubClient (Nick O'Leary) ≥ 2.8, ArduinoJson (Benoit Blanchon) ≥ 7.
+//  Thư viện (Library Manager): ArduinoJson (Benoit Blanchon) ≥ 7; thêm PubSubClient (Nick O'Leary) ≥ 2.8
+//  nếu dùng NET_MQTT.
 //  Bí mật nằm trong secrets.h — copy secrets.h.example → secrets.h rồi điền (đã bị .gitignore chặn).
 //  ESP32 chỉ bắt WiFi 2,4 GHz.
 // ==============================================================================
 
+// ── Kiểu gửi số liệu lên web ──────────────────────────────────────────────────
+#define NET_OFF    0
+#define NET_HTTPS  1
+#define NET_MQTT   2
+#define NET_MODE   NET_HTTPS
+
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <PubSubClient.h>
 #include <ArduinoJson.h>
+#if NET_MODE == NET_HTTPS
+  #include <HTTPClient.h>
+#elif NET_MODE == NET_MQTT
+  #include <PubSubClient.h>
+#endif
 
 // ── CẤU HÌNH ──────────────────────────────────────────────────────────────────
 #include "secrets.h"
+
+// Địa chỉ web trên Render (không phải bí mật). Đổi trong secrets.h bằng SECRET_SERVER_URL nếu cần.
+#ifdef SECRET_SERVER_URL
+const char* SERVER_URL = SECRET_SERVER_URL;
+#else
+const char* SERVER_URL = "https://postureguard-rnfj.onrender.com";
+#endif
 
 // Mã máy trên web (chữ thường, không dấu cách) — giống bản ESPHome cũ
 const char* DEVICE_ID    = "pg-demo-s5suc";
@@ -106,7 +131,7 @@ bool attentionBeeped = false;
 bool buzzerBeeped = false;           // đợt sai này đã bíp cảnh báo
 unsigned long badSince = 0, lastAlert = 0;
 unsigned long lastAnalyze = 0, lastSend = 0, lastWifiTry = 0, lastMqttTry = 0, lastButton = 0;
-unsigned long wifiRetryMs = RETRY_MIN_MS, mqttRetryMs = RETRY_MIN_MS;
+unsigned long wifiRetryMs = RETRY_MIN_MS, mqttRetryMs = RETRY_MIN_MS, httpRetryMs = 0;
 bool wifiTrying = false;
 
 const char* postureStatus = "KHOI_DONG";
@@ -119,8 +144,18 @@ bool sentMode = false;
 
 char topicSensor[96], topicOnline[96], topicMode[96], topicCmd[96];
 
+#if NET_MODE == NET_MQTT
 WiFiClientSecure net;
 PubSubClient mqtt(net);
+#elif NET_MODE == NET_HTTPS
+// Gửi HTTPS chạy ở tác vụ riêng: bắt tay TLS / Render đang ngủ dậy mất vài giây → vòng lặp chính
+// vẫn đo + bíp đúng giờ. Hai hàng đợi 1 chỗ: tin mới nhất đi lên, lệnh mới nhất đi về.
+// status trỏ tới chuỗi hằng ("CHUAN"…) nên chuyển qua lại giữa hai tác vụ vẫn an toàn
+struct Outgoing { char body[256]; const char* status; float dist; bool manual; };
+struct Reply    { int8_t mode; bool buzz; bool reset; bool ok; const char* status; float dist; bool manual; };
+QueueHandle_t outQ, replyQ;
+volatile bool httpBusy = false;
+#endif
 
 // ── Buzzer ────────────────────────────────────────────────────────────────────
 void beep(int freq, int ms) {
@@ -238,15 +273,20 @@ void checkButton() {
   }
 }
 
-// ── MQTT: nhận lệnh từ server ─────────────────────────────────────────────────
+// ── Nhận lệnh từ server ───────────────────────────────────────────────────────
+void applyServerMode(bool manual) {
+  // Server chỉ được đổi chế độ khi chính nó đổi (tin cũ gửi lại / mỗi lần trả lời HTTPS đều kèm mode)
+  // → không đè lên nút BOOT vừa bấm
+  if (serverMode != (int)manual) {
+    serverMode = manual;
+    setManual(manual);
+  }
+}
+
+#if NET_MODE == NET_MQTT
 void onMessage(char* topic, byte* payload, unsigned int len) {
   if (strcmp(topic, topicMode) == 0) {
-    bool manual = len >= 6 && strncmp((const char*)payload, "manual", 6) == 0;
-    // Tin retain cũ gửi lại khi nối lại mạng → bỏ qua, không đè lên nút BOOT vừa bấm
-    if (serverMode != (int)manual) {
-      serverMode = manual;
-      setManual(manual);
-    }
+    applyServerMode(len >= 6 && strncmp((const char*)payload, "manual", 6) == 0);
     return;
   }
   if (strcmp(topic, topicCmd) == 0) {
@@ -256,6 +296,7 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
     if (doc["reset"] | false) resetBadRun();
   }
 }
+#endif
 
 // ── Kết nối ───────────────────────────────────────────────────────────────────
 void ensureWifi() {
@@ -291,6 +332,7 @@ void ensureWifi() {
   WiFi.begin(SECRET_WIFI_SSID, SECRET_WIFI_PASSWORD);   // không chặn: vòng lặp vẫn chấm + bíp
 }
 
+#if NET_MODE == NET_MQTT
 void ensureMqtt() {
   if (WiFi.status() != WL_CONNECTED) return;
   if (mqtt.connected()) {
@@ -314,6 +356,7 @@ void ensureMqtt() {
   }
   lastMqttTry = millis();
 }
+#endif
 
 // Có gì mới để gửi không: đổi trạng thái / chế độ, hoặc khoảng cách lệch đáng kể
 bool sensorChanged() {
@@ -321,22 +364,103 @@ bool sensorChanged() {
       || fabsf(lastDist - sentDist) >= SEND_DIST_STEP_CM;
 }
 
+#if NET_MODE == NET_HTTPS
+// Tác vụ gửi: chờ tin trong outQ → POST → đẩy câu trả lời vào replyQ
+void httpTask(void*) {
+  String url = String(SERVER_URL) + "/api/sensor";
+  WiFiClientSecure tls;
+#ifdef SECRET_SERVER_CA_CERT
+  tls.setCACert(SECRET_SERVER_CA_CERT);   // kiểm tra chứng chỉ web
+#else
+  tls.setInsecure();                      // vẫn mã hoá TLS, nhưng không xác minh web
+#endif
+  HTTPClient http;
+  http.setReuse(true);                    // giữ kết nối → khỏi bắt tay TLS mỗi lần gửi
+  http.setTimeout(20000);                 // Render miễn phí ngủ dậy mất ~30–50 s: hết giờ thì lần sau thử lại
+  http.setConnectTimeout(15000);
+  Outgoing out;
+  for (;;) {
+    if (xQueueReceive(outQ, &out, portMAX_DELAY) != pdTRUE) continue;
+    httpBusy = true;
+    Reply rep = { -1, false, false, false, out.status, out.dist, out.manual };
+    if (WiFi.status() == WL_CONNECTED && http.begin(tls, url)) {
+      http.addHeader("Content-Type", "application/json");
+      http.addHeader("X-Device-Token", SECRET_DEVICE_TOKEN);
+      http.addHeader("X-Device-Id", DEVICE_ID);
+      int code = http.POST((uint8_t*)out.body, strlen(out.body));
+      if (code == 200) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, http.getString())) {
+          rep.ok = true;
+          const char* m = doc["mode"] | "";
+          rep.mode = strcmp(m, "manual") == 0 ? 1 : strcmp(m, "auto") == 0 ? 0 : -1;
+          rep.buzz = doc["buzz"] | false;
+          rep.reset = doc["reset"] | false;
+        }
+      } else {
+        // <0: không nối được (mạng / web đang ngủ dậy) · 401: sai DEVICE_TOKEN · 503: web chưa cài DEVICE_TOKEN
+        Serial.printf("[HTTPS] Loi %d\n", code);
+        http.end();                       // bỏ kết nối hỏng, lần sau mở lại
+      }
+    }
+    xQueueOverwrite(replyQ, &rep);
+    httpBusy = false;
+  }
+}
+
+// Vòng lặp chính: nhận câu trả lời (không chờ)
+void pollReply() {
+  Reply rep;
+  if (xQueueReceive(replyQ, &rep, 0) != pdTRUE) return;
+  if (!rep.ok) {
+    httpRetryMs = min(max(httpRetryMs * 2, (unsigned long)5000), (unsigned long)60000);  // 5 s, 10 s … 60 s
+    return;
+  }
+  httpRetryMs = 0;
+  sentStatus = rep.status; sentDist = rep.dist; sentMode = rep.manual;
+  Serial.printf("[HTTPS] %s | %.1fcm | %d%% | IR %d%d\n", postureStatus, lastDist, postureScore, lastIrL, lastIrR);
+  if (rep.mode >= 0) applyServerMode(rep.mode == 1);
+  if (rep.buzz) beep(2000, 180);          // AI vừa cảnh báo
+  if (rep.reset) resetBadRun();
+}
+#endif
+
 void sendSensor() {
+#if NET_MODE == NET_OFF
+  return;
+#else
+#if NET_MODE == NET_MQTT
   if (!mqtt.connected()) return;
+#else
+  if (WiFi.status() != WL_CONNECTED || httpBusy) return;
+#endif
   JsonDocument doc;
-  doc["token"] = SECRET_DEVICE_TOKEN;
+#if NET_MODE == NET_MQTT
+  doc["token"] = SECRET_DEVICE_TOKEN;     // MQTT không có header → token nằm trong tin
+#endif
   doc["status"] = postureStatus;
   doc["score"] = postureScore;
   doc["distance_cm"] = roundf(lastDist * 10.0f) / 10.0f;
   doc["ir_left"] = lastIrL ? 1 : 0;
   doc["ir_right"] = lastIrR ? 1 : 0;
   doc["buzzer"] = buzzerBeeped ? 1 : 0;
+#if NET_MODE == NET_MQTT
   char buf[256];
   size_t n = serializeJson(doc, buf, sizeof(buf));
   if (mqtt.publish(topicSensor, (const uint8_t*)buf, n, false)) {
     sentStatus = postureStatus; sentDist = lastDist; sentMode = manualMode;
     Serial.printf("[MQTT] %s | %.1fcm | %d%% | IR %d%d\n", postureStatus, lastDist, postureScore, lastIrL, lastIrR);
   }
+#else
+  Outgoing out;
+  serializeJson(doc, out.body, sizeof(out.body));
+  out.status = postureStatus;
+  out.dist = lastDist;
+  out.manual = manualMode;
+  httpBusy = true;
+  xQueueOverwrite(outQ, &out);
+#endif
+#endif
 }
 
 // ── setup / loop ──────────────────────────────────────────────────────────────
@@ -363,6 +487,7 @@ void setup() {
   snprintf(topicMode,   sizeof(topicMode),   "%s/%s/mode",   TOPIC_PREFIX, DEVICE_ID);
   snprintf(topicCmd,    sizeof(topicCmd),    "%s/%s/cmd",    TOPIC_PREFIX, DEVICE_ID);
 
+#if NET_MODE == NET_MQTT
 #ifdef SECRET_MQTT_CA_CERT
   net.setCACert(SECRET_MQTT_CA_CERT);   // kiểm tra chứng chỉ broker
 #else
@@ -372,17 +497,38 @@ void setup() {
   mqtt.setCallback(onMessage);
   mqtt.setBufferSize(512);
   mqtt.setKeepAlive(30);
+#elif NET_MODE == NET_HTTPS
+  outQ = xQueueCreate(1, sizeof(Outgoing));
+  replyQ = xQueueCreate(1, sizeof(Reply));
+  xTaskCreate(httpTask, "pg-https", 12288, nullptr, 1, nullptr);
+#endif
 
   Serial.println("\n=== PostureGuard ESP32 - che do phan cung ===");
   tone(BUZZER_PIN, 2000, 100);          // bíp khởi động
+#if NET_MODE == NET_OFF
+  WiFi.mode(WIFI_OFF);                  // không gửi gì → tắt hẳn sóng cho đỡ tốn pin
+  Serial.println("[Mang] Tat - ESP32 tu do va tu bip");
+#else
+#if NET_MODE == NET_HTTPS
+  Serial.printf("[Mang] Gui HTTPS len %s\n", SERVER_URL);
+#else
+  Serial.printf("[Mang] Gui MQTT qua %s\n", SECRET_MQTT_HOST);
+#endif
   ensureWifi();
+#endif
 }
 
 void loop() {
   checkButton();
+#if NET_MODE != NET_OFF
   ensureWifi();
+#endif
+#if NET_MODE == NET_MQTT
   ensureMqtt();
   mqtt.loop();
+#elif NET_MODE == NET_HTTPS
+  pollReply();
+#endif
 
   unsigned long now = millis();
   bool empty = strcmp(postureStatus, "KHONG_NGUOI") == 0;
@@ -391,7 +537,8 @@ void loop() {
     analyzeTick();
   }
   unsigned long sinceSend = now - lastSend;
-  if (sinceSend >= SEND_IDLE_MS || (sinceSend >= SEND_MIN_MS && sensorChanged())) {
+  bool due = sinceSend >= SEND_IDLE_MS || (sinceSend >= SEND_MIN_MS && sensorChanged());
+  if (due && sinceSend >= httpRetryMs) {               // HTTPS lỗi → giãn dần, không gửi dồn
     lastSend = now;
     sendSensor();
   }

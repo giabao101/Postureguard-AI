@@ -52,9 +52,9 @@ esp32_ai/
 │   ├── js/wake.js               (không còn nạp trên dashboard) mic rảnh tay "Xin chào" cũ
 │   └── standby.jpg              Ảnh "CAMERA STANDBY" khi chưa có video
 │
-├── 📶  esp32_mqtt/  — ESP32 GỬI QUA MQTT (Arduino IDE, cách đang dùng) ───────────
-│   ├── esp32_mqtt.ino           Đọc HC-SR04 + 2 IR, bíp buzzer, tiết kiệm pin, gửi broker MQTT, nhận chế độ/lệnh bíp
-│   ├── secrets.h.example        Mẫu file bí mật (WiFi, DEVICE_TOKEN, broker MQTT)
+├── 📶  esp32_mqtt/  — FIRMWARE ESP32 (Arduino IDE, cách đang dùng) ───────────────
+│   ├── esp32_mqtt.ino           Đọc HC-SR04 + 2 IR, bíp buzzer, tiết kiệm pin, gửi HTTPS thẳng /api/sensor (hoặc MQTT), nhận chế độ/lệnh bíp
+│   ├── secrets.h.example        Mẫu file bí mật (WiFi, DEVICE_TOKEN, địa chỉ web; broker MQTT nếu dùng)
 │   └── secrets.h                (tự tạo, KHÔNG lên GitHub)
 ├── mqtt_bridge.py               Server nghe broker MQTT → cùng đường với POST /api/sensor
 │
@@ -111,5 +111,5 @@ esp32_ai/
  Điện thoại khách (quét QR) ◄── ảnh video (chỉ khi có người xem) ◄────────────────────┘
 
  Chế độ 1 · Phần cứng
- ESP32 (HC-SR04 + IR + buzzer, pin dự phòng) ──► tự chấm, tự bíp ──► (có mạng) MQTT ──► Render ──► web
+ ESP32 (HC-SR04 + IR + buzzer, pin dự phòng) ──► tự chấm, tự bíp ──► (có mạng) HTTPS ──► Render ──► web
 ```

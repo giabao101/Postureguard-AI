@@ -64,8 +64,15 @@ bíp lại mỗi **30 giây**. Ngồi đúng lại → đếm từ 0. Nút **BOO
 **Pin dự phòng (`POWER_SAVE 1`):** CPU 80 MHz, WiFi ngủ giữa các gói; đo mỗi 500 ms (không có người: 1 giây);
 chỉ gửi khi trạng thái đổi, không đổi thì 4 giây một tin; mất WiFi thì tắt sóng giữa các lần thử (15 giây → 2 phút).
 
-**Gửi dữ liệu:**
-- ESP32 (MQTT, `esp32_mqtt/esp32_mqtt.ino`) → broker MQTT, chủ đề `postureguard/<mã máy>/sensor`,
+**Gửi dữ liệu** (`esp32_mqtt/esp32_mqtt.ino`, chọn bằng `NET_MODE`):
+- `NET_HTTPS` (mặc định, không cần broker) → `POST <SERVER_URL>/api/sensor`, header `X-Device-Token`
+  (= `DEVICE_TOKEN`) + `X-Device-Id`, thân `status, score, distance_cm, ir_left, ir_right, buzzer`.
+  Server trả `{"ok","mode","buzz","reset"}`: `mode` chỉ được áp khi server đổi chế độ (không đè nút BOOT),
+  `buzz` → bíp 2000 Hz/180 ms, `reset` → xoá cờ đã bíp. Gửi chạy ở tác vụ FreeRTOS riêng, giữ kết nối TLS,
+  nên vòng đo + bíp không bị chặn. Lỗi (mạng, Render đang ngủ dậy, 401 sai token, 503 web thiếu
+  `DEVICE_TOKEN`) → giãn lần gửi 5 → 10 → … 60 giây, gửi được là về nhịp thường.
+- `NET_OFF` → không bật WiFi: ESP32 chỉ tự chấm + bíp, web không có số liệu chế độ 1.
+- `NET_MQTT` → broker MQTT, chủ đề `postureguard/<mã máy>/sensor`,
   JSON giống `/api/sensor` + `token` (= `DEVICE_TOKEN`). Server (`mqtt_bridge.py`) nghe broker, đưa vào
   cùng đường với `/api/sensor`, rồi gửi lại `postureguard/<mã máy>/mode` (`auto`/`manual`, retain, chỉ khi
   đổi) và `postureguard/<mã máy>/cmd` (`{"buzz":true}` / `{"reset":true}`, chỉ khi có lệnh).

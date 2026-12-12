@@ -210,6 +210,20 @@ class TestFirmwareKhopServer(unittest.TestCase):
         self.assertEqual(got, {"KHONG_NGUOI": 100, "VAT_CAN": 20, "NGHIENG_TRAI": 40, "NGHIENG_PHAI": 40,
                                "CUI_GAP": 30, "NGOI_XA": 45, "CHUAN": 100, "BINH_THUONG": 80})
 
+    def test_mac_dinh_gui_https(self):
+        """Không cần broker: mặc định gửi thẳng /api/sensor, đúng header mà device_auth đọc."""
+        self.assertRegex(self.ino, r"#define NET_MODE\s+NET_HTTPS")
+        self.assertIn('"/api/sensor"', self.ino)
+        self.assertIn('"X-Device-Token", SECRET_DEVICE_TOKEN', self.ino)
+        self.assertIn('"X-Device-Id", DEVICE_ID', self.ino)
+        for key in ("mode", "buzz", "reset"):               # câu trả lời của _ingest_sensor
+            self.assertIn(f'doc["{key}"]', self.ino)
+        self.assertIn('strcmp(m, "manual")', self.ino)
+        self.assertIn("http.setReuse(true)", self.ino)
+        # HiveMQ chỉ cần khi chọn NET_MQTT → bản HTTPS không đòi SECRET_MQTT_*
+        https_setup = self.ino.split("#elif NET_MODE == NET_HTTPS\n  outQ", 1)[1].split("void loop()", 1)[0]
+        self.assertNotIn("SECRET_MQTT", https_setup.split("#else", 1)[0])
+
     def test_khong_co_bi_mat_trong_firmware(self):
         self.assertIn('#include "secrets.h"', self.ino)
         self.assertNotRegex(self.ino, r'#define SECRET_\w+\s+"')
