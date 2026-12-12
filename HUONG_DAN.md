@@ -140,7 +140,7 @@ Mặc định ESP32 gửi **thẳng lên web qua HTTPS** (`NET_MODE NET_HTTPS`) 
 
 | Lỗi trên Serial | Cách sửa |
 |---|---|
-| `[WiFi] Chua noi duoc` | Sai tên/mật khẩu WiFi, hoặc WiFi 5 GHz (ESP32 chỉ bắt 2,4 GHz) |
+| `[WiFi] Chua noi duoc` | Xem `ma` và danh sách mạng in ngay dưới: **ma 1** / không có dòng `=>` → sai tên hoặc WiFi 5 GHz (điểm phát điện thoại: chọn 2,4 GHz / *Mở rộng khả năng tương thích*); **ma 4** hoặc **6** → sai mật khẩu |
 | `[HTTPS] Loi -1` / `-11` | Web đang ngủ (Render miễn phí), chờ ~1 phút sẽ tự được; hoặc sai `SECRET_SERVER_URL` |
 | `[HTTPS] Loi 401` | `DEVICE_TOKEN` trong `secrets.h` khác Render |
 | `[HTTPS] Loi 503` | Render chưa có biến `DEVICE_TOKEN` (bước 1) |

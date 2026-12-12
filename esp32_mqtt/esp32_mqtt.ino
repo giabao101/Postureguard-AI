@@ -307,10 +307,26 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
 #endif
 
 // ── Kết nối ───────────────────────────────────────────────────────────────────
+int wifiFails = 0;
+
+// In các WiFi ESP32 bắt được (chỉ 2,4 GHz). Không thấy tên mình → điểm phát đang ở 5 GHz hoặc quá xa.
+void listNetworks() {
+  WiFi.disconnect(false);
+  int n = WiFi.scanNetworks();
+  Serial.printf("[WiFi] Thay %d mang 2,4 GHz:\n", n < 0 ? 0 : n);
+  for (int i = 0; i < n && i < 12; i++) {
+    bool same = WiFi.SSID(i) == SECRET_WIFI_SSID;
+    Serial.printf("   %s '%s'  %d dBm\n", same ? "=>" : "  ", WiFi.SSID(i).c_str(), WiFi.RSSI(i));
+  }
+  WiFi.scanDelete();
+}
+
 void ensureWifi() {
   unsigned long now = millis();
   if (WiFi.status() == WL_CONNECTED) {
+    if (wifiTrying) Serial.printf("[WiFi] Da noi '%s', IP %s\n", SECRET_WIFI_SSID, WiFi.localIP().toString().c_str());
     wifiTrying = false;
+    wifiFails = 0;
     wifiRetryMs = RETRY_MIN_MS;
     return;
   }
@@ -318,11 +334,18 @@ void ensureWifi() {
     if (now - lastWifiTry < WIFI_TRY_MS) return;
     wifiTrying = false;                                 // không nối được → tắt sóng, chờ lâu dần cho đỡ tốn pin
     lastWifiTry = now;
+    wl_status_t st = WiFi.status();
+    const char* why = st == WL_NO_SSID_AVAIL  ? "khong thay WiFi nay: sai ten, WiFi 5 GHz, hoac qua xa"
+                    : st == WL_CONNECT_FAILED ? "sai mat khau"
+                    : st == WL_DISCONNECTED   ? "WiFi tu choi - thuong la sai mat khau"
+                    :                           "het gio cho";
+    Serial.printf("[WiFi] Chua noi duoc '%s' (ma %d: %s), thu lai sau %lu s\n",
+                  SECRET_WIFI_SSID, (int)st, why, wifiRetryMs / 1000);
+    if (wifiFails++ < 3) listNetworks();               // 3 lần đầu: in các WiFi 2,4 GHz nhìn thấy để đối chiếu tên
 #if POWER_SAVE
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
 #endif
-    Serial.printf("[WiFi] Chua noi duoc, thu lai sau %lu s\n", wifiRetryMs / 1000);
     return;
   }
   if (lastWifiTry != 0) {
