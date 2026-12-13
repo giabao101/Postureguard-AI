@@ -1204,7 +1204,10 @@ def service_worker():
 # ── ỨNG DỤNG ANDROID (APK, Trusted Web Activity): Android xác minh app ↔ trang qua dấu vân tay chứng chỉ ký.
 # Dấu vân tay là thông tin CÔNG KHAI (không phải bí mật). Thêm dấu khác qua biến môi trường, cách nhau dấu phẩy.
 ANDROID_PACKAGE = "com.postureguard.ai"
-ANDROID_CERT_SHA256 = ["C6:11:98:C3:0E:6A:AC:1D:EA:25:F5:8A:B7:51:E3:2E:54:01:FD:32:73:29:9E:63:FB:C7:62:7E:B8:3B:F5:0D"]
+ANDROID_CERT_SHA256 = [
+    "C6:11:98:C3:0E:6A:AC:1D:EA:25:F5:8A:B7:51:E3:2E:54:01:FD:32:73:29:9E:63:FB:C7:62:7E:B8:3B:F5:0D",  # khoá chính
+    "14:D5:37:D4:F0:E3:D7:A8:11:66:85:91:B6:FF:61:E5:07:09:20:A2:46:9B:86:6B:7C:FF:29:05:C6:AE:B8:FD",  # khoá tạm của v1.0.0
+]
 ANDROID_CERT_SHA256 += [s.strip().upper() for s in os.getenv("ANDROID_CERT_SHA256", "").split(",") if s.strip()]
 
 
