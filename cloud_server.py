@@ -1229,6 +1229,8 @@ def health():
         sensors = sum(d.sensor_fresh(now) for d in devices.values())
     return {"status": "ok", "edge_online": online > 0, "sensor_online": sensors > 0,
             "devices_online": online, "mqtt_connected": bool(mqtt and mqtt.connected),
+            # sqlite trên Render = ổ tạm, tài khoản + lịch sử mất mỗi lần khởi động lại → cần DATABASE_URL (Neon)
+            "storage": accounts.storage.backend_name(),
             "time": datetime.now().isoformat(timespec="seconds")}
 
 
