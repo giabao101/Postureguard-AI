@@ -1,0 +1,97 @@
+# Build ứng dụng Android (APK) từ thư mục android/ rồi đăng lên GitHub Releases.
+# Chạy khi đẩy tag dạng v1.2.3, hoặc bấm "Run workflow" trong tab Actions.
+# Khoá ký: secrets ANDROID_KEYSTORE_B64 (file .p12 mã base64) + ANDROID_KEYSTORE_PASSWORD.
+# Thiếu secrets → dùng khoá tạm cho lần build đó (APK vẫn chạy, nhưng bản sau phải gỡ bản cũ mới cài được).
+name: Android APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Phiên bản
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Khoá ký
+        id: key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/release.p12"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS_SECRET" ]; then
+            echo "$KS_B64" | base64 -d > "$KS"
+            PASS="$KS_PASS_SECRET"
+            echo "kind=stable" >> "$GITHUB_OUTPUT"
+          else
+            PASS="$(openssl rand -hex 24)"
+            echo "::add-mask::$PASS"
+            keytool -genkeypair -storetype PKCS12 -keystore "$KS" -alias postureguard -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=PostureGuard AI, O=PostureGuard, C=VN"
+            echo "::warning::Chưa có secrets ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD — dùng khoá tạm."
+            echo "kind=temp" >> "$GITHUB_OUTPUT"
+          fi
+          echo "KS_PATH=$KS" >> "$GITHUB_ENV"
+          echo "KS_PASS=$PASS" >> "$GITHUB_ENV"
+          FP=$(keytool -list -v -keystore "$KS" -storepass "$PASS" -alias postureguard | sed -n 's/^.*SHA256: *//p' | head -1)
+          echo "fp=$FP" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          gradle -p android assembleRelease --no-daemon --stacktrace \
+            -PversionCode=${{ github.run_number }} -PversionName=${{ steps.ver.outputs.name }} 2>&1 | tee build.log
+
+      - name: Báo lỗi build (xem được không cần đăng nhập)
+        if: failure()
+        run: |
+          [ -f build.log ] || exit 0
+          MSG=$(grep -E "error|Error|FAILED|What went wrong|Could not|>" build.log | grep -v "^\s*at " | tail -n 40 \
+                | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Build APK lỗi::$MSG"
+
+      - name: Đổi tên APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/PostureGuard-AI-${{ steps.ver.outputs.name }}.apk"
+          ls -la out
+
+      - name: Đăng Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.ver.outputs.name) }}
+          name: PostureGuard AI ${{ steps.ver.outputs.name }} (Android)
+          files: out/*.apk
+          body: |
+            ## 📲 Cài ứng dụng PostureGuard AI trên Android
+
+            1. Trên điện thoại, bấm **PostureGuard-AI-${{ steps.ver.outputs.name }}.apk** ở mục *Assets* bên dưới để tải về.
+            2. Mở file vừa tải → nếu máy hỏi, cho phép **Cài ứng dụng không rõ nguồn gốc** cho trình duyệt / Files.
+            3. Bấm **Cài đặt** → mở **PostureGuard** → đăng nhập hoặc đăng ký tài khoản.
+
+            Ứng dụng mở trang https://postureguard-rnfj.onrender.com toàn màn hình (cần Chrome và mạng Internet).
+            Lần đầu sau khi máy chủ "ngủ", trang có thể mất ~50 giây để mở.
+
+            Khoá ký: `${{ steps.key.outputs.kind }}` · SHA-256 `${{ steps.key.outputs.fp }}`

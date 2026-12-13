@@ -1,0 +1,47 @@
+// Ứng dụng Android PostureGuard AI: mở trang web trong Trusted Web Activity (toàn màn hình, dùng Chrome).
+// Build bằng GitHub Actions (.github/workflows/android-apk.yml). Khoá ký lấy từ biến môi trường, không để trong repo.
+plugins {
+    id 'com.android.application'
+}
+
+def vCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+def vName = (project.findProperty('versionName') ?: '1.0.0').toString()
+
+android {
+    namespace "com.postureguard.ai"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.postureguard.ai"
+        minSdk 21
+        targetSdk 34
+        versionCode vCode
+        versionName vName
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KS_PATH') ?: 'release.p12')
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'postureguard'
+            keyPassword System.getenv('KS_PASS')
+            storeType 'pkcs12'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

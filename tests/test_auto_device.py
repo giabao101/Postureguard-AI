@@ -352,6 +352,15 @@ class TestUngDung(unittest.TestCase):
         handler = sw.text.split("addEventListener('fetch'")[1]
         self.assertNotIn("/api/", handler, "service worker không lưu đệm API (số liệu phải mới)")
 
+    def test_assetlinks_cho_apk(self):
+        r = TestClient(cs.app).get("/.well-known/assetlinks.json")
+        self.assertEqual(r.status_code, 200)
+        t = r.json()[0]["target"]
+        self.assertEqual(t["package_name"], "com.postureguard.ai")
+        self.assertTrue(all(re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", f) for f in t["sha256_cert_fingerprints"]))
+        gradle = open(os.path.join(ROOT, "android", "app", "build.gradle"), encoding="utf8").read()
+        self.assertIn('"com.postureguard.ai"', gradle, "gói APK phải trùng assetlinks")
+
     def test_giao_dien(self):
         import dashboard_html as d
         for key in ('rel="manifest"', "viewport-fit=cover", "safe-area-inset-bottom", "pgInstall", "changePassword",
