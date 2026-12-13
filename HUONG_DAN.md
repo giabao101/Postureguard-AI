@@ -21,8 +21,14 @@ Link web: **https://postureguard-fnyi.onrender.com**
 1. Mở **https://postureguard-fnyi.onrender.com** trên laptop / PC / điện thoại có webcam
    (Chrome, Edge hoặc Safari mới).
    > Lần đầu sau lúc web "ngủ", trang có thể mất ~50 giây để mở. Đợi một chút là được.
-2. **Không cần đăng nhập.** Trang tự cấp cho máy này một mã, ví dụ `may-7k3q`
-   (xem ở nhãn **🖥️** trên thanh trên cùng). Trình duyệt nhớ mã này 1 năm.
+2. **Đăng ký tài khoản** (lần đầu): bấm **Đăng ký** → đặt **tên đăng nhập** (chữ thường không dấu, số,
+   `.` `_` `-`, 3–32 ký tự) và **mật khẩu** (ít nhất 8 ký tự) → **Tạo tài khoản**.
+   Tài khoản được cấp một **mã máy**, ví dụ `may-7k3q` (xem ở ⚙️ → 👤 tên của bạn). Mã này điền vào ESP32.
+   Lần sau, ở bất kỳ máy nào: **Đăng nhập** bằng tên + mật khẩu là thấy đúng số liệu của mình.
+   > 🔒 Mật khẩu chỉ lưu dạng mã hoá một chiều (PBKDF2-SHA256 có muối), không ai đọc lại được.
+   > Đoán sai nhiều lần sẽ bị khoá tạm thời. Đổi mật khẩu: ⚙️ → 👤 → **Đổi mật khẩu** — các máy khác bị đăng xuất.
+   > Máy đã dùng từ trước khi có tài khoản: mở trang sẽ được đưa tới **Đăng ký** — tài khoản mới **giữ nguyên mã máy cũ**,
+   > ESP32 không phải nạp lại.
 3. Chọn chế độ (đổi lại ở đầu trang lúc nào cũng được):
    - **📟 Chế độ 1 · Phần cứng**: chỉ ESP32 + cảm biến, cắm pin dự phòng, không dùng camera (xem phần 5).
    - **🎥 Chế độ 2 · Phần mềm**: bấm **Bật camera** → **Cho phép** khi trình duyệt hỏi quyền. Các bước 4, 5 dành cho chế độ này.
@@ -43,6 +49,14 @@ Link web: **https://postureguard-fnyi.onrender.com**
 
 > 🔒 Video **không rời khỏi máy** khi không ai xem — trình duyệt chỉ gửi 17 điểm khớp lên máy chủ.
 
+### Cài thành ứng dụng trên điện thoại (miễn phí)
+
+- **Android (Chrome/Edge):** mở trang → ⚙️ → **📲 Cài ứng dụng** (hoặc menu ⋮ → **Cài đặt ứng dụng**).
+- **iPhone/iPad (Safari):** nút **Chia sẻ** → **Thêm vào MH chính**.
+- Ứng dụng mở toàn màn hình, có biểu tượng riêng. Thanh **Giám sát · Báo cáo · Hẹn giờ · Cài đặt** nằm dưới đáy;
+  **vuốt ngang** trên nội dung để chuyển thẻ. Mất mạng thì hiện trang báo, có mạng lại bấm **Thử lại**.
+- Muốn file `.apk` để cài như ứng dụng thường: dán địa chỉ trang vào **pwabuilder.com** (miễn phí) → **Android**.
+
 ---
 
 ## 2. Thêm điện thoại / máy khác xem cùng
@@ -58,15 +72,16 @@ Link web: **https://postureguard-fnyi.onrender.com**
 
 ---
 
-## 3. Đặt tên máy & PIN (dự phòng)
+## 3. Đặt tên máy & PIN (dự phòng, chỉ cho máy chưa có tài khoản)
 
-Nên làm một lần để không mất máy khi trình duyệt bị xoá dữ liệu, và để ESP32 dùng một tên cố định.
+Đã đăng ký tài khoản (phần 1) thì **bỏ qua phần này** — tài khoản thay cho PIN.
+Phần này giữ lại cho máy cũ / máy trình chiếu muốn đăng nhập nhanh bằng tên máy + PIN.
 
 1. Bấm nhãn **🖥️** → mục **Đặt tên & PIN**.
 2. **Tên máy:** gõ tên dễ nhớ — chữ thường không dấu, số, dấu `-` (ví dụ `pg-demo-s5suc`).
    **PIN:** ít nhất 4 ký tự (nên 6 số).
 3. Bấm **Lưu tên & PIN**.
-4. Sau này đăng nhập lại ở máy bất kỳ: mở `/login` → gõ **tên + PIN** → **Đăng nhập**.
+4. Sau này đăng nhập lại ở máy bất kỳ: mở `/login` → **Cách khác** → gõ **tên máy + PIN** → **Vào bằng PIN**.
    Máy vừa đăng nhập sẽ giữ camera.
 5. *(Khuyến nghị)* Để luôn đăng nhập được kể cả khi Render vừa khởi động lại: vào Render →
    service **postureguard** → **Environment** → thêm `DEVICE_PINS` = `pg-demo-s5suc:PIN_CỦA_BẠN`
@@ -235,7 +250,7 @@ py -3.11 -m esphome run postureguard.yaml --device postureguard.local
 
 ## 6. Trình chiếu cho khách hàng
 
-1. Trên laptop trình chiếu: mở `/login` → **tên + PIN** → laptop giữ camera → **Chế độ 2 → Bật camera**.
+1. Trên laptop trình chiếu: mở `/login` → **Đăng nhập** bằng tài khoản → laptop giữ camera → **Chế độ 2 → Bật camera**.
 2. Bật ESP32 (nếu có). Tại chỗ khác WiFi đã nạp: đợi ~1 phút, ESP32 phát WiFi **PostureGuard Setup**
    → dùng điện thoại kết nối vào và chọn WiFi tại chỗ (phần 5.4).
 3. Bấm **🖥️ → Tạo mã liên kết** → khách **quét QR** → khách xem video, điểm số, mô hình 3D.
@@ -296,7 +311,9 @@ python -m pip install -r requirements_edge.txt
 | "Bạn chưa cho phép camera" | Bấm biểu tượng ổ khoá cạnh thanh địa chỉ → **Camera: Cho phép** → bật lại |
 | "Webcam đang bị ứng dụng khác dùng" | Tắt Zoom / Teams / Camera app rồi bấm Bật Camera lại |
 | "Đang xem camera của thiết bị khác" | Máy khác đang giữ camera → bấm **Dùng camera máy này** nếu muốn dùng máy này |
-| Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → tên + PIN (phần 3), hoặc quét mã liên kết từ máy khác đang mở |
+| Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → **Đăng nhập** bằng tài khoản (hoặc tên máy + PIN, phần 3), hoặc quét mã liên kết từ máy khác đang mở |
+| Quên mật khẩu | Chưa có khôi phục qua email. Máy nào còn đăng nhập vẫn dùng bình thường → ⚙️ → 🖥️ → **Tạo mã liên kết** để vào thêm máy khác |
+| "Máy này thuộc một tài khoản" khi vào bằng PIN | Máy đã gắn tài khoản → dùng **Đăng nhập** tên + mật khẩu |
 | "Mã liên kết sai hoặc đã hết hạn" | Tạo mã mới (mã sống 5 phút, dùng 1 lần) |
 | ESP32 `SAI DEVICE_TOKEN` | Sửa `device_token` trong `esphome/secrets.yaml` cho giống hệt Render, nạp lại |
 | ESP32 không vào WiFi | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) → chọn lại qua WiFi **PostureGuard Setup** |

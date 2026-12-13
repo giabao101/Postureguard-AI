@@ -14,14 +14,16 @@ Chạy 24/7 trên Render: https://postureguard-fnyi.onrender.com
 esp32_ai/
 │
 ├── ☁️  SERVER CHẠY TRÊN RENDER ──────────────────────────────────────────────
-│   ├── cloud_server.py          Server chính: tự nhận máy, đăng nhập tên+PIN, mã liên kết/QR,
+│   ├── cloud_server.py          Server chính: đăng ký/đăng nhập tài khoản, PIN dự phòng, mã liên kết/QR,
 │   │                            máy giữ camera, chia sẻ video cho người xem, nhận dữ liệu ESP32,
 │   │                            hẹn giờ, nhắc nhở. Lệnh chạy: uvicorn cloud_server:app
 │   ├── hardware_mode.py         Chế độ 1 (phần cứng): đếm thời gian ngồi sai từ cảm biến, không dùng camera
 │   ├── sessions.py              Phiên học theo hẹn giờ, nhắc nghỉ khi hết giờ, nhật ký cảnh báo sai
 │   ├── browser_engine.py        Chấm điểm tư thế từ 17 điểm khớp trình duyệt gửi lên + điều khiển camera
 │   ├── api_common.py            API dùng chung: chat AI, giọng nói, báo cáo sức khỏe, SSE realtime
-│   ├── dashboard_html.py        Giao diện web: dashboard + trang /login (HTML/CSS/JS)
+│   ├── accounts.py              Tài khoản: tên đăng nhập + mật khẩu băm PBKDF2-SHA256 có muối (Neon/SQLite)
+│   ├── dashboard_html.py        Giao diện web: dashboard + trang /login (HTML/CSS/JS), bản điện thoại
+│   ├── static/sw.js, static/icons/   Ứng dụng cài được trên điện thoại (PWA): service worker + biểu tượng
 │   ├── render.yaml              Cấu hình deploy Render (lệnh build/start, biến môi trường)
 │   └── requirements.txt         Thư viện Python cho Render (không có opencv/torch)
 │
@@ -77,11 +79,11 @@ esp32_ai/
 │   └── arduino_posture_buzzer_d9/
 │       └── arduino_posture_buzzer_d9.ino   Firmware Arduino Uno (cắm USB vào PC Mini)
 │
-├── 🧪  tests/  — KIỂM THỬ (132 test, chạy offline) ──────────────────────────────
+├── 🧪  tests/  — KIỂM THỬ (438 test, chạy offline) ──────────────────────────────
 │   ├── test_pose_algorithms.py  Tư thế: gù, nghiêng, lệch vai, ngồi xa, camera nghiêng...
 │   ├── test_camera_fsm.py       Bật/tắt camera, cảnh báo, hẹn giờ
 │   ├── test_browser_camera.py   Camera trình duyệt, giữ camera, chia sẻ video
-│   ├── test_auto_device.py      Tự nhận máy, mã liên kết/QR, tên + PIN
+│   ├── test_auto_device.py      Tài khoản, đổi mật khẩu, máy cũ, mã liên kết/QR, PIN, PWA
 │   ├── test_cloud_api.py        API Render, ESP32, tách biệt giữa các máy
 │   ├── test_math_speech.py      87 công thức Toán/Lý/Hoá → lời đọc
 │   ├── test_wake_word.py        Từ khoá đánh thức, chống kích hoạt nhầm

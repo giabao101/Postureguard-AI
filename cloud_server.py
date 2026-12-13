@@ -55,6 +55,7 @@ try:
 except ImportError:
     pass
 
+import accounts
 import hardware_mode
 import learning
 import mqtt_bridge
@@ -180,6 +181,8 @@ class Device:
         self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
         self.last_alert = None
         self.auto = False                 # máy tự nhận (mở trang là có), chưa đặt PIN
+        self.account = None               # tên tài khoản sở hữu máy (đăng ký / đăng nhập bằng mật khẩu)
+        self.acct_hash = None             # "băm PIN" của tài khoản — đổi mật khẩu là đổi → phiên cũ hết hạn
         self.created_at = time.time()
 
     @property
@@ -187,9 +190,18 @@ class Device:
         return bool(self.fixed_pin_hash or self.pin_hash)
 
     @property
+    def secured(self) -> bool:
+        """Máy có bảo vệ (tài khoản hoặc PIN) → mới được vào trang chính."""
+        return bool(self.account or self.has_pin)
+
+    @property
     def effective_pin_hash(self):
-        """Băm PIN; máy tự nhận chưa có PIN dùng 'dấu' riêng (không đoán được, không đăng nhập được bằng PIN)."""
-        return self.fixed_pin_hash or self.pin_hash or (auto_marker(self.id) if self.auto else None)
+        """
+        Băm PIN mà cookie phải khớp. Máy có tài khoản dùng dấu của tài khoản (không đăng nhập được bằng PIN);
+        máy tự nhận chưa có PIN dùng 'dấu' riêng (không đoán được, không đăng nhập được bằng PIN).
+        """
+        return (self.acct_hash or self.fixed_pin_hash or self.pin_hash
+                or (auto_marker(self.id) if self.auto else None))
 
     def online(self, now=None) -> bool:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
@@ -270,6 +282,27 @@ def auto_marker(did: str) -> str:
     return hmac.new(SESSION_SECRET.encode(), f"auto:{did}".encode(), hashlib.sha256).hexdigest()
 
 
+def acct_marker(did: str, acct: dict) -> str:
+    """'Băm PIN' của máy có tài khoản: đổi mật khẩu (băm mới) → dấu mới → mọi phiên cũ hết hiệu lực."""
+    msg = f"acct:{did}:{acct['username']}:{acct['pw_hash']}".encode()
+    return hmac.new(SESSION_SECRET.encode(), msg, hashlib.sha256).hexdigest()
+
+
+def bind_account(dev: "Device", acct: dict):
+    """Gắn tài khoản vào máy (gọi khi đang giữ lock hoặc trên máy chưa ai thấy)."""
+    dev.account = acct["username"]
+    dev.acct_hash = acct_marker(dev.id, acct)
+    dev.auto = False
+
+
+def _account_of(did: str):
+    try:
+        return accounts.by_device(did)
+    except Exception as e:                    # CSDL tạm lỗi → coi như chưa có tài khoản, không làm sập trang
+        print(f"[Account] ⚠️ Không đọc được tài khoản: {type(e).__name__}")
+        return None
+
+
 _ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"     # bỏ i, l, o, 0, 1 cho dễ đọc
 
 
@@ -311,13 +344,20 @@ def session_from_request(request: Request):
         return None, None
     with lock:
         dev = devices.get(did)
+        unclaimed = dev is None or dev.effective_pin_hash is None
+    acct = _account_of(did) if unclaimed else None   # chỉ đọc CSDL khi máy vừa được khôi phục (hiếm)
+    with lock:
+        dev = devices.get(did)
         if dev is None:                      # Render vừa khởi động lại → khôi phục máy từ cookie hợp lệ
             dev = devices[did] = Device(did)
             dev.cam_owner = cid
         if dev.effective_pin_hash is None:
             # Chưa ai nhận máy này: vừa tạo ở trên, HOẶC ESP32 (4 s/tin) đã gửi /api/sensor trước khi trình
             # duyệt quay lại sau khi Render khởi động lại. Cookie đã ký đúng → trả lại quyền cho trình duyệt.
-            if hmac.compare_digest(ph, auto_marker(did)):
+            # Máy có tài khoản: lấy dấu từ CSDL (cookie của mật khẩu cũ không mở được máy).
+            if acct is not None:
+                bind_account(dev, acct)
+            elif hmac.compare_digest(ph, auto_marker(did)):
                 dev.auto = True
             else:
                 dev.pin_hash = ph
@@ -827,6 +867,10 @@ async def login(req: Request):
         return JSONResponse({"success": False, "error": "PIN cần từ 4 ký tự trở lên."}, status_code=400)
 
     dev = find_device(machine)
+    if (dev is None or dev.effective_pin_hash is None) and await asyncio.to_thread(_account_of, norm_id(machine)):
+        # Máy của một tài khoản (Render vừa khởi động lại, chưa ai mở) → không cho "tạo lại" bằng PIN để chiếm máy
+        return JSONResponse({"success": False, "error": "Máy này thuộc một tài khoản — đăng nhập bằng tên đăng nhập "
+                                                        "và mật khẩu."}, status_code=401)
     if dev is None or dev.effective_pin_hash is None:
         if not create:
             return JSONResponse({"success": False, "need_create": True,
@@ -867,6 +911,147 @@ async def login(req: Request):
 def logout():
     resp = JSONResponse({"success": True})
     resp.delete_cookie(COOKIE, path="/")
+    return resp
+
+
+# ── TÀI KHOẢN: đăng ký / đăng nhập bằng tên + mật khẩu (accounts.py) ──────────
+async def _json(req: Request) -> dict:
+    try:
+        data = await req.json()
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _cid_from(data: dict) -> str:
+    cid = str(data.get("client_id") or "")
+    return cid if re.fullmatch(r"[A-Za-z0-9_-]{8,40}", cid) else new_client_id()
+
+
+def _db_down():
+    return JSONResponse({"success": False, "error": "Máy chủ chưa kết nối được cơ sở dữ liệu, thử lại sau ít phút."},
+                        status_code=503)
+
+
+@app.post("/api/register")
+async def register(req: Request):
+    """
+    {"username", "password", "client_id"} → tạo tài khoản.
+    Trình duyệt đang mở một máy CHƯA có tài khoản (máy tự nhận cũ, máy đặt PIN) → tài khoản nhận luôn máy đó
+    (giữ nguyên mã máy nên ESP32 không phải nạp lại). Không có → tạo máy mới "may-xxxx".
+    """
+    data = await _json(req)
+    username = accounts.norm_username(str(data.get("username", ""))[:64])
+    password = str(data.get("password", ""))[:200]
+    err = accounts.check_username(username) or accounts.check_password(password)
+    if err:
+        return JSONResponse({"success": False, "error": err}, status_code=400)
+    ip = _client_ip(req)
+    dev, cid = session_from_request(req)
+    claim = dev is not None and not dev.account
+    if not claim:
+        with lock:
+            made = _auto_by_ip.setdefault(ip, deque())
+            while made and made[0] < time.time() - 3600:
+                made.popleft()
+            if len(made) >= MAX_AUTO_PER_IP_HOUR:
+                return JSONResponse({"success": False, "error": "Mạng này vừa tạo quá nhiều tài khoản. Thử lại sau 1 giờ."},
+                                    status_code=429)
+            made.append(time.time())
+        for _ in range(5):                              # mã máy mới không được trùng máy của tài khoản khác (CSDL)
+            dev = new_auto_device()
+            if await asyncio.to_thread(_account_of, dev.id) is None:
+                break
+            with lock:
+                devices.pop(dev.id, None)
+        cid = _cid_from(data)
+    try:
+        acct, err = await asyncio.to_thread(accounts.create, username, password, dev.id)
+    except Exception as e:
+        print(f"[Account] ⚠️ Lỗi tạo tài khoản: {type(e).__name__}")
+        acct, err = None, None
+    if acct is None:
+        if not claim:
+            with lock:
+                devices.pop(dev.id, None)
+        return JSONResponse({"success": False, "error": err}, status_code=409) if err else _db_down()
+    with lock:
+        bind_account(dev, acct)
+        dev.cam_owner = cid
+    resp = JSONResponse({"success": True, "client_id": cid, "account": acct["username"], "device": {"id": dev.id}})
+    set_session_cookie(resp, req, dev, cid)
+    print(f"[Account] 🆕 Tài khoản mới gắn máy {dev.id} từ {ip}")
+    return resp
+
+
+@app.post("/api/account/login")
+async def account_login(req: Request):
+    """{"username", "password", "client_id"} → vào máy của tài khoản; trình duyệt này giữ camera."""
+    data = await _json(req)
+    username = accounts.norm_username(str(data.get("username", ""))[:64])
+    password = str(data.get("password", ""))[:200]
+    cid = _cid_from(data)
+    ip = _client_ip(req)
+    if not username or not password:
+        return JSONResponse({"success": False, "error": "Bạn nhập tên đăng nhập và mật khẩu nhé."}, status_code=400)
+    with lock:
+        ip_fails = _recent(_fails_ip, ip)
+        user_fails = _recent(_fails_dev, "acct:" + username)
+        if len(ip_fails) >= MAX_FAIL_PER_IP or len(user_fails) >= MAX_FAIL_PER_DEVICE:
+            return JSONResponse({"success": False, "error": "Sai quá nhiều lần. Thử lại sau ít phút."}, status_code=429)
+    try:
+        acct = await asyncio.to_thread(accounts.verify, username, password)
+    except Exception as e:
+        print(f"[Account] ⚠️ Lỗi đăng nhập: {type(e).__name__}")
+        return _db_down()
+    if acct is None:
+        with lock:
+            _recent(_fails_ip, ip).append(time.time())
+            _recent(_fails_dev, "acct:" + username).append(time.time())
+        await asyncio.sleep(0.4)
+        return JSONResponse({"success": False, "error": "Sai tên đăng nhập hoặc mật khẩu."}, status_code=401)
+    dev = get_device(acct["device_id"])
+    with lock:
+        _fails_ip.pop(ip, None)
+        bind_account(dev, acct)
+        dev.cam_owner = cid
+    resp = JSONResponse({"success": True, "client_id": cid, "account": acct["username"], "device": {"id": dev.id}})
+    set_session_cookie(resp, req, dev, cid)
+    print(f"[Account] ✅ Đăng nhập tài khoản, máy {dev.id} từ {ip}")
+    return resp
+
+
+@app.post("/api/account/password")
+async def account_password(req: Request, dev: Device = Depends(require_device)):
+    """{"old", "new"} → đổi mật khẩu; trình duyệt này giữ đăng nhập, các trình duyệt khác phải đăng nhập lại."""
+    if not dev.account:
+        return JSONResponse({"success": False, "error": "Máy này chưa có tài khoản."}, status_code=400)
+    data = await _json(req)
+    old, new = str(data.get("old", ""))[:200], str(data.get("new", ""))[:200]
+    ip = _client_ip(req)
+    with lock:
+        if len(_recent(_fails_ip, ip)) >= MAX_FAIL_PER_IP:
+            return JSONResponse({"success": False, "error": "Sai quá nhiều lần. Thử lại sau ít phút."}, status_code=429)
+    err = accounts.check_password(new)
+    if err:
+        return JSONResponse({"success": False, "error": err}, status_code=400)
+    try:
+        ok = await asyncio.to_thread(accounts.verify, dev.account, old)
+        if ok is None:
+            with lock:
+                _recent(_fails_ip, ip).append(time.time())
+            await asyncio.sleep(0.4)
+            return JSONResponse({"success": False, "error": "Mật khẩu hiện tại chưa đúng."}, status_code=401)
+        acct, err = await asyncio.to_thread(accounts.set_password, dev.account, new)
+    except Exception as e:
+        print(f"[Account] ⚠️ Lỗi đổi mật khẩu: {type(e).__name__}")
+        return _db_down()
+    if acct is None:
+        return JSONResponse({"success": False, "error": err or "Không đổi được mật khẩu."}, status_code=400)
+    with lock:
+        bind_account(dev, acct)
+    resp = JSONResponse({"success": True})
+    set_session_cookie(resp, req, dev, req.state.client_id)
     return resp
 
 
@@ -933,6 +1118,9 @@ async def device_setup(req: Request, dev: Device = Depends(require_device)):
         data = await req.json()
     except Exception:
         data = {}
+    if dev.account:
+        return JSONResponse({"success": False, "error": "Máy này đã gắn tài khoản — đổi mật khẩu trong mục Tài khoản."},
+                            status_code=409)
     pin = str(data.get("pin", ""))
     if not 4 <= len(pin) <= 32:
         return JSONResponse({"success": False, "error": "PIN cần từ 4 đến 32 ký tự."}, status_code=400)
@@ -960,10 +1148,11 @@ async def device_setup(req: Request, dev: Device = Depends(require_device)):
 @app.get("/", response_class=HTMLResponse)
 def dashboard(req: Request, link: str = ""):
     """
-    Nhanh nhất có thể: KHÔNG cần đăng nhập.
-      • Đã có cookie → vào thẳng máy của trình duyệt này.
-      • ?link=123456 (quét QR) → vào máy đã tạo mã, rồi bỏ mã khỏi địa chỉ.
-      • Lần đầu mở → tự tạo máy mới ("may-xxxx"), trình duyệt này giữ camera.
+    Phải đăng nhập (bảo vệ số liệu):
+      • Cookie của máy có tài khoản hoặc PIN → vào thẳng trang chính.
+      • Cookie của máy tự nhận cũ (chưa có gì bảo vệ) → /login?claim=1: đăng ký để giữ nguyên máy đó.
+      • ?link=123456 (quét QR từ máy đã đăng nhập) → vào máy đã tạo mã, rồi bỏ mã khỏi địa chỉ.
+      • Chưa có gì → /login.
     """
     ip = _client_ip(req)
     if link:
@@ -973,22 +1162,43 @@ def dashboard(req: Request, link: str = ""):
         resp = RedirectResponse("/", status_code=303)
         set_session_cookie(resp, req, dev, new_client_id())
         return resp
-    if device_from_session(req) is not None:
-        return HTMLResponse(DASHBOARD_HTML)
-    with lock:
-        made = _auto_by_ip.setdefault(ip, deque())
-        while made and made[0] < time.time() - 3600:
-            made.popleft()
-        if len(made) >= MAX_AUTO_PER_IP_HOUR:
-            return RedirectResponse("/login?err=limit", status_code=303)
-        made.append(time.time())
-    dev = new_auto_device()
-    cid = new_client_id()
-    dev.cam_owner = cid
-    resp = HTMLResponse(DASHBOARD_HTML)
-    set_session_cookie(resp, req, dev, cid)
-    print(f"[Auto] 🆕 Tự nhận máy mới {dev.id} từ {ip}")
-    return resp
+    dev = device_from_session(req)
+    if dev is None:
+        return RedirectResponse("/login", status_code=303)
+    if not dev.secured:
+        return RedirectResponse("/login?claim=1", status_code=303)
+    return HTMLResponse(DASHBOARD_HTML, headers={"Cache-Control": "no-store"})
+
+
+# ── ỨNG DỤNG CÀI ĐẶT (PWA): manifest + service worker ở gốc trang để phạm vi là cả trang ──
+MANIFEST = {
+    "id": "/", "name": "PostureGuard AI", "short_name": "PostureGuard",
+    "description": "Giám sát và nhắc nhở tư thế ngồi học — cảm biến ESP32 hoặc camera AI.",
+    "lang": "vi", "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any",
+    "background_color": "#040c18", "theme_color": "#040c18", "categories": ["health", "education"],
+    "icons": [
+        {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+    "shortcuts": [
+        {"name": "Báo cáo", "url": "/#report", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
+        {"name": "Hẹn giờ học", "url": "/#timer", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
+    ],
+}
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return JSONResponse(MANIFEST, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/sw.js")
+def service_worker():
+    with open(os.path.join(BASE, "static", "sw.js"), "rb") as f:
+        body = f.read()
+    return Response(body, media_type="application/javascript",
+                    headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
 
 @app.get("/api/health")
@@ -1007,7 +1217,7 @@ def health():
 def me(req: Request, dev: Device = Depends(require_device)):
     cid = req.state.client_id
     return {"id": dev.id, "client_id": cid, "camera_owner": dev.cam_owner == cid, "online": dev.online(),
-            "auto": dev.auto, "has_pin": dev.has_pin}
+            "auto": dev.auto, "has_pin": dev.has_pin, "account": dev.account}
 
 
 # ── CAMERA CỦA TRÌNH DUYỆT ───────────────────────────────────────────────────

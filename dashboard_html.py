@@ -7,8 +7,16 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>PostureGuard AI v15</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#040c18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PostureGuard">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<title>PostureGuard AI</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
@@ -579,8 +587,8 @@ circle.th-ln{stroke-width:1.4}
 #co-hd{left:10px;top:6%}#co-sh{left:10px;top:30%}#co-el{left:10px;top:54%}#co-hp{left:10px;top:78%}
 #co-nk{right:10px;top:6%}#co-tr{right:10px;top:30%}#co-sc{right:10px;top:72%}
 #co-sc .th-co-v{font-size:22px}
-#th-w.th-compact .th-co{min-width:0;width:94px;padding:5px 7px 5px 8px}
-#th-w.th-compact .th-co-l{font-size:8px}
+#th-w.th-compact .th-co{min-width:88px;width:auto;max-width:46%;padding:5px 7px 5px 8px}
+#th-w.th-compact .th-co-l{font-size:8px;letter-spacing:.04em;white-space:nowrap}
 #th-w.th-compact .th-co-v{font-size:12px}
 #th-w.th-compact #co-sc .th-co-v{font-size:16px}
 #th-w.th-compact #co-sh,#th-w.th-compact #co-el,#th-w.th-compact #co-hp{display:none}
@@ -657,7 +665,7 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
   .g4{grid-template-columns:1fr}
 }
 /* ── BẢNG "MÁY NÀY" ─────────────────────────────────────────────────────── */
-#devPanel{position:fixed;inset:0;z-index:20000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,14,.72)}
+#devPanel{position:fixed;inset:0;z-index:100002;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,14,.72)}
 #devPanel.open{display:flex}
 .dp-box{width:100%;max-width:420px;max-height:92vh;overflow:auto;background:var(--bg2);border:1px solid var(--bd2);border-radius:16px;padding:20px}
 .dp-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font:700 16px/1.2 var(--sans)}
@@ -695,6 +703,67 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+/* ═══════════ ĐIỆN THOẠI + ỨNG DỤNG CÀI ĐẶT (v16) ═══════════════════════════════════════
+   • Tai thỏ / thanh điều hướng: chừa env(safe-area-inset-*) — không phần tử nào bị khuất hay tràn viền.
+   • ≤767px: thanh tab thành thanh điều hướng dưới đáy (kiểu ứng dụng), chỉ báo trượt theo tab và theo ngón tay.
+   • Vuốt trái/phải trên nội dung để chuyển tab (pgSwipe). Mở dạng ứng dụng (standalone) → đầu trang gọn hơn. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,video,canvas,iframe{max-width:100%}
+.wrap{overflow-x:clip}
+.card,.mc,.ch,.cht,.dp-s,.dp-t{min-width:0}
+.card p,.card li,.card small,.dp-s,.err{overflow-wrap:anywhere}
+nav{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top));
+  padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#ttsBanner{top:calc(56px + env(safe-area-inset-top))}
+#hero{padding-top:calc(70px + env(safe-area-inset-top))}
+body.tts-banner-on #hero{padding-top:calc(106px + env(safe-area-inset-top))}
+.tabbar{top:calc(64px + env(safe-area-inset-top));position:sticky}
+body.tts-banner-on .tabbar{top:calc(100px + env(safe-area-inset-top))}
+.wrap{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+.tab{position:relative;z-index:1}
+.tab-ind{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:12px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,229,255,.20),rgba(0,229,255,.06));
+  box-shadow:inset 0 0 0 1px rgba(0,229,255,.40),0 0 18px rgba(0,229,255,.14);
+  transition:transform .34s cubic-bezier(.2,.8,.2,1),width .34s cubic-bezier(.2,.8,.2,1)}
+.tabbar.has-ind .tab[aria-selected="true"]{background:transparent;box-shadow:none}
+.tabbar.dragging .tab-ind{transition:none}
+.tab-pane.in-l{animation:paneInL .32s cubic-bezier(.2,.8,.2,1)}
+.tab-pane.in-r{animation:paneInR .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes paneInL{from{opacity:.2;transform:translateX(42px)}to{opacity:1;transform:none}}
+@keyframes paneInR{from{opacity:.2;transform:translateX(-42px)}to{opacity:1;transform:none}}
+.tab-pane.dragging{transition:none;will-change:transform}
+.tab-pane.snap{transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.nav-menu .nav-item[hidden]{display:none}
+@media(max-width:767px){
+  .tabbar{position:fixed;top:auto!important;margin:0;z-index:1500;padding:6px;border-radius:22px;
+    left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));
+    bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(8,20,40,.88);
+    backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+    box-shadow:0 14px 36px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.07)}
+  .tab{flex-direction:column;justify-content:center;gap:4px;min-height:54px;padding:0 2px;border-radius:16px;font:600 11px/1.1 var(--sans);
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .tab:hover{background:transparent}
+  .tab-ic{font-size:21px;transition:transform .28s cubic-bezier(.3,1.4,.5,1)}
+  .tab[aria-selected="true"] .tab-ic{transform:translateY(-1px) scale(1.14)}
+  .tab-ind{top:6px;bottom:6px;border-radius:16px}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  footer{padding-bottom:calc(13px + env(safe-area-inset-bottom))}
+  #chatBubbleWrap{bottom:calc(88px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important}
+  #chatPanel{bottom:calc(146px + env(safe-area-inset-bottom))!important;
+    height:min(560px,calc(100dvh - 222px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))!important}
+  .gsel-panel{max-width:calc(100vw - 20px)}
+}
+@media(max-width:340px){
+  .tab{font-size:10px}
+  .tab-ic{font-size:19px}
+}
+/* Mở như ứng dụng (đã cài): đầu trang gọn, không kéo cả trang khi vuốt quá đà */
+body.is-app{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+body.is-app #hero{min-height:0;padding-bottom:8px}
+body.is-app .h-title{font-size:18px;margin-bottom:0}
+body.is-app .h-sts{margin-top:8px}
+body.is-app button,body.is-app .tab,body.is-app .mode-card{-webkit-user-select:none;user-select:none}
+#acctPw[hidden],#dpPinSec[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -730,6 +799,10 @@ footer{border-top:1px solid var(--bd);padding:13px 20px;display:flex;justify-con
         <button type="button" id="voice-badge" onclick="toggleVoiceBadge()" title="Bật/tắt lời nhắc tư thế bằng giọng nói">🔊 <span id="vbadge-t">Voice ON</span></button>
         <button type="button" id="ard-reset" onclick="resetArduino()" title="Đặt lại cảm biến ESP32">🔄 Đặt lại ESP32</button>
         <div class="pill" id="devpill" role="button" tabindex="0" onclick="openDevicePanel()" title="Máy này: mã cho ESP32, liên kết điện thoại, đặt PIN" style="display:none"><span aria-hidden="true">🖥️</span><span id="devpt">--</span></div>
+        <div class="nav-menu-h">Tài khoản &amp; ứng dụng</div>
+        <button type="button" class="nav-item" id="acctBtn" onclick="openDevicePanel()"><span aria-hidden="true">👤</span><span id="acctName">Tài khoản</span></button>
+        <button type="button" class="nav-item" id="installBtn" onclick="pgInstall()" hidden><span aria-hidden="true">📲</span><span>Cài ứng dụng lên máy</span></button>
+        <button type="button" class="nav-item" onclick="logoutDevice()"><span aria-hidden="true">🚪</span><span>Đăng xuất</span></button>
       </div>
     </div>
   </div>
@@ -1237,7 +1310,7 @@ function toggleReadMath(){
 
 /* ── ĐĂNG XUẤT (bản cloud nhiều máy) ─────────────────────────────────────── */
 function logoutDevice(){
-  if(!confirm('Rời máy này? Lần mở sau trình duyệt sẽ được cấp một máy mới (trừ khi bạn đăng nhập lại bằng tên + PIN hoặc mã liên kết).')) return;
+  if(!confirm('Đăng xuất khỏi PostureGuard trên trình duyệt này?')) return;
   if(window.PGCam) PGCam.stop();
   fetch('/api/logout',{method:'POST',credentials:'same-origin'})
     .finally(function(){ location.replace('/login'); });
@@ -3618,9 +3691,19 @@ function startPolling(){
 <div id="devPanel" role="dialog" aria-modal="true" aria-labelledby="dpTitle" onclick="if(event.target===this)closeDevicePanel()">
   <div class="dp-box">
     <div class="dp-h"><span id="dpTitle">🖥️ Máy này</span><button class="dp-x" type="button" onclick="closeDevicePanel()" aria-label="Đóng">×</button></div>
+    <div class="dp-sec" id="acctSec">
+      <div class="dp-t">Tài khoản</div>
+      <div class="dp-s" id="acctState">Đang tải...</div>
+      <div id="acctPw" hidden>
+        <input class="dp-in" id="pwOld" type="password" placeholder="Mật khẩu hiện tại" autocomplete="current-password" maxlength="128">
+        <input class="dp-in" id="pwNew" type="password" placeholder="Mật khẩu mới (ít nhất 8 ký tự)" autocomplete="new-password" maxlength="128">
+        <div class="dp-row"><button class="dp-btn" type="button" onclick="changePassword()">Đổi mật khẩu</button></div>
+        <div class="dp-msg" id="pwMsg" role="status"></div>
+      </div>
+    </div>
     <div class="dp-sec">
       <div class="dp-t">Mã máy</div>
-      <div class="dp-s">Trình duyệt này tự được nhận diện — không cần đăng nhập. Điền mã này vào <b>SECRET_DEVICE_ID</b> (secrets.h) của ESP32.</div>
+      <div class="dp-s">Điền mã này vào <b>SECRET_DEVICE_ID</b> (secrets.h) của ESP32.</div>
       <div class="dp-id"><code id="dpId">--</code><button class="dp-btn" type="button" onclick="copyDeviceId()">Sao chép</button></div>
     </div>
     <div class="dp-sec">
@@ -3633,7 +3716,7 @@ function startPolling(){
       </div>
       <div class="dp-row"><button class="dp-btn pri" type="button" onclick="createLinkCode()">Tạo mã liên kết</button></div>
     </div>
-    <div class="dp-sec">
+    <div class="dp-sec" id="dpPinSec">
       <div class="dp-t">Đặt tên &amp; PIN (dự phòng)</div>
       <div class="dp-s" id="dpPinState">Đặt PIN để đăng nhập lại được nếu trình duyệt bị xoá dữ liệu.</div>
       <input class="dp-in" id="dpName" placeholder="Tên máy (để trống = giữ mã hiện tại)" autocomplete="off" maxlength="40">
@@ -3643,8 +3726,8 @@ function startPolling(){
     </div>
     <div class="dp-sec">
       <div class="dp-row">
-        <a class="dp-btn" href="/login">Mở máy khác</a>
-        <button class="dp-btn dng" type="button" onclick="logoutDevice()">Rời máy này</button>
+        <a class="dp-btn" href="/login">Mở tài khoản khác</a>
+        <button class="dp-btn dng" type="button" onclick="logoutDevice()">Đăng xuất</button>
       </div>
     </div>
   </div>
@@ -3663,6 +3746,7 @@ function _loadQrLib(){
 function openDevicePanel(){
   document.getElementById('devPanel').classList.add('open');
   fetch('/api/me',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(me){
+    pgApplyAccount(me);
     sv('dpId', me.id);
     document.getElementById('dpName').placeholder = 'Tên máy (để trống = giữ "' + me.id + '")';
     sv('dpPinState', me.has_pin ? '✅ Máy đã có PIN — đăng nhập lại ở /login bằng tên + PIN.'
@@ -3713,6 +3797,135 @@ function saveDevicePin(){
 }
 document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeDevicePanel(); });
 </script>
+<script>
+/* ── TÀI KHOẢN, ỨNG DỤNG CÀI ĐẶT (PWA), THANH TAB TRƯỢT + VUỐT CHUYỂN TAB (v16) ───────────────── */
+function pgApplyAccount(me){
+  if(!me) return;
+  var has = !!me.account;
+  sv('acctName', has ? me.account : 'Máy ' + me.id);
+  sv('acctState', has ? 'Đăng nhập: ' + me.account + ' · máy ' + me.id
+                      : 'Máy này chưa gắn tài khoản. Đăng xuất rồi chọn Đăng ký để tạo tài khoản.');
+  var pw = document.getElementById('acctPw'); if(pw) pw.hidden = !has;
+  var pin = document.getElementById('dpPinSec'); if(pin) pin.hidden = has;
+}
+function changePassword(){
+  var o = document.getElementById('pwOld'), n = document.getElementById('pwNew');
+  if(n.value.length < 8){ sv('pwMsg', '⚠️ Mật khẩu mới cần ít nhất 8 ký tự.'); n.focus(); return; }
+  fetch('/api/account/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({old:o.value, 'new':n.value})}).then(function(r){return r.json();}).then(function(d){
+    if(d.success){ o.value = n.value = ''; sv('pwMsg', '✅ Đã đổi mật khẩu. Các máy khác sẽ phải đăng nhập lại.'); }
+    else sv('pwMsg', '⚠️ ' + (d.error || 'Không đổi được mật khẩu.'));
+  }).catch(function(){ sv('pwMsg', '⚠️ Mất kết nối, thử lại nhé.'); });
+}
+(function(){
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  function mark(){ if(standalone) document.body.classList.add('is-app'); }
+  if(document.body) mark(); else document.addEventListener('DOMContentLoaded', mark);
+  fetch('/api/me',{credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(me){ if(me){ pgApplyAccount(me); try{ if(me.account) localStorage.setItem('pg_user', me.account); }catch(e){} } })
+    .catch(function(){});
+  if('serviceWorker' in navigator) window.addEventListener('load', function(){ navigator.serviceWorker.register('/sw.js').catch(function(){}); });
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); deferred = e;
+    var b = document.getElementById('installBtn'); if(b) b.hidden = false;
+  });
+  window.addEventListener('appinstalled', function(){ var b = document.getElementById('installBtn'); if(b) b.hidden = true; deferred = null; });
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone;
+  if(ios) document.addEventListener('DOMContentLoaded', function(){ var b = document.getElementById('installBtn'); if(b) b.hidden = false; });
+  window.pgInstall = function(){
+    if(deferred){ deferred.prompt(); deferred.userChoice.finally(function(){ deferred = null; }); return; }
+    alert(ios ? 'Trên iPhone/iPad: bấm nút Chia sẻ (ô vuông có mũi tên) → "Thêm vào MH chính".'
+              : 'Mở menu ⋮ của trình duyệt → "Cài đặt ứng dụng" / "Thêm vào màn hình chính".');
+  };
+})();
+(function(){
+  /* Chỉ báo trượt dưới tab đang chọn + chuyển tab có hướng + vuốt ngang để đổi tab */
+  var bar, ind, cur = null;
+  function tabEl(k){ return document.getElementById('tab-' + k); }
+  function place(k, extra){
+    var t = tabEl(k); if(!t || !ind) return;
+    ind.style.width = t.offsetWidth + 'px';
+    ind.style.transform = 'translateX(' + (t.offsetLeft + (extra || 0)) + 'px)';
+  }
+  function setup(){
+    bar = document.getElementById('tabbar'); if(!bar || bar._pgInd) return;
+    bar._pgInd = true;
+    ind = document.createElement('span'); ind.className = 'tab-ind'; ind.setAttribute('aria-hidden', 'true');
+    bar.insertBefore(ind, bar.firstChild); bar.classList.add('has-ind');
+    var sel = bar.querySelector('.tab[aria-selected="true"]');
+    cur = sel ? sel.getAttribute('data-tab') : 'live';
+    place(cur);
+    window.addEventListener('resize', function(){ place(cur); });
+    if(window.ResizeObserver) new ResizeObserver(function(){ place(cur); }).observe(bar);
+    var orig = window.pgTab;
+    window.pgTab = function(name, opts){
+      var from = _PG_TABS.indexOf(cur), to = _PG_TABS.indexOf(name);
+      orig(name, opts);
+      var now = bar.querySelector('.tab[aria-selected="true"]');
+      var k = now ? now.getAttribute('data-tab') : name;
+      var pane = document.getElementById('pane-' + k);
+      if(pane && from !== -1 && to !== -1 && from !== to){
+        pane.classList.remove('in-l', 'in-r'); void pane.offsetWidth;
+        pane.classList.add(to > from ? 'in-l' : 'in-r');
+      }
+      cur = k; place(cur);
+      if(pane && from !== to && matchMedia('(max-width:767px)').matches){
+        var top = pane.getBoundingClientRect().top, navH = 64;      // pane mới bắt đầu phía trên màn hình → đưa về đầu
+        if(top < navH) window.scrollTo(0, Math.max(0, window.scrollY + top - navH - 8));
+      }
+      if(navigator.vibrate && opts && opts.swipe) try{ navigator.vibrate(8); }catch(e){}
+    };
+    initSwipe();
+  }
+  function blocked(el){
+    for(var n = el; n && n !== document.body; n = n.parentElement){
+      if(n.matches && n.matches('input,textarea,select,button.gsel-btn,[contenteditable="true"],canvas,#th-w,.no-swipe,#chatPanel,#chatBubbleWrap,#devPanel,#modeAsk,nav,.gsel-panel')) return true;
+      var cs = getComputedStyle(n);
+      if((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true;
+    }
+    return false;
+  }
+  function initSwipe(){
+    var wrap = document.querySelector('.wrap'); if(!wrap) return;
+    var x0 = 0, y0 = 0, dx = 0, on = false, decided = false, horiz = false, pane = null, t0 = 0;
+    wrap.addEventListener('touchstart', function(e){
+      if(e.touches.length !== 1 || blocked(e.target)){ on = false; return; }
+      on = true; decided = false; horiz = false; dx = 0; t0 = Date.now();
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+      pane = document.getElementById('pane-' + cur);
+    }, {passive: true});
+    wrap.addEventListener('touchmove', function(e){
+      if(!on) return;
+      var mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if(!decided){
+        if(Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        decided = true; horiz = Math.abs(mx) > Math.abs(my) * 1.4;
+        if(!horiz){ on = false; return; }
+        bar.classList.add('dragging'); if(pane) pane.classList.add('dragging');
+      }
+      var i = _PG_TABS.indexOf(cur);
+      dx = mx;
+      if((i === 0 && dx > 0) || (i === _PG_TABS.length - 1 && dx < 0)) dx = dx / 3;   // mép đầu/cuối: kéo nặng tay
+      if(pane){ pane.style.transform = 'translateX(' + dx * 0.45 + 'px)'; pane.style.opacity = String(1 - Math.min(.35, Math.abs(dx) / 900)); }
+      var t = tabEl(cur); if(t) place(cur, -dx / window.innerWidth * t.offsetWidth);
+      if(e.cancelable) e.preventDefault();
+    }, {passive: false});
+    function end(){
+      if(!on) return; on = false;
+      bar.classList.remove('dragging');
+      if(!horiz) return;
+      var i = _PG_TABS.indexOf(cur), fast = Math.abs(dx) > 30 && Date.now() - t0 < 250;
+      var go = (Math.abs(dx) > Math.min(110, window.innerWidth * 0.22) || fast) ? (dx < 0 ? i + 1 : i - 1) : i;
+      if(pane){ pane.classList.remove('dragging'); pane.style.transform = ''; pane.style.opacity = ''; }
+      if(go !== i && go >= 0 && go < _PG_TABS.length) pgTab(_PG_TABS[go], {scroll: false, swipe: true});
+      else place(cur);
+    }
+    wrap.addEventListener('touchend', end); wrap.addEventListener('touchcancel', end);
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+})();
+</script>
 </body>
 </html>"""
 
@@ -3721,110 +3934,183 @@ LOGIN_HTML = r"""<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Đăng nhập PostureGuard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#040c18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PostureGuard">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<title>Đăng nhập · PostureGuard AI</title>
 <style>
-:root{--bg:#040c18;--bg2:#071122;--bd:#172840;--bd2:#1e3350;--c1:#00e5ff;--c2:#00ff88;--c3:#ff4d6d;
-  --tx:#e4f2ff;--txm:#7aa3c0;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+:root{--bg:#040c18;--bg2:rgba(9,22,42,.72);--bd:rgba(120,170,220,.16);--bd2:rgba(120,170,220,.26);--c1:#00e5ff;--c2:#00ff88;--c3:#ff4d6d;
+  --tx:#e4f2ff;--txm:#8fb0c9;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--sans);
-  color:var(--tx);background:radial-gradient(120% 90% at 50% 0%,rgba(0,229,255,.10),transparent 60%),var(--bg)}
-.box{width:100%;max-width:380px;background:var(--bg2);border:1px solid var(--bd);border-radius:16px;padding:28px 24px}
-.logo{display:flex;align-items:center;gap:10px;margin-bottom:22px}
-.logo-ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;
-  background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(0,255,136,.25));border:1px solid rgba(0,229,255,.5)}
-h1{font-size:18px;font-weight:700}
-.sub{font-size:13px;color:var(--txm);margin-top:2px}
+html,body{min-height:100%;overflow-x:hidden}
+body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;font-family:var(--sans);color:var(--tx);
+  padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background:radial-gradient(90% 60% at 15% 0%,rgba(0,229,255,.16),transparent 60%),radial-gradient(80% 60% at 100% 100%,rgba(0,255,136,.10),transparent 60%),var(--bg);
+  -webkit-tap-highlight-color:transparent}
+.box{width:100%;max-width:400px;background:var(--bg2);border:1px solid var(--bd);border-radius:22px;padding:26px 22px 22px;
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.logo img{width:44px;height:44px;border-radius:12px;flex-shrink:0}
+h1{font-size:19px;font-weight:750;letter-spacing:-.01em}
+.sub{font-size:13px;color:var(--txm);margin-top:2px;line-height:1.4}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--bd)}
+.seg button{position:relative;z-index:1;border:0;background:transparent;color:var(--txm);font:650 14px/1 var(--sans);min-height:40px;border-radius:10px;cursor:pointer;transition:color .2s}
+.seg button[aria-selected="true"]{color:var(--tx)}
+.seg-ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:10px;
+  background:linear-gradient(180deg,rgba(0,229,255,.22),rgba(0,229,255,.08));box-shadow:inset 0 0 0 1px rgba(0,229,255,.4);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.seg[data-mode="register"] .seg-ind{transform:translateX(100%)}
 label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px}
-input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--bd2);background:#0a1830;color:var(--tx);
-  font-size:16px;outline:none}
-input:focus{border-color:var(--c1);box-shadow:0 0 0 3px rgba(0,229,255,.15)}
+.field{position:relative}
+input{width:100%;min-height:48px;padding:12px 14px;border-radius:12px;border:1px solid var(--bd2);background:rgba(4,12,24,.7);color:var(--tx);
+  font-size:16px;outline:none;transition:border-color .2s,box-shadow .2s}
+input:focus{border-color:var(--c1);box-shadow:0 0 0 3px rgba(0,229,255,.16)}
+.field input{padding-right:52px}
+.eye{position:absolute;right:4px;top:4px;width:44px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--txm);font-size:18px;cursor:pointer}
 .hint{font-size:12px;color:var(--txm);margin-top:6px;line-height:1.45}
-.btns{display:flex;gap:10px;margin-top:22px}
-button{flex:1;padding:13px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer}
-#btn{border:0;color:#040c18;background:linear-gradient(135deg,var(--c2),var(--c1))}
-#create{background:transparent;color:var(--c1);border:1px solid rgba(0,229,255,.45)}
+.reg-only{display:none}
+.box[data-mode="register"] .reg-only{display:block}
+.primary{width:100%;min-height:50px;margin-top:20px;border:0;border-radius:14px;font:750 16px/1 var(--sans);color:#03101c;cursor:pointer;
+  background:linear-gradient(135deg,var(--c2),var(--c1));box-shadow:0 10px 26px rgba(0,229,255,.22)}
+.primary:active{transform:scale(.985)}
 button:disabled{opacity:.6;cursor:wait}
-.err{display:none;margin-top:14px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.4;
-  border:1px solid rgba(255,77,109,.45);background:rgba(255,77,109,.1);color:#ffb3c0}
-.err.info{border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.08);color:#bdf3ff}
-.foot{margin-top:18px;font-size:12px;color:var(--txm);line-height:1.5}
-.or{display:flex;align-items:center;gap:10px;margin:22px 0 4px;color:var(--txm);font-size:12px}
-.or:before,.or:after{content:"";flex:1;height:1px;background:var(--bd)}
-#code{letter-spacing:.3em;text-align:center;font-size:22px;font-weight:700}
-#linkbtn{margin-top:10px;width:100%;border:1px solid rgba(0,255,136,.45);background:transparent;color:var(--c2)}
-.back{display:block;text-align:center;margin-top:16px;color:var(--c1);font-size:13px;text-decoration:none}
+.err{display:none;margin-top:14px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;
+  border:1px solid rgba(255,77,109,.45);background:rgba(255,77,109,.1);color:#ffc2cc;overflow-wrap:anywhere}
+.err.info{border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.08);color:#c8f6ff}
+.more{margin-top:18px;border-top:1px solid var(--bd);padding-top:12px}
+.more summary{list-style:none;cursor:pointer;font-size:13px;color:var(--c1);display:flex;align-items:center;justify-content:space-between;min-height:36px}
+.more summary::-webkit-details-marker{display:none}
+.more summary:after{content:"›";font-size:18px;transition:transform .2s}
+.more[open] summary:after{transform:rotate(90deg)}
+.alt{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}
+.alt input{min-height:44px}
+.ghost{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(0,229,255,.45);background:transparent;color:var(--c1);font:650 14px/1 var(--sans);cursor:pointer;white-space:nowrap}
+#code{letter-spacing:.25em;text-align:center;font-weight:700}
+.foot{margin-top:12px;font-size:12px;color:var(--txm);line-height:1.5}
+@media(max-width:360px){.box{padding:22px 16px 18px}.alt{grid-template-columns:1fr}.ghost{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<form class="box" id="f" autocomplete="on">
-  <div class="logo"><div class="logo-ic">🛡️</div><div><h1>PostureGuard AI</h1><div class="sub">Không bắt buộc đăng nhập — mở trang chủ là máy tự được nhận diện</div></div></div>
-  <label for="code">Có mã liên kết 6 số?</label>
-  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
-  <button id="linkbtn" type="button">Vào bằng mã liên kết</button>
-  <div class="or">hoặc đăng nhập máy đã đặt PIN</div>
-  <label for="machine">Tên máy</label>
-  <input id="machine" name="username" placeholder="vd: laptop-cua-vy" autocapitalize="off" autocorrect="off"
-         spellcheck="false" autocomplete="username" maxlength="40" required>
-  <div class="hint">Tự đặt tên dễ nhớ (chữ không dấu, số, dấu gạch ngang). ESP32 dùng đúng tên này.</div>
-  <label for="pin">Mã PIN</label>
-  <input id="pin" name="password" type="password" inputmode="numeric" autocomplete="current-password"
-         placeholder="Ít nhất 4 ký tự" minlength="4" maxlength="32" required>
-  <div class="btns">
-    <button id="btn" type="submit">Đăng nhập</button>
-    <button id="create" type="button">Tạo máy mới</button>
+<form class="box" id="f" data-mode="login" autocomplete="on" novalidate>
+  <div class="logo"><img src="/static/icons/icon-192.png" alt=""><div><h1>PostureGuard AI</h1><div class="sub" id="sub">Đăng nhập để xem số liệu tư thế của bạn</div></div></div>
+  <div class="seg" id="seg" role="tablist" aria-label="Đăng nhập hoặc đăng ký" data-mode="login">
+    <span class="seg-ind" aria-hidden="true"></span>
+    <button type="button" role="tab" id="tLogin" aria-selected="true">Đăng nhập</button>
+    <button type="button" role="tab" id="tReg" aria-selected="false">Đăng ký</button>
   </div>
+  <label for="user">Tên đăng nhập</label>
+  <input id="user" name="username" placeholder="vd: giabao" autocapitalize="off" autocorrect="off" spellcheck="false"
+         autocomplete="username" maxlength="32" required>
+  <div class="hint reg-only">3–32 ký tự: chữ thường không dấu, số, dấu chấm, gạch ngang.</div>
+  <label for="pw">Mật khẩu</label>
+  <div class="field"><input id="pw" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+    <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu">👁</button></div>
+  <div class="reg-only">
+    <label for="pw2">Nhập lại mật khẩu</label>
+    <input id="pw2" type="password" autocomplete="new-password" maxlength="128">
+    <div class="hint">Ít nhất 8 ký tự. Mật khẩu chỉ được lưu dạng mã hoá một chiều.</div>
+  </div>
+  <button class="primary" id="btn" type="submit">Đăng nhập</button>
   <div class="err" id="err" role="alert"></div>
-  <div class="foot">Mã liên kết: mở trang trên máy đang dùng → bấm nhãn 🖥️ → <b>Tạo mã liên kết</b> (hoặc quét QR).
-    Tên + PIN: đặt trong cùng bảng đó, dùng khi trình duyệt bị xoá dữ liệu.</div>
-  <a class="back" href="/">← Về máy của trình duyệt này</a>
+  <details class="more" id="more">
+    <summary>Cách khác: mã liên kết 6 số / tên máy + PIN</summary>
+    <label for="code">Mã liên kết từ máy đang đăng nhập</label>
+    <div class="alt"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
+      <button class="ghost" id="linkbtn" type="button">Vào</button></div>
+    <label for="machine">Tên máy + PIN (máy cũ đã đặt PIN)</label>
+    <div class="alt"><input id="machine" placeholder="Tên máy" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40">
+      <input id="pin" type="password" inputmode="numeric" placeholder="PIN" maxlength="32"></div>
+    <button class="ghost" id="pinbtn" type="button" style="width:100%;margin-top:8px">Đăng nhập bằng PIN</button>
+    <div class="foot">Mã liên kết: trên máy đang dùng, mở ⚙️ → nhãn 🖥️ → <b>Tạo mã liên kết</b> (hoặc quét QR).</div>
+  </details>
 </form>
 <script>
 (function(){
-  var f=document.getElementById('f'), m=document.getElementById('machine'), p=document.getElementById('pin'),
-      b=document.getElementById('btn'), c=document.getElementById('create'), e=document.getElementById('err');
-  var cid=null;
-  try{ cid=localStorage.getItem('pg_client_id'); m.value=localStorage.getItem('pg_machine')||''; }catch(x){}
+  var $=function(id){return document.getElementById(id);};
+  var f=$('f'), seg=$('seg'), u=$('user'), p=$('pw'), p2=$('pw2'), b=$('btn'), e=$('err');
+  var cid=null, mode='login';
+  try{ cid=localStorage.getItem('pg_client_id'); u.value=localStorage.getItem('pg_user')||''; }catch(x){}
   if(!cid){ cid=(Date.now().toString(36)+Math.random().toString(36).slice(2,12)).slice(0,20); }
-  (m.value ? p : m).focus();
   function show(text, info){ e.textContent=text; e.className='err'+(info?' info':''); e.style.display='block'; }
-  function busy(on){ b.disabled=c.disabled=on; }
-  function go(create){
-    if(!f.reportValidity()) return;
-    e.style.display='none'; busy(true);
-    fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
-      body:JSON.stringify({machine:m.value.trim(), pin:p.value, create:create, client_id:cid})})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
-      .then(function(res){
-        if(res.ok && res.d.success){
-          try{ localStorage.setItem('pg_machine', m.value.trim()); localStorage.setItem('pg_client_id', res.d.client_id||cid); }catch(x){}
-          location.replace('/');
-          return;
-        }
-        busy(false);
-        if(res.d.need_create){ show(res.d.error, true); c.focus(); }
-        else { show(res.d.error || 'Đăng nhập không thành công.'); p.value=''; p.focus(); }
-      })
-      .catch(function(){ busy(false); show('Không kết nối được máy chủ (có thể đang khởi động ~1 phút), bạn thử lại nhé.'); });
+  function hide(){ e.style.display='none'; }
+  function setMode(m){
+    mode=m; f.dataset.mode=m; seg.dataset.mode=m;
+    $('tLogin').setAttribute('aria-selected', m==='login'); $('tReg').setAttribute('aria-selected', m==='register');
+    b.textContent = m==='login' ? 'Đăng nhập' : 'Tạo tài khoản';
+    p.autocomplete = m==='login' ? 'current-password' : 'new-password';
+    hide();
   }
-  var code=document.getElementById('code'), lb=document.getElementById('linkbtn');
-  var q=new URLSearchParams(location.search).get('err');
-  if(q==='link') show('Mã liên kết/QR sai hoặc đã hết hạn — tạo mã mới trên máy kia nhé.');
-  if(q==='limit') show('Mạng này vừa tạo quá nhiều máy mới. Dùng mã liên kết hoặc tên + PIN, hay thử lại sau 1 giờ.');
+  $('tLogin').onclick=function(){ setMode('login'); };
+  $('tReg').onclick=function(){ setMode('register'); };
+  var sx=null;
+  f.addEventListener('touchstart',function(ev){ sx=ev.touches[0].clientX; },{passive:true});
+  f.addEventListener('touchend',function(ev){ if(sx===null) return; var dx=ev.changedTouches[0].clientX-sx; sx=null;
+    if(Math.abs(dx)>60 && !/INPUT/.test(document.activeElement && document.activeElement.tagName)) setMode(dx<0?'register':'login'); },{passive:true});
+  $('eye').onclick=function(){ var t=p.type==='password'?'text':'password'; p.type=t; p2.type=t; };
+  function done(d){
+    try{ localStorage.setItem('pg_client_id', d.client_id||cid); if(d.account) localStorage.setItem('pg_user', d.account); }catch(x){}
+    location.replace('/');
+  }
+  function post(url, body){
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); });
+  }
+  f.addEventListener('submit', function(ev){
+    ev.preventDefault(); hide();
+    var name=u.value.trim().toLowerCase();
+    if(!name){ show('Bạn nhập tên đăng nhập nhé.'); u.focus(); return; }
+    if(!p.value){ show('Bạn nhập mật khẩu nhé.'); p.focus(); return; }
+    if(mode==='register'){
+      if(!/^[a-z0-9._-]{3,32}$/.test(name)){ show('Tên đăng nhập 3–32 ký tự: chữ thường không dấu, số, dấu chấm, gạch ngang.'); u.focus(); return; }
+      if(p.value.length<8){ show('Mật khẩu cần ít nhất 8 ký tự.'); p.focus(); return; }
+      if(p.value!==p2.value){ show('Hai lần nhập mật khẩu chưa giống nhau.'); p2.focus(); return; }
+    }
+    b.disabled=true;
+    post(mode==='login'?'/api/account/login':'/api/register',{username:name, password:p.value, client_id:cid})
+      .then(function(res){
+        if(res.ok && res.d.success){ done(res.d); return; }
+        b.disabled=false; show(res.d.error || 'Không thành công, bạn thử lại nhé.');
+        if(mode==='login'){ p.value=''; p.focus(); }
+      })
+      .catch(function(){ b.disabled=false; show('Không kết nối được máy chủ (có thể đang khởi động ~1 phút), bạn thử lại nhé.'); });
+  });
+  var q=new URLSearchParams(location.search);
+  if(q.get('err')==='link') show('Mã liên kết/QR sai hoặc đã hết hạn — tạo mã mới trên máy kia nhé.');
+  if(q.get('claim')){
+    setMode('register');
+    fetch('/api/me',{credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(me){
+      if(me && !me.account) show('Trình duyệt này đang mở máy "' + me.id + '". Tạo tài khoản để giữ máy này (ESP32 không phải nạp lại mã).', true);
+    }).catch(function(){});
+  }
+  (u.value ? p : u).focus();
+  var code=$('code'), lb=$('linkbtn');
   function useCode(){
     var v=code.value.replace(/\D/g,'');
     if(v.length!==6){ show('Mã liên kết gồm 6 chữ số.'); code.focus(); return; }
-    lb.disabled=true; e.style.display='none';
-    fetch('/api/link/use',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
-      body:JSON.stringify({code:v})}).then(function(r){ return r.json(); }).then(function(d){
-        if(d.success){ try{ localStorage.setItem('pg_client_id', d.client_id); }catch(x){} location.replace('/'); return; }
-        lb.disabled=false; show(d.error||'Mã không đúng.'); code.select();
-      }).catch(function(){ lb.disabled=false; show('Không kết nối được máy chủ, thử lại nhé.'); });
+    lb.disabled=true; hide();
+    post('/api/link/use',{code:v}).then(function(res){
+      if(res.d.success){ done(res.d); return; }
+      lb.disabled=false; show(res.d.error||'Mã không đúng.'); code.select();
+    }).catch(function(){ lb.disabled=false; show('Không kết nối được máy chủ, thử lại nhé.'); });
   }
   lb.addEventListener('click', useCode);
   code.addEventListener('input', function(){ if(code.value.replace(/\D/g,'').length===6) useCode(); });
-  f.addEventListener('submit', function(ev){ ev.preventDefault(); go(false); });
-  c.addEventListener('click', function(){ go(true); });
+  $('pinbtn').addEventListener('click', function(){
+    var m=$('machine').value.trim(), pin=$('pin').value;
+    if(!m || pin.length<4){ show('Nhập tên máy và PIN (ít nhất 4 ký tự).'); return; }
+    hide(); this.disabled=true; var btn=this;
+    post('/api/login',{machine:m, pin:pin, create:false, client_id:cid}).then(function(res){
+      if(res.ok && res.d.success){ done(res.d); return; }
+      btn.disabled=false; show(res.d.error||'Đăng nhập không thành công.');
+    }).catch(function(){ btn.disabled=false; show('Không kết nối được máy chủ, thử lại nhé.'); });
+  });
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});
 })();
 </script>
 </body>
