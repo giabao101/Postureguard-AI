@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import accounts  # noqa: E402
 import cloud_server as cs  # noqa: E402
+import storage  # noqa: E402
 
 PW = "mat-khau-123"
 _n = [0]
@@ -186,6 +187,24 @@ class TestKhoiDongLai(Base):
         again = c.get("/api/me").json()
         self.assertEqual(again["id"], me["id"], "cookie khôi phục đúng mã máy cũ")
         self.assertEqual(again["account"], name)
+
+    def test_tai_khoan_mat_khoi_csdl_thi_phai_dang_nhap_lai(self):
+        """SQLite trên ổ tạm của Render bị xoá → cookie tài khoản không được âm thầm biến thành 'máy có PIN'."""
+        name = uname()
+        c, me = self.open_new(name)
+        storage.execute("DELETE FROM accounts WHERE username = ?", (name,))
+        with cs.lock:
+            del cs.devices[me["id"]]
+        self.assertEqual(c.get("/api/me").status_code, 401)
+        self.assertEqual(c.get("/", follow_redirects=False).headers["location"], "/login")
+
+    def test_may_co_pin_van_khoi_phuc_sau_khi_khoi_dong_lai(self):
+        c, _ = self.legacy_auto()
+        c.post("/api/device/setup", json={"name": "bo-pin-rs", "pin": "2468"})
+        with cs.lock:
+            del cs.devices["bo-pin-rs"]
+        self.assertEqual(c.get("/api/me").json()["id"], "bo-pin-rs")
+        self.assertTrue(c.get("/api/me").json()["has_pin"])
 
     def test_esp32_gui_truoc_khi_trinh_duyet_quay_lai(self):
         """Render khởi động lại → ESP32 (4 s/tin) luôn gửi trước trình duyệt → máy được tạo 'trống quyền'.
@@ -364,7 +383,7 @@ class TestUngDung(unittest.TestCase):
     def test_giao_dien(self):
         import dashboard_html as d
         for key in ('rel="manifest"', "viewport-fit=cover", "safe-area-inset-bottom", "pgInstall", "changePassword",
-                    "tab-ind", "touchmove", "PGTts", "PGApp.saveFile", "openDevicePanel", "createLinkCode", "qrcode-generator/1.4.4"):
+                    "tab-ind", "touchmove", "acctMake", "PGTts", "PGApp.saveFile", "openDevicePanel", "createLinkCode", "qrcode-generator/1.4.4"):
             self.assertIn(key, d.DASHBOARD_HTML, key)
         for key in ("/api/register", "/api/account/login", "/api/link/use", 'rel="manifest"', "new-password"):
             self.assertIn(key, d.LOGIN_HTML, key)

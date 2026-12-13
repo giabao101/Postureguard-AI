@@ -821,7 +821,7 @@ body.is-app #hero{min-height:0;padding-bottom:8px}
 body.is-app .h-title{font-size:18px;margin-bottom:0}
 body.is-app .h-sts{margin-top:8px}
 body.is-app button,body.is-app .tab,body.is-app .mode-card{-webkit-user-select:none;user-select:none}
-#acctPw[hidden],#dpPinSec[hidden]{display:none}
+#acctPw[hidden],#dpPinSec[hidden],#acctMake[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -3752,6 +3752,7 @@ function startPolling(){
     <div class="dp-sec" id="acctSec">
       <div class="dp-t">Tài khoản</div>
       <div class="dp-s" id="acctState">Đang tải...</div>
+      <div class="dp-row" id="acctMake" hidden><a class="dp-btn" href="/login?claim=1">Tạo tài khoản cho máy này (giữ mã máy)</a></div>
       <div id="acctPw" hidden>
         <input class="dp-in" id="pwOld" type="password" placeholder="Mật khẩu hiện tại" autocomplete="current-password" maxlength="128">
         <input class="dp-in" id="pwNew" type="password" placeholder="Mật khẩu mới (ít nhất 8 ký tự)" autocomplete="new-password" maxlength="128">
@@ -3862,8 +3863,9 @@ function pgApplyAccount(me){
   var has = !!me.account;
   sv('acctName', has ? me.account : 'Máy ' + me.id);
   sv('acctState', has ? 'Đăng nhập: ' + me.account + ' · máy ' + me.id
-                      : 'Máy này chưa gắn tài khoản. Đăng xuất rồi chọn Đăng ký để tạo tài khoản.');
+                      : 'Máy ' + me.id + ' chưa gắn tài khoản. Tạo tài khoản để đăng nhập máy này ở điện thoại, máy khác.');
   var pw = document.getElementById('acctPw'); if(pw) pw.hidden = !has;
+  var mk = document.getElementById('acctMake'); if(mk) mk.hidden = has;
   var pin = document.getElementById('dpPinSec'); if(pin) pin.hidden = has;
 }
 function changePassword(){

@@ -285,7 +285,15 @@ def auto_marker(did: str) -> str:
 def acct_marker(did: str, acct: dict) -> str:
     """'Băm PIN' của máy có tài khoản: đổi mật khẩu (băm mới) → dấu mới → mọi phiên cũ hết hiệu lực."""
     msg = f"acct:{did}:{acct['username']}:{acct['pw_hash']}".encode()
-    return hmac.new(SESSION_SECRET.encode(), msg, hashlib.sha256).hexdigest()
+    return ACCT_PREFIX + hmac.new(SESSION_SECRET.encode(), msg, hashlib.sha256).hexdigest()[len(ACCT_PREFIX):]
+
+
+# Dấu phiên của máy có tài khoản bắt đầu bằng ACCT_PREFIX → sau khi Render khởi động lại mà CSDL không còn
+# tài khoản đó (SQLite ổ tạm bị xoá / CSDL lỗi), cookie bị từ chối thay vì âm thầm thành "máy có PIN".
+ACCT_PREFIX = "acc0"
+if os.getenv("RENDER") and accounts.storage.backend_name() == "sqlite":
+    print("[Account] ⚠️ CHƯA CÓ DATABASE_URL: tài khoản lưu SQLite trên ổ tạm của Render → mất mỗi lần khởi động lại. "
+          "Thêm DATABASE_URL (Neon Postgres) trong Render → Environment.")
 
 
 def bind_account(dev: "Device", acct: dict):
@@ -357,6 +365,8 @@ def session_from_request(request: Request):
             # Máy có tài khoản: lấy dấu từ CSDL (cookie của mật khẩu cũ không mở được máy).
             if acct is not None:
                 bind_account(dev, acct)
+            elif ph.startswith(ACCT_PREFIX):
+                return None, None            # cookie của tài khoản nhưng CSDL không còn tài khoản → đăng nhập lại
             elif hmac.compare_digest(ph, auto_marker(did)):
                 dev.auto = True
             else:
