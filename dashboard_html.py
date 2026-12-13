@@ -14,6 +14,64 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PostureGuard">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>
+/* ── ỨNG DỤNG ANDROID (APK WebView): app cấp hai cầu nối PGApp + PGTts trước khi trang chạy.
+   WebView không có speechSynthesis → dựng lại bằng giọng đọc Android; WebView không tải được blob: → chuyển file sang app lưu. */
+(function(){
+  if(!window.PGApp) return;
+  window.__pgAndroidApp = true;
+  document.documentElement.classList.add('in-android');
+  document.addEventListener('DOMContentLoaded', function(){ document.body.classList.add('is-app'); });
+  var blobs = {}, make = URL.createObjectURL, drop = URL.revokeObjectURL;
+  URL.createObjectURL = function(b){ var u = make.call(URL, b); if(b instanceof Blob) blobs[u] = b; return u; };
+  URL.revokeObjectURL = function(u){ setTimeout(function(){ delete blobs[u]; }, 5000); return drop.call(URL, u); };
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function(){
+    var b = this.download && blobs[this.href];
+    if(!b) return click.call(this);
+    var name = this.download, r = new FileReader();
+    r.onload = function(){ PGApp.saveFile(name, b.type || '', String(r.result).split(',')[1] || ''); };
+    r.readAsDataURL(b);
+  };
+  if(window.speechSynthesis || !window.PGTts) return;
+  var seq = 0, live = {}, voices = [];
+  function load(){
+    try{ voices = JSON.parse(PGTts.voices()).map(function(v, i){
+      return {name: v.name, lang: v.lang, voiceURI: v.name, localService: v.local !== false, default: i === 0};
+    }); }catch(e){ voices = []; }
+  }
+  function U(text){ this.text = text || ''; this.lang = ''; this.voice = null; this.rate = 1; this.pitch = 1; this.volume = 1;
+    this.onstart = this.onend = this.onerror = this.onpause = this.onresume = this.onboundary = this.onmark = null; }
+  U.prototype.addEventListener = function(n, f){ this['on' + n] = f; };
+  U.prototype.removeEventListener = function(n){ this['on' + n] = null; };
+  function fire(id, ev){
+    var u = live[id]; if(!u) return;
+    var e = {type: ev, utterance: u, charIndex: 0, elapsedTime: 0,
+             error: ev === 'canceled' ? 'canceled' : (ev === 'error' ? 'synthesis-failed' : undefined)};
+    if(ev === 'start'){ try{ u.onstart && u.onstart(e); }catch(x){} return; }
+    delete live[id];
+    ss.speaking = Object.keys(live).length > 0;
+    try{ (ev === 'end' ? u.onend : u.onerror) && (ev === 'end' ? u.onend(e) : u.onerror(e)); }catch(x){}
+  }
+  var ss = {
+    speaking: false, pending: false, paused: false, onvoiceschanged: null,
+    getVoices: function(){ if(!voices.length) load(); return voices.slice(); },
+    speak: function(u){
+      var id = 'u' + (++seq); live[id] = u; ss.speaking = true;
+      PGTts.speak(id, String(u.text || ''), u.lang || '', u.voice ? u.voice.name : '',
+                  +u.rate || 1, +u.pitch || 1, u.volume == null ? 1 : +u.volume);
+    },
+    cancel: function(){ PGTts.cancel(); Object.keys(live).forEach(function(id){ fire(id, 'canceled'); }); },
+    pause: function(){}, resume: function(){},
+    addEventListener: function(n, f){ if(n === 'voiceschanged') ss.onvoiceschanged = f; },
+    removeEventListener: function(){}
+  };
+  window.__pgTtsEv = fire;
+  window.__pgTtsVoices = function(){ load(); try{ ss.onvoiceschanged && ss.onvoiceschanged({type: 'voiceschanged'}); }catch(x){} };
+  window.speechSynthesis = ss;
+  window.SpeechSynthesisUtterance = U;
+})();
+</script>
 <link rel="icon" href="/static/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <title>PostureGuard AI</title>

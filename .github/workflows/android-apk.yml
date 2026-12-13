@@ -1,5 +1,5 @@
 # Build ứng dụng Android (APK) từ thư mục android/ rồi đăng lên GitHub Releases.
-# Chạy khi đẩy tag dạng v1.2.3, hoặc bấm "Run workflow" trong tab Actions.
+# Chạy khi đẩy tag dạng v1.2.3 (→ tạo Release), hoặc bấm "Run workflow" trong tab Actions (→ chỉ build thử, APK ở mục Artifacts).
 # Khoá ký: secrets ANDROID_KEYSTORE_B64 (file .p12 mã base64) + ANDROID_KEYSTORE_PASSWORD.
 # Thiếu secrets → dùng khoá tạm cho lần build đó (APK vẫn chạy, nhưng bản sau phải gỡ bản cũ mới cài được).
 name: Android APK
@@ -72,26 +72,44 @@ jobs:
                 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
           echo "::error title=Build APK lỗi::$MSG"
 
-      - name: Đổi tên APK
+      - name: Đổi tên + kiểm tra APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/PostureGuard-AI-${{ steps.ver.outputs.name }}.apk"
-          ls -la out
+          APK="out/PostureGuard-AI-${{ steps.ver.outputs.name }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose "$APK" | head -5
+          "$tools/aapt2" dump badging "$APK" | grep -E '^(package|sdkVersion|targetSdkVersion|application-label:|launchable|uses-permission)'
+
+      - name: Lưu APK thử (chạy tay, không tạo Release)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-thu
+          path: out/*.apk
 
       - name: Đăng Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.ver.outputs.name) }}
+          tag_name: ${{ github.ref_name }}
           name: PostureGuard AI ${{ steps.ver.outputs.name }} (Android)
           files: out/*.apk
           body: |
-            ## 📲 Cài ứng dụng PostureGuard AI trên Android
+            ## 📲 Ứng dụng PostureGuard AI cho Android
 
-            1. Trên điện thoại, bấm **PostureGuard-AI-${{ steps.ver.outputs.name }}.apk** ở mục *Assets* bên dưới để tải về.
-            2. Mở file vừa tải → nếu máy hỏi, cho phép **Cài ứng dụng không rõ nguồn gốc** cho trình duyệt / Files.
-            3. Bấm **Cài đặt** → mở **PostureGuard** → đăng nhập hoặc đăng ký tài khoản.
+            Tải file **PostureGuard-AI-${{ steps.ver.outputs.name }}.apk** ở mục *Assets* bên dưới. Cần Android 7.0 trở lên và có Internet.
 
-            Ứng dụng mở trang https://postureguard-rnfj.onrender.com toàn màn hình (cần Chrome và mạng Internet).
-            Lần đầu sau khi máy chủ "ngủ", trang có thể mất ~50 giây để mở.
+            **Cài đặt**
+            1. Mở file `.apk` vừa tải trên điện thoại.
+            2. Máy hỏi thì cho phép **cài ứng dụng từ nguồn này**. Google Play Protect có thể cảnh báo vì app không phát hành trên CH Play → chọn **Vẫn cài đặt**.
+            3. Mở app **PostureGuard** → đăng nhập hoặc đăng ký tài khoản. Lần đầu có thể chờ tới 1 phút do máy chủ miễn phí đang ngủ.
+            4. Chế độ 2 (camera): bấm **Bật camera** → **Cho phép** khi app hỏi quyền camera. Hỏi bằng giọng nói: cho phép micro.
+
+            App độc lập, không cần Chrome: giám sát tư thế, nhắc bằng giọng nói, báo cáo + xuất Excel (lưu vào thư mục *Tải xuống*), hẹn giờ học, trợ lý AI.
+
+            **Cập nhật:** web đổi thì app tự đổi theo. Bản `.apk` mới hơn cài đè lên bản cũ được (từ v1.0.1).
+
+            **iPhone:** mở https://postureguard-rnfj.onrender.com bằng Safari → Chia sẻ → **Thêm vào MH chính**.
 
             Khoá ký: `${{ steps.key.outputs.kind }}` · SHA-256 `${{ steps.key.outputs.fp }}`

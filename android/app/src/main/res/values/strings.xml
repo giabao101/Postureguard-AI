@@ -4,9 +4,12 @@
     <string name="launcherName">PostureGuard</string>
     <string name="hostName">postureguard-rnfj.onrender.com</string>
     <string name="launchUrl">https://postureguard-rnfj.onrender.com/</string>
-    <string name="providerAuthority">com.postureguard.ai.fileprovider</string>
-    <string name="assetStatements" translatable="false">
-        [{ \"relation\": [\"delegate_permission/common.handle_all_urls\"],
-           \"target\": {\"namespace\": \"web\", \"site\": \"https://postureguard-rnfj.onrender.com\"}}]
-    </string>
+    <string name="loading">Đang mở PostureGuard…\nLần đầu có thể mất tới 1 phút.</string>
+    <string name="offlineTitle">Không kết nối được máy chủ</string>
+    <string name="offlineHint">Kiểm tra mạng Internet rồi thử lại.</string>
+    <string name="retry">Thử lại</string>
+    <string name="downloading">Đang tải %1$s…</string>
+    <string name="saved">Đã lưu %1$s vào thư mục Tải xuống</string>
+    <string name="saveFailed">Không lưu được file</string>
+    <string name="permDenied">Chưa cấp quyền camera / micro — vào Cài đặt điện thoại → Ứng dụng → PostureGuard → Quyền</string>
 </resources>

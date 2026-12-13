@@ -1,4 +1,5 @@
-// Ứng dụng Android PostureGuard AI: mở trang web trong Trusted Web Activity (toàn màn hình, dùng Chrome).
+// Ứng dụng Android PostureGuard AI: WebView độc lập (không cần Chrome) mở trang PostureGuard toàn màn hình.
+// Web đổi thì app tự đổi theo, không cần cài lại. Camera, micro, giọng đọc (TTS) và tải file do app nối sang Android.
 // Build bằng GitHub Actions (.github/workflows/android-apk.yml). Khoá ký lấy từ biến môi trường, không để trong repo.
 plugins {
     id 'com.android.application'
@@ -13,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId "com.postureguard.ai"
-        minSdk 21
+        minSdk 24
         targetSdk 34
         versionCode vCode
         versionName vName
@@ -40,8 +41,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
 }

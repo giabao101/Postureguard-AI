@@ -364,7 +364,7 @@ class TestUngDung(unittest.TestCase):
     def test_giao_dien(self):
         import dashboard_html as d
         for key in ('rel="manifest"', "viewport-fit=cover", "safe-area-inset-bottom", "pgInstall", "changePassword",
-                    "tab-ind", "touchmove", "openDevicePanel", "createLinkCode", "qrcode-generator/1.4.4"):
+                    "tab-ind", "touchmove", "PGTts", "PGApp.saveFile", "openDevicePanel", "createLinkCode", "qrcode-generator/1.4.4"):
             self.assertIn(key, d.DASHBOARD_HTML, key)
         for key in ("/api/register", "/api/account/login", "/api/link/use", 'rel="manifest"', "new-password"):
             self.assertIn(key, d.LOGIN_HTML, key)
