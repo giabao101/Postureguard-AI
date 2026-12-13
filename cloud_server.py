@@ -311,7 +311,7 @@ def _account_of(did: str):
         return None
 
 
-_ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"     # bỏ i, l, o, 0, 1 cho dễ đọc
+_ID_ALPHABET = "abcdefhjkmnprstuvwxyz23456789"       # bỏ i, l, o, 0, 1, g, q cho dễ đọc (g/q dễ nhầm trên màn hình)
 
 
 def new_auto_device() -> Device:
