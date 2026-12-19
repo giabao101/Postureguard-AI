@@ -127,11 +127,11 @@ camera chỉ còn ở bản PC Mini offline.
 | Lỗi | Ngưỡng | Trọng số trừ điểm |
 |---|---|---|
 | Gục bàn (`LYING_ON_DESK`) | tai gần ngang vai (< 0,12 bề rộng vai) | 80 |
-| Gù lưng (`HUNCHED_BACK`) | đầu tụt > 25% so với lúc hiệu chuẩn hoặc cổ lệch > 25° | 50 |
-| Nghiêng đầu (`HEAD_TILT`) | > 10° | 40 |
+| Gù lưng (`HUNCHED_BACK`) | đầu tụt > 25% so với lúc hiệu chuẩn | 50 |
+| Nghiêng đầu (`HEAD_TILT`) | tai–tai lệch đường vai > 10°, **hoặc** đầu dồn ngang khỏi trục thân > 25° (tính theo độ cao đầu lúc ngồi chuẩn, nên cúi đầu không làm góc phình to) | 40 |
 | Nghiêng người (`TRUNK_LEAN`) | > 10° | 40 |
 | Lệch vai (`SHOULDER_TILT`) | > 8° | 30 |
-| Quá gần màn hình (`TOO_CLOSE`) | vai rộng > 1,3 lần lúc hiệu chuẩn | 30 |
+| Quá gần màn hình (`TOO_CLOSE`) | vai rộng > 1,3 lần lúc hiệu chuẩn **và** > 0,70 chiều cao khung (lỡ hiệu chuẩn lúc ngồi xa không làm ngồi bình thường bị báo quá gần) | 30 |
 | Lệch hông (`HIP_TILT`) | > 10° | 20 |
 | Tay duỗi / gập quá (`ARM_*`) | khuỷu > 145° / < 60° | 15 |
 

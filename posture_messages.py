@@ -107,9 +107,14 @@ def side_of(signed_deg) -> str | None:
     return "trái" if v > 0 else "phải"
 
 
+# Đầu lệch ngang (không nghiêng tai) → posture_algorithms ghi hướng vào head_dir_signed_deg
+_DIR_OVERRIDE = {"HEAD_TILT": "head_dir_signed_deg"}
+
+
 def _dir(code: str, metrics: dict) -> str:
-    key = _PHRASES[code][0]
-    side = side_of((metrics or {}).get(key)) if key else None
+    metrics = metrics or {}
+    key = _DIR_OVERRIDE.get(code) if _DIR_OVERRIDE.get(code) in metrics else _PHRASES[code][0]
+    side = side_of(metrics.get(key)) if key else None
     return f" sang {side}" if side else ""
 
 

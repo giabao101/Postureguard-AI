@@ -15,6 +15,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import posture_algorithms as pa  # noqa: E402
+import posture_messages as pm  # noqa: E402
 
 W, H = 640, 480
 
@@ -146,9 +147,35 @@ class TestLoiTuThe(unittest.TestCase):
         self.assertIn("TOO_CLOSE", r.alerts)
 
     def test_qua_gan_da_hieu_chuan(self):
-        base = pa.Baseline(shoulder_ratio=160 / H, head_rise=0.42, camera_roll_deg=0.0)
-        self.assertNotIn("TOO_CLOSE", analyze(scale(good_person(), 1.2), baseline=base).alerts)
-        self.assertIn("TOO_CLOSE", analyze(scale(good_person(), 1.45), baseline=base).alerts)
+        base = pa.Baseline(shoulder_ratio=0.6, head_rise=0.42, camera_roll_deg=0.0)   # vai 288px / 480
+        self.assertNotIn("TOO_CLOSE", analyze(scale(good_person(), 1.8 * 1.2), baseline=base).alerts)
+        self.assertIn("TOO_CLOSE", analyze(scale(good_person(), 1.8 * 1.45), baseline=base).alerts)
+
+    def test_hieu_chuan_luc_ngoi_xa_khong_bao_qua_gan_suot_phien(self):
+        """edge.log 19/12: hiệu chuẩn vai/khung = 0,375 (ngồi xa) → ngồi bình thường 0,6 bị báo "quá gần" mãi."""
+        base = pa.Baseline(shoulder_ratio=0.375, head_rise=0.42, camera_roll_deg=0.0)
+        self.assertNotIn("TOO_CLOSE", analyze(scale(good_person(), 1.8), baseline=base).alerts)
+        self.assertIn("TOO_CLOSE", analyze(scale(good_person(), 2.3), baseline=base).alerts)
+
+    def test_dau_lech_ngang_la_lech_dau_khong_phai_gu(self):
+        kp = good_person()
+        for i in HEAD:
+            kp[i, 0] -= 40            # đầu dồn sang phải người dùng (ảnh không lật: bên trái ảnh)
+        r = analyze(kp)
+        self.assertNotIn("HUNCHED_BACK", r.alerts)
+        self.assertIn("HEAD_TILT", r.alerts)
+        msg = pm.build_message(r.metrics, r.alerts, r.score)
+        self.assertIn("nghiêng đầu sang phải", msg["text"])
+        self.assertNotIn("gù", msg["text"])
+
+    def test_cui_dau_nhe_khong_bi_phong_to_thanh_lech_co(self):
+        """Đầu tụt 15% (chưa tới ngưỡng gù 25%) + lệch ngang nhẹ: trước đây góc cổ phình > 25° → báo gù sai."""
+        kp = good_person()
+        for i in HEAD:
+            kp[i, 1] += 10
+            kp[i, 0] += 25
+        r = analyze(kp)
+        self.assertEqual([c for c in r.alerts if c in ("HUNCHED_BACK", "HEAD_TILT")], [])
 
 
 class TestBatBienKichThuocVaCamera(unittest.TestCase):

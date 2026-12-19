@@ -42,7 +42,7 @@ DEFAULT_HEAD_RISE = 0.42
 
 DEFAULT_THRESHOLDS = {
     "head_tilt":        10.0,   # độ — tai-tai so với đường vai (nghiêng nhẹ cũng tính là sai)
-    "hunch_angle":      25.0,   # độ — trục tai→vai lệch khỏi trục thân
+    "hunch_angle":      25.0,   # độ — đầu lệch NGANG khỏi trục thân (→ HEAD_TILT, không phải gù)
     "slouch_drop":      0.25,   # đầu thấp hơn baseline 25% → gù
     "lying_rise":       0.12,   # tai gần ngang vai (< 0,12 bề rộng vai) → gục bàn
     "shoulder_tilt":     8.0,   # độ — đường vai so với pháp tuyến trục thân
@@ -51,7 +51,7 @@ DEFAULT_THRESHOLDS = {
     "elbow_max":       145.0,   # độ — lớn hơn → duỗi tay quá xa
     "elbow_min":        60.0,   # độ — nhỏ hơn → gập tay quá mức
     "too_close_ratio":  0.70,   # shoulder_width/frame_height khi CHƯA hiệu chuẩn
-    "too_close_factor": 1.30,   # gấp 1,3 lần baseline → quá gần (khi ĐÃ hiệu chuẩn)
+    "too_close_factor": 1.30,   # gấp 1,3 lần baseline → quá gần (khi ĐÃ hiệu chuẩn, không thấp hơn too_close_ratio)
 }
 
 # ── BẢNG TRỌNG SỐ DUY NHẤT ───────────────────────────────────────────────────
@@ -539,23 +539,28 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
         lateral = float(v[0] * up[1] * -1 + v[1] * up[0]) / unit  # vuông góc trục thân
         raw["head_lateral"] = lateral
         lateral -= base.head_lateral                               # bỏ độ lệch tự nhiên khi hiệu chuẩn
-        neck = math.degrees(math.atan2(abs(lateral), max(rise, 1e-6))) if rise > 0 else 90.0
+        rise_ref = base.head_rise if base.head_rise else DEFAULT_HEAD_RISE
+        # Camera nhìn trực diện: góc cổ = đầu lệch NGANG so với độ cao đầu lúc ngồi chuẩn. Chia cho độ cao
+        # HIỆN TẠI thì cúi đầu (rise nhỏ) làm góc phình to giả → báo "gù" sai; cúi/gù đã đo bằng `drop`.
+        neck = math.degrees(math.atan2(abs(lateral), max(rise_ref, 1e-6)))
         raw["head_rise"] = rise
         metrics["head_rise_ratio"] = round(rise, 3)
         metrics["neck_angle_deg"] = round(neck, 1)
 
-        rise_ref = base.head_rise if base.head_rise else DEFAULT_HEAD_RISE
         drop = 1.0 - rise / rise_ref if rise_ref > 0 else 0.0
         if rise < thr["lying_rise"]:
             flag("LYING_ON_DESK", _excess(thr["lying_rise"] * 2 - rise, thr["lying_rise"]),
                  "Đầu gần như ngang vai — đang gục xuống bàn")
-        elif drop > thr["slouch_drop"] or neck > thr["hunch_angle"]:
-            ex = max(_excess(drop, thr["slouch_drop"]), _excess(neck, thr["hunch_angle"]))
-            if drop > thr["slouch_drop"]:
-                why = f"Đầu thấp hơn mức ngồi chuẩn {drop * 100:.0f}% — đang gù lưng"
-            else:
-                why = f"Cổ gập lệch khỏi trục thân {neck:.0f}°"
-            flag("HUNCHED_BACK", ex, why)
+        elif drop > thr["slouch_drop"]:
+            flag("HUNCHED_BACK", _excess(drop, thr["slouch_drop"]),
+                 f"Đầu thấp hơn mức ngồi chuẩn {drop * 100:.0f}% — đang gù lưng")
+        if rise >= thr["lying_rise"] and neck > thr["hunch_angle"]:
+            # Đầu dồn sang một bên = lệch đầu (không phải gù lưng). Hướng: DƯƠNG = trái người dùng.
+            side = "trái" if lateral > 0 else "phải"
+            if "HEAD_TILT" not in severities:           # câu nhắc lấy hướng theo độ lệch ngang
+                metrics["head_dir_signed_deg"] = round(neck if lateral > 0 else -neck, 1)
+            flag("HEAD_TILT", _excess(neck, thr["hunch_angle"]),
+                 f"Đầu lệch sang {side} khỏi trục thân {neck:.0f}°")
 
     # ── E. Lệch hông (so với góc camera hiệu chuẩn — hông tựa ghế, không theo thân) ─
     if hips:
@@ -584,7 +589,10 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
     ratio = shoulder_w / max(float(frame_h), 1.0)
     raw["shoulder_ratio"] = ratio
     metrics["shoulder_ratio"] = round(ratio, 3)
-    limit = base.shoulder_ratio * thr["too_close_factor"] if base.shoulder_ratio else thr["too_close_ratio"]
+    # Đã hiệu chuẩn: gấp too_close_factor lần lúc ngồi chuẩn, nhưng KHÔNG thấp hơn ngưỡng tuyệt đối — lỡ hiệu
+    # chuẩn lúc ngồi xa (vai nhỏ) thì ngồi bình thường cũng bị báo "quá gần" suốt phiên.
+    limit = (max(base.shoulder_ratio * thr["too_close_factor"], thr["too_close_ratio"])
+             if base.shoulder_ratio else thr["too_close_ratio"])
     if ratio > limit:
         flag("TOO_CLOSE", _excess(ratio, limit), "Ngồi quá gần màn hình")
 
