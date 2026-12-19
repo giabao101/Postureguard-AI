@@ -297,8 +297,20 @@ Cài thư viện (lần đầu ~2 GB):
 python -m pip install -r requirements_edge.txt
 ```
 
-> Edge client chỉ được dùng khi **chưa có trình duyệt nào giữ camera** của máy đó.
-> Cách đơn giản hơn cho PC Mini: mở web ngay trên PC Mini (phần 1).
+**PC Mini giữ webcam, điện thoại chỉ xem** (mặc định `EDGE_CAMERA_HOST=1`):
+- Edge client báo web "PC Mini giữ webcam" → điện thoại, máy tính khác đăng nhập cùng máy **chỉ xem** webcam PC Mini,
+  không mở camera riêng (không có nút "Dùng camera máy này"). Bấm "Bật camera" trên điện thoại = bật webcam PC Mini.
+- Ảnh gửi lên web thu nhỏ 480 px (`STREAM_WIDTH`, `JPEG_QUALITY=60`) và chỉ gửi khi có người xem → ít trễ.
+- **Cho chạy nền, tự chạy khi bật máy** (đóng web / app / cửa sổ trên PC Mini, điện thoại vẫn thấy camera + số liệu):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File tools\edge_autostart.ps1
+  ```
+  Kiểm tra: thêm `-Status` (xem 15 dòng cuối `edge.log`). Gỡ: thêm `-Remove`. Đang mở `run_edge.bat` thì đóng cửa sổ đó
+  trước — chỉ một bản chạy cùng lúc.
+- PC Mini tắt hẳn → web hiện "PC Mini đang tắt" (không chuyển sang camera điện thoại). Sau 6 giờ không thấy PC Mini
+  (`EDGE_CAMERA_STICKY_SEC` trên Render) web mới cho dùng camera trình duyệt lại.
+
+> Không chạy edge client: mở web ngay trên PC Mini (phần 1) — nhưng đóng web là mất camera.
 
 ---
 

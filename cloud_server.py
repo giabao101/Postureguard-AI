@@ -12,6 +12,9 @@ CAMERA CỦA TRÌNH DUYỆT (mặc định, v15.3)
       1 "hardware" — chỉ ESP32 + cảm biến (pin dự phòng); server KHÔNG BAO GIỜ mở camera.
       2 "software" — camera + AI; ESP32 im lặng. Chưa chọn (None): ESP32 vẫn chấm + bíp.
   • PC Mini chạy edge_client.py vẫn được hỗ trợ (cách cũ), dùng khi trình duyệt không giữ camera.
+  • PC MINI GIỮ WEBCAM (edge_client mới gửi device.camera_host = true): mọi trình duyệt của máy đó
+    (điện thoại, máy tính) CHỈ XEM webcam PC Mini, không mở camera riêng; tắt web trên PC Mini không ảnh
+    hưởng vì edge_client chạy nền. PC Mini tắt hẳn → web báo "PC Mini đang tắt" (EDGE_CAMERA_STICKY_SEC).
 
 NHIỀU MÁY + ĐĂNG NHẬP
   • Mỗi PC Mini có MÃ MÁY (DEVICE_ID, mặc định = tên máy) và PIN (DEVICE_PIN) trong .env của nó.
@@ -75,6 +78,9 @@ SESSION_SECRET = (os.getenv("SESSION_SECRET", "").strip()
 COOKIE = "pg_session"
 SESSION_SECONDS = 30 * 86400
 EDGE_TIMEOUT = 8.0
+# PC Mini đã báo giữ webcam trong khoảng này → trình duyệt không được dùng camera riêng, kể cả lúc PC Mini
+# mất mạng / khởi động lại (tránh điện thoại tự mở camera của nó). Mặc định 6 giờ.
+EDGE_CAMERA_STICKY = float(os.getenv("EDGE_CAMERA_STICKY_SEC", str(6 * 3600)))
 SENSOR_TIMEOUT = 10.0
 FRAME_TIMEOUT = 3.0
 STREAM_FPS = float(os.getenv("STREAM_FPS", "10"))
@@ -177,6 +183,7 @@ class Device:
         self.mode = None                  # None (chưa chọn) | "hardware" | "software"
         self.hw = HardwareMonitor(self.engine.settings)   # chế độ 1: đếm thời gian sai từ cảm biến
         self.cam_owner = None             # client_id của trình duyệt đang giữ camera
+        self.edge_camera_at = 0.0         # lần cuối PC Mini (edge_client) báo "tôi giữ webcam"
         self.last_pose_post = 0.0
         self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
         self.last_alert = None
@@ -206,6 +213,19 @@ class Device:
     def online(self, now=None) -> bool:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
 
+    def pc_mini_camera(self, now=None) -> bool:
+        """PC Mini đã nhận giữ webcam (gần đây) → trình duyệt chỉ xem, không mở camera riêng."""
+        return bool(self.edge_camera_at) and (now or time.time()) - self.edge_camera_at < EDGE_CAMERA_STICKY
+
+    def uses_browser(self, now=None) -> bool:
+        """
+        Nguồn camera: PC Mini giữ webcam → PC Mini. Không thì: đã có trình duyệt giữ camera, hoặc PC Mini
+        (đời cũ) không chạy → camera trình duyệt; còn lại → PC Mini (cách cũ).
+        """
+        if self.pc_mini_camera(now):
+            return False
+        return self.cam_owner is not None or not self.online(now)
+
     def sensor_fresh(self, now=None) -> bool:
         return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < SENSOR_TIMEOUT
 
@@ -215,13 +235,15 @@ class Device:
 
     def viewers(self) -> int:
         """
-        Số trình duyệt KHÁC máy giữ camera đang xem video trong 4 giây gần nhất.
-        Máy giữ camera tự thấy video của nó nên không tính → không ai xem thì không gửi ảnh.
+        Số trình duyệt đang xem video trong 4 giây gần nhất → không ai xem thì không gửi ảnh.
+        Camera trình duyệt: máy giữ camera tự thấy video của nó nên không tính. Camera PC Mini: trình
+        duyệt nào cũng là người xem (kể cả máy vừa đăng nhập, vẫn mang cam_owner).
         """
         now = time.time()
         for c in [c for c, t in self.watchers.items() if now - t > 4.0]:
             del self.watchers[c]
-        return sum(1 for c in self.watchers if c != self.cam_owner)
+        skip = self.cam_owner if self.uses_browser(now) else None
+        return sum(1 for c in self.watchers if c != skip)
 
 
 lock = threading.Lock()
@@ -468,8 +490,8 @@ def _handle_actions(dev: Device, actions, score=None, buzz=True):
 
 
 def _uses_browser(dev: Device) -> bool:
-    """Máy đã có trình duyệt đăng nhập giữ camera → dùng camera trình duyệt; chưa có → PC Mini (cách cũ)."""
-    return dev.cam_owner is not None or not dev.online()
+    """Xem Device.uses_browser: PC Mini giữ webcam → False; trình duyệt giữ camera / không có PC Mini → True."""
+    return dev.uses_browser()
 
 
 def _timer_loop():
@@ -603,7 +625,11 @@ def snapshot(dev: Device) -> dict:
         online = dev.online(now)
         if not browser:
             s = dict(dev.stats or {})
+            if not online:                         # PC Mini tắt → không hiện số liệu cũ như đang chạy
+                s.update(camera_active=False, last_status="WAITING", last_reason="PC Mini đang tắt",
+                         bad_duration_sec=0.0, warning_active=False, posture_stage=None)
         s["edge_online"] = online
+        s["pc_mini_camera"] = dev.pc_mini_camera(now)
         s["camera_source"] = "browser" if browser else "pc-mini"
         s["camera_owner"] = dev.cam_owner
         s["camera_owner_live"] = now - dev.last_pose_post < 6.0
@@ -733,6 +759,8 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         ph = info.get("pin_hash")
         if isinstance(ph, str) and re.fullmatch(r"[0-9a-f]{64}", ph):
             dev.pin_hash = ph
+        if info.get("camera_host") is True:
+            dev.edge_camera_at = now          # PC Mini giữ webcam → trình duyệt chỉ xem
         if stats.get("settings"):
             dev.settings.update(stats["settings"])
         total = stats.get("total_alerts")
@@ -1262,6 +1290,8 @@ async def browser_pose(req: Request, dev: Device = Depends(require_device)):
     Trả về điểm, lỗi, trạng thái hiệu chuẩn, và camera còn cần bật không (FSM có thể tự tắt).
     """
     cid = req.state.client_id
+    if dev.pc_mini_camera():
+        return _pc_mini_refusal()
     if dev.cam_owner != cid:
         return JSONResponse({"success": False, "owner": False,
                              "error": "Camera đang được giữ ở máy khác"}, status_code=409)
@@ -1284,9 +1314,16 @@ async def browser_pose(req: Request, dev: Device = Depends(require_device)):
     return result
 
 
+def _pc_mini_refusal():
+    return JSONResponse({"success": False, "owner": False, "source": "pc-mini",
+                         "error": "Máy này dùng webcam của PC Mini — thiết bị khác chỉ xem"}, status_code=409)
+
+
 @app.post("/api/camera/claim")
 def camera_claim(req: Request, dev: Device = Depends(require_device)):
     """"Dùng camera máy này": chuyển quyền giữ camera sang trình duyệt đang bấm."""
+    if dev.pc_mini_camera():
+        return _pc_mini_refusal()
     dev.cam_owner = req.state.client_id
     return {"success": True, "camera_owner": True}
 
@@ -1318,6 +1355,8 @@ async def browser_frame(req: Request, dev: Device = Depends(require_device)):
     Máy giữ camera gửi ảnh JPEG (đã vẽ skeleton) cho các thiết bị khác đang xem.
     Trình duyệt CHỈ gửi khi phản hồi báo viewers > 0 → không ai xem thì video không rời máy.
     """
+    if dev.pc_mini_camera():
+        return _pc_mini_refusal()
     if dev.cam_owner != req.state.client_id:
         return JSONResponse({"success": False, "owner": False}, status_code=409)
     now = time.time()
@@ -1333,17 +1372,22 @@ async def browser_frame(req: Request, dev: Device = Depends(require_device)):
     return {"success": True, "viewers": dev.viewers()}
 
 
+MJPEG_POLL = 0.03               # kiểm tra khung mới mỗi 30 ms → khung vừa tới là gửi ngay (bớt trễ)
+
+
 async def _mjpeg(request: Request, dev: Device, cid):
-    last = None
+    last, sent_at = None, 0.0
+    min_gap = 1.0 / max(1.0, STREAM_FPS)        # vẫn giới hạn tối đa STREAM_FPS khung/giây mỗi người xem
     while not await request.is_disconnected():
         dev.watch(cid)
         jpeg, fid = _current_jpeg(dev)
         key = (fid, len(jpeg))
-        if key != last:
-            last = key
+        now = time.time()
+        if key != last and now - sent_at >= min_gap:
+            last, sent_at = key, now
             yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpeg)).encode()
                    + b"\r\n\r\n" + jpeg + b"\r\n")
-        await asyncio.sleep(1.0 / STREAM_FPS)
+        await asyncio.sleep(MJPEG_POLL)
 
 
 @app.get("/video_feed")

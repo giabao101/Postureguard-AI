@@ -28,3 +28,6 @@ Thumbs.db
 # ESPHome: bí mật + thư mục build
 esphome/secrets.yaml
 esphome/.esphome/
+
+# Log của edge_client khi chạy nền (pythonw)
+edge.log

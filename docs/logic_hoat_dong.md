@@ -237,3 +237,16 @@ micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cản
 | AI tư thế | MediaPipe trong trình duyệt | YOLO pose trên PC Mini |
 | Điều khiển | `cloud_server.py` + `browser_engine.py` | `app_hybrid.py` / `edge_client.py` |
 | Logic chấm, máy trạng thái, cảnh báo | **giống nhau** (dùng chung `posture_algorithms`, `camera_fsm`, `posture_messages`) | |
+
+**Nguồn camera của một máy trên web** (`Device.uses_browser`, `cloud_server.py`):
+
+1. PC Mini chạy `edge_client.py` báo `device.camera_host = true` (mặc định) trong 6 giờ gần nhất → **webcam PC Mini**.
+   Mọi trình duyệt chỉ xem: `/api/camera/claim`, `/api/browser/pose`, `/api/browser/frame` trả 409 `source: "pc-mini"`;
+   "Bật camera" gửi lệnh `camera_on` xuống PC Mini. PC Mini mất kết nối > 8 giây → `camera_active = false`,
+   lý do "PC Mini đang tắt" (không hiện số cũ, không chuyển sang camera điện thoại).
+2. Không thế: có trình duyệt giữ camera (đăng nhập / bấm "Dùng camera máy này"), hoặc không có PC Mini → camera trình duyệt.
+3. Còn lại (edge_client đời cũ, chưa ai giữ camera) → PC Mini.
+
+Người xem video = trình duyệt lấy ảnh trong 4 giây gần nhất; ở chế độ camera trình duyệt, máy giữ camera không tính.
+Không ai xem → PC Mini không mã hoá / gửi ảnh. Ảnh gửi đi thu nhỏ `STREAM_WIDTH` (480 px); luồng MJPEG kiểm tra
+khung mới mỗi 30 ms (tối đa `STREAM_FPS` khung/giây mỗi người xem).

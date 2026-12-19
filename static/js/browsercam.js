@@ -7,6 +7,7 @@
  *   4. vẽ skeleton ngay trên máy; màu theo kết quả chấm điểm của Render
  * Render (CameraFSM) quyết định bật/tắt: ESP32 báo sai → tự bật; AI thấy ngồi tốt 3 giây → tự tắt.
  * Bản local (app_hybrid.py) không có trường camera_source → module này đứng yên.
+ * PC Mini giữ webcam (camera_source 'pc-mini', server trả 409 source:'pc-mini') → máy này chỉ xem, không mở camera.
  */
 const MP_VERSION = '0.10.14';
 const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -144,7 +145,7 @@ async function sendPose(kp, w, h) {
       body: JSON.stringify({ kp, w, h }),
     });
     if (r.status === 401) { location.replace('/login'); return; }
-    if (r.status === 409) { S.owner = false; stop(); showNotOwner(); return; }
+    if (r.status === 409) { await on409(r); return; }
     if (!r.ok) return;
     const d = await r.json();
     S.verdict = { is_bad: !!d.is_bad, score: d.score, alerts: d.alerts || [],
@@ -182,7 +183,7 @@ function shareFrame(v) {
       const r = await fetch('/api/browser/frame', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: blob,
       });
-      if (r.status === 409) { S.owner = false; stop(); showNotOwner(); return; }
+      if (r.status === 409) { await on409(r); return; }
       if (r.ok || r.status === 429) { const d = await r.json(); S.viewers = d.viewers || 0; }
     } catch (e) { /* mạng chập chờn → khung sau gửi lại */ }
     finally { S.sharing = false; }
@@ -263,13 +264,25 @@ function stop() {
   showVideo(false);
 }
 
+/** 409: máy khác giữ camera → nút "Dùng camera máy này"; PC Mini giữ webcam → chỉ tắt, không có nút. */
+async function on409(r) {
+  S.owner = false;
+  stop();
+  let d = null;
+  try { d = await r.json(); } catch (e) {}
+  if (d && d.source === 'pc-mini') { S.source = 'pc-mini'; msg(''); return; }
+  showNotOwner();
+}
+
 function showNotOwner() {
+  if (S.source === 'pc-mini') { msg(''); return; }
   msg('📺 Đang xem camera của thiết bị khác <button type="button" class="bcbtn" id="bcclaim">Dùng camera máy này</button>', 'info');
   const b = $('bcclaim');
   if (b && !b.onclick) b.onclick = claim;
 }
 
 async function claim() {
+  if (S.source === 'pc-mini') return;          // PC Mini giữ webcam → không chuyển camera sang máy này
   // Mở webcam NGAY trong thao tác chạm (iOS/Safari yêu cầu); nhận dạng chỉ bắt đầu sau khi tải xong
   // mô hình — lúc đó quyền giữ camera đã chuyển xong nên không bị server từ chối.
   S.owner = true;
@@ -287,7 +300,7 @@ async function claim() {
 function onStats(d) {
   if (!d || !d.camera_source) return;           // bản local / PC Mini cũ → không dùng camera trình duyệt
   S.source = d.camera_source;
-  if (d.camera_source !== 'browser') { if (S.running) stop(); return; }
+  if (d.camera_source !== 'browser') { if (S.running) stop(); S.wantOn = false; msg(''); return; }
   const want = !!d.camera_active;
   S.lastActive = want;
   if (S.wantOn && d.camera_owner !== S.clientId) return;   // vừa bấm "Dùng camera máy này", chờ server cập nhật
@@ -303,7 +316,10 @@ function onStats(d) {
 }
 
 /** Bấm "Bật camera": mở webcam ngay trong thao tác chạm (Safari/iOS yêu cầu). */
-function userStart() { S.wantOn = true; S.owner = true; start(); setTimeout(() => { S.wantOn = false; }, 4000); }
+function userStart() {
+  if (S.source === 'pc-mini') return;
+  S.wantOn = true; S.owner = true; start(); setTimeout(() => { S.wantOn = false; }, 4000);
+}
 function userStop() { S.wantOn = false; stop(); }
 
 async function init() {

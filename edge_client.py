@@ -9,7 +9,12 @@ Chỉ GỬI RA Internet (không mở cổng, không cần ngrok):
 Cảm biến: có Uno cắm USB thì đọc Serial; không thì dùng dữ liệu ESP32 mà cloud chuyển xuống.
 Mất mạng: tiếp tục giám sát + nhắc bằng loa PC Mini, tự kết nối lại với backoff tới 30s.
 
-Cấu hình .env: CLOUD_URL, DEVICE_TOKEN, CAMERA_INDEX, EDGE_FPS, JPEG_QUALITY, ARDUINO_PORT
+PC Mini GIỮ WEBCAM: báo cloud device.camera_host = true → điện thoại / máy khác chỉ XEM webcam này,
+không mở camera riêng. Chạy nền bằng pythonw (tools/edge_autostart.ps1): đóng web/app trên PC Mini
+không làm mất dữ liệu; log ghi ra edge.log. Chỉ một bản chạy cùng lúc (khoá cổng 127.0.0.1:EDGE_LOCK_PORT).
+
+Cấu hình .env: CLOUD_URL, DEVICE_TOKEN, CAMERA_INDEX, EDGE_FPS, JPEG_QUALITY, STREAM_WIDTH, ARDUINO_PORT,
+EDGE_CAMERA_HOST (mặc định 1)
 """
 
 import hashlib
@@ -17,8 +22,20 @@ import os
 import queue
 import re
 import socket
+import sys
 import threading
 import time
+
+LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "edge.log")
+if sys.stdout is None or sys.stderr is None:       # pythonw (chạy nền, không cửa sổ) → log ra file
+    try:
+        if os.path.getsize(LOG_PATH) > 5_000_000:  # giữ log gọn: quá 5 MB thì ghi lại từ đầu
+            os.remove(LOG_PATH)
+    except OSError:
+        pass
+    _log = open(LOG_PATH, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or _log
+    sys.stderr = sys.stderr or _log
 
 from config import Config  # noqa: E402  (import đầu tiên: ép stdout UTF-8 + nạp .env)
 
@@ -52,10 +69,19 @@ def lan_ip() -> str:
         return ""
 
 
+def env_flag(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    return default if not raw else raw not in ("0", "false", "no", "off", "khong")
+
+
+CAMERA_HOST = env_flag("EDGE_CAMERA_HOST", True)
 DEVICE_INFO = {"hostname": HOSTNAME, "lan_ip": lan_ip(),
-               "pin_hash": pin_hash(DEVICE_ID, DEVICE_PIN) if len(DEVICE_PIN) >= 4 else None}
+               "pin_hash": pin_hash(DEVICE_ID, DEVICE_PIN) if len(DEVICE_PIN) >= 4 else None,
+               "camera_host": CAMERA_HOST}
 EDGE_FPS = float(os.getenv("EDGE_FPS", "8"))
-JPEG_QUALITY = int(os.getenv("JPEG_QUALITY", "70"))
+JPEG_QUALITY = int(os.getenv("JPEG_QUALITY", "60"))
+STREAM_WIDTH = int(os.getenv("STREAM_WIDTH", "480"))   # ảnh gửi cho người xem: ~480 px ≈ 20–35 KB → ít trễ
+LOCK_PORT = int(os.getenv("EDGE_LOCK_PORT", "47321"))
 STATE_INTERVAL = 0.5
 
 try:
@@ -224,7 +250,7 @@ def camera_loop():
             want_frame = viewers["n"] > 0
         execute(acts)
         if want_frame:
-            ok, enc = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            ok, enc = cv2.imencode(".jpg", shrink(annotated), [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
             if ok:
                 try:
                     frame_slot.get_nowait()          # bỏ khung cũ chưa gửi → luôn gửi khung mới nhất
@@ -234,6 +260,15 @@ def camera_loop():
         spent = time.time() - t0
         if spent < interval:
             time.sleep(interval - spent)
+
+
+def shrink(img, width: int = None):
+    """Thu nhỏ ảnh gửi lên web (giữ tỉ lệ). Ảnh đã nhỏ hơn thì để nguyên."""
+    width = width or STREAM_WIDTH
+    h, w = img.shape[:2]
+    if width <= 0 or w <= width:
+        return img
+    return cv2.resize(img, (width, max(1, round(h * width / w))), interpolation=cv2.INTER_AREA)
 
 
 def frame_sender():
@@ -345,7 +380,20 @@ def sync_loop():
             backoff = min(30.0, backoff * 2)
 
 
+def single_instance():
+    """Giữ cổng 127.0.0.1:LOCK_PORT suốt lúc chạy. Bản thứ hai (vd. vừa tự chạy nền vừa bấm run_edge.bat)
+    không giành được cổng → thoát, tránh hai bản tranh nhau webcam."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", LOCK_PORT))
+    except OSError:
+        s.close()
+        raise SystemExit(f"Edge client đã chạy rồi (cổng {LOCK_PORT} đang bận) — không mở thêm bản thứ hai.")
+    return s
+
+
 def main():
+    _lock = single_instance()  # noqa: F841  (giữ biến để cổng không bị đóng)
     print("═" * 60)
     print("🖥️  PostureGuard EDGE CLIENT (PC Mini)")
     print(f"☁️  Cloud     : {CLOUD_URL or '(chưa đặt CLOUD_URL!)'}")
@@ -353,7 +401,9 @@ def main():
     print(f"🖥️  Mã máy    : {DEVICE_ID}   (IP mạng nhà: {DEVICE_INFO['lan_ip'] or 'không rõ'})")
     print(f"🔑 PIN web   : {'đã đặt ✅' if DEVICE_INFO['pin_hash'] else 'CHƯA ĐẶT ❌ — thêm DEVICE_PIN (≥ 4 ký tự) vào .env'}")
     print("   → Mở link web, đăng nhập bằng 'Mã máy' (hoặc IP ở trên) + PIN để điều khiển máy này.")
-    print(f"🎥 Camera    : index {os.getenv('CAMERA_INDEX', '0')} @ {EDGE_FPS:g} FPS, JPEG {JPEG_QUALITY}")
+    print(f"🎥 Camera    : index {os.getenv('CAMERA_INDEX', '0')} @ {EDGE_FPS:g} FPS, "
+          f"gửi web {STREAM_WIDTH}px JPEG {JPEG_QUALITY}")
+    print(f"📱 Điện thoại: {'chỉ xem webcam PC Mini ✅' if CAMERA_HOST else 'được dùng camera riêng (EDGE_CAMERA_HOST=0)'}")
     print("═" * 60)
     if not CLOUD_URL or not DEVICE_TOKEN:
         raise SystemExit("Thiếu CLOUD_URL hoặc DEVICE_TOKEN trong .env")
