@@ -137,7 +137,7 @@ class PostureDetector:
             if extra:
                 # Có box tư thế xấu từ model nhưng không có keypoint → vẫn tính là có người
                 res = pa.analyze_keypoints(np.zeros((17, 3)), w, h, thr, extra_alerts=extra)
-            self._draw_no_person(annotated, w)
+            # Không vẽ thanh "CHUA PHAT HIEN NGUOI" lên ảnh: web đã hiện trạng thái, thanh che mất webcam
             m = res.metrics
             m["person_detected"] = res.person_detected
             m["is_bad"] = False
@@ -170,13 +170,6 @@ class PostureDetector:
                 c = (int(kp[i][0]), int(kp[i][1]))
                 cv2.circle(img, c, 7, (255, 255, 255), -1, cv2.LINE_AA)
                 cv2.circle(img, c, 4, (34, 197, 94), -1, cv2.LINE_AA)
-
-    @staticmethod
-    def _draw_no_person(img, w):
-        cv2.rectangle(img, (20, 20), (w - 20, 72), (24, 24, 37), -1)
-        cv2.rectangle(img, (20, 20), (w - 20, 72), (0, 245, 160), 2)
-        cv2.putText(img, "CHUA PHAT HIEN NGUOI", (40, 54),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.75, (200, 200, 200), 2, cv2.LINE_AA)
 
     @staticmethod
     def _draw_hud(img, w, has_bad, metrics, summary):
