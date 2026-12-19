@@ -250,6 +250,11 @@ micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cản
    và nút đó chỉ hiện khi máy giữ camera đã ngừng gửi.
 3. Còn lại (edge_client đời cũ, chưa ai giữ camera) → PC Mini.
 
+**Giọng nói cảnh báo khi dùng webcam PC Mini:** mỗi lần PC Mini nhắc (warning / alert sau 15 s, hết giờ, động viên —
+trừ đợt đã nhắc `quiet`) được gửi lên trong `alerts` của `/api/edge/state` kèm `kind`, `code`, `text`, `speech`.
+Máy chủ tăng `alert_seq` và đặt `last_alert` (`_announce_edge_alert`) → mọi trình duyệt đang mở đọc câu đó, giống
+camera trình duyệt. Chỉ warning / alert được ghi vào lịch sử lỗi; edge_client cũ (không có `kind`) coi là alert.
+
 Người xem video = trình duyệt lấy ảnh trong 4 giây gần nhất; ở chế độ camera trình duyệt, máy giữ camera không tính.
 Không ai xem → PC Mini không mã hoá / gửi ảnh. Ảnh gửi đi thu nhỏ `STREAM_WIDTH` (480 px); luồng MJPEG kiểm tra
 khung mới mỗi 30 ms (tối đa `STREAM_FPS` khung/giây mỗi người xem).

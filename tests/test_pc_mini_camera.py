@@ -108,6 +108,50 @@ class TestPcMiniGiuWebcam(unittest.TestCase):
                          "edge_client cũ: trình duyệt đã đăng nhập vẫn được ưu tiên như trước")
 
 
+class TestCanhBaoPcMiniDenDienThoai(unittest.TestCase):
+    """PC Mini nhắc sau 15 s → điện thoại đang xem nhận alert (seq mới + câu đọc) để đọc giọng nói."""
+
+    def setUp(self):
+        with cs.lock:
+            cs.devices.pop(DID, None)
+        cs._fails_ip.clear()
+        self.edge = TestClient(cs.app)
+
+    def send(self, alerts):
+        info = {"hostname": "PC-MINI", "pin_hash": cs.pin_hash(DID, PIN), "camera_host": True}
+        return self.edge.post("/api/edge/state", headers=edge_headers(),
+                              json={"stats": {"total_alerts": 1}, "alerts": alerts, "device": info})
+
+    def test_canh_bao_15s_den_dien_thoai_kem_cau_doc(self):
+        self.send([])
+        phone = TestClient(cs.app)
+        phone.post("/api/login", json={"machine": DID, "pin": PIN})
+        seq0 = phone.get("/api/stats").json()["alert"]
+        with mock.patch.object(cs.posture_memory, "log_posture_errors") as log:
+            self.send([{"kind": "warning", "types": ["TRUNK_LEAN"], "reason": "Nghiêng người", "score": 55,
+                        "code": "lean_left", "text": "Bạn đang nghiêng trái",
+                        "speech": "Bạn đang nghiêng người sang trái, ngồi thẳng lại nhé."}])
+        a = phone.get("/api/stats").json()["alert"]
+        self.assertIsNone(seq0)
+        self.assertEqual(a["seq"], 1)
+        self.assertEqual(a["kind"], "warning")
+        self.assertIn("nghiêng người sang trái", a["speech"])
+        log.assert_called_once()
+
+    def test_dong_vien_chi_doc_khong_ghi_loi(self):
+        with mock.patch.object(cs.posture_memory, "log_posture_errors") as log:
+            self.send([{"kind": "encourage", "text": "Tốt lắm", "speech": "Tốt lắm, giữ dáng ngồi này nhé."}])
+        self.assertEqual(cs.devices[DID].last_alert["kind"], "encourage")
+        log.assert_not_called()
+
+    def test_edge_client_cu_khong_gui_kind_van_la_canh_bao(self):
+        with mock.patch.object(cs.posture_memory, "log_posture_errors") as log:
+            self.send([{"types": ["HUNCHED_BACK"], "reason": "Gù lưng", "score": 40}])
+        self.assertEqual(cs.devices[DID].last_alert["kind"], "alert")
+        self.assertEqual(cs.devices[DID].last_alert["types"], ["HUNCHED_BACK"])
+        log.assert_called_once()
+
+
 class TestWebTrenPcMiniDangGuiHinh(unittest.TestCase):
     """Không chạy edge_client, mở web trên PC Mini làm camera: điện thoại đăng nhập sau không được giành camera."""
 
@@ -186,6 +230,17 @@ class TestEdgeClient(unittest.TestCase):
     def test_tat_giu_webcam_bang_env(self):
         mod, _ = load_edge_client({"EDGE_CAMERA_HOST": "0"})
         self.assertFalse(mod.DEVICE_INFO["camera_host"])
+
+    def test_lan_nhac_gui_len_kem_cau_doc(self):
+        mod, _ = load_edge_client({})
+        from camera_fsm import Action
+        mod.state["voice_enabled"] = False
+        mod.execute([Action("warning", ["TRUNK_LEAN"], "Nghiêng", {"code": "lean_left", "text": "Nghiêng trái",
+                                                                    "speech": "Ngồi thẳng lại nhé"}),
+                     Action("alert", ["TRUNK_LEAN"], "Nghiêng", quiet=True)])
+        self.assertEqual(len(mod.pending_alerts), 1, "đợt đã nhắc (quiet) không gửi lại")
+        a = mod.pending_alerts[0]
+        self.assertEqual((a["kind"], a["code"], a["speech"]), ("warning", "lean_left", "Ngồi thẳng lại nhé"))
 
     def test_chi_mot_ban_chay_cung_luc(self):
         mod, _ = load_edge_client({"EDGE_LOCK_PORT": "47399"})

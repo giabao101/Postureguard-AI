@@ -161,12 +161,15 @@ def execute(actions):
     for a in actions or []:
         if a.kind not in ("alert", "timer_alert", "warning", "encourage") or a.quiet:
             continue
+        msg = a.message or {}
         with lock:
             if a.kind != "encourage":
                 state["total_alerts"] += 1
             score = int(state["last_metrics"].get("posture_score", 100))
-            if a.kind in ("alert", "warning"):
-                pending_alerts.append({"types": a.alerts, "reason": a.reason, "score": score, "ts": time.time()})
+            # Gửi lên cloud MỌI lần nhắc (kể cả hết giờ / động viên) kèm câu đọc → điện thoại đang xem đọc cùng lúc
+            pending_alerts.append({"kind": a.kind, "types": list(a.alerts or []), "reason": a.reason,
+                                   "score": score, "ts": time.time(), "code": msg.get("code", ""),
+                                   "text": msg.get("text", ""), "speech": msg.get("speech", "")})
             voice_on = state["voice_enabled"]
         print(f"🔔 {a.kind}: {a.reason}")
         if voice_on and _TTS_OK:

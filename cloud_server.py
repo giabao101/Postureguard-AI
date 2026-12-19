@@ -801,6 +801,12 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         await _track_presence(dev.id, st in ("GOOD_POSTURE", "BAD_POSTURE"),
                               (stats.get("last_metrics") or {}).get("posture_score"), st == "BAD_POSTURE", now)
     for a in body.get("alerts") or []:
+        if not isinstance(a, dict):
+            continue
+        kind = a.get("kind") or "alert"               # edge_client cũ không gửi kind → coi là cảnh báo
+        _announce_edge_alert(dev, a, kind)
+        if kind not in ("alert", "warning"):
+            continue                                  # hết giờ / động viên: chỉ đọc, không ghi lỗi tư thế
         try:
             await asyncio.to_thread(posture_memory.log_posture_errors,
                                     list(a.get("types") or ["DEFAULT"]), int(a.get("score", 100)),
@@ -809,6 +815,27 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
             print(f"[Memory] ⚠️ {e}")
     return {"ok": True, "device_id": dev.id, "viewers": dev.viewers(), "commands": cmds,
             "sensor": sd, "sensor_ts": sensor_ts, "has_pin": bool(dev.effective_pin_hash)}
+
+
+EDGE_ALERT_KINDS = ("alert", "warning", "timer_alert", "encourage")
+
+
+def _announce_edge_alert(dev: Device, a: dict, kind: str):
+    """
+    Lần nhắc từ PC Mini → dev.last_alert (seq mới) để MỌI trình duyệt đang mở đọc giọng nói, y như camera
+    trình duyệt (_handle_actions). Không bíp thêm: ESP32 đã bíp theo total_alerts tăng.
+    """
+    if kind not in EDGE_ALERT_KINDS:
+        return
+    text = str(a.get("text") or "")[:300]
+    with lock:
+        dev.alert_seq += 1
+        dev.last_alert = {"seq": dev.alert_seq, "kind": kind, "types": [str(t)[:40] for t in (a.get("types") or [])][:10],
+                          "reason": str(a.get("reason") or "")[:300], "ts": time.time(),
+                          "code": str(a.get("code") or "")[:60], "text": text, "speech": str(a.get("speech") or "")[:400]}
+    if kind in ("alert", "warning") and dev.session is not None:
+        dev.session.alert(time.time(), text or a.get("reason") or "")
+    print(f"🔔 Máy {dev.id} (PC Mini): {kind} {a.get('code') or ''}")
 
 
 @app.post("/api/edge/frame")
