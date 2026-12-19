@@ -276,6 +276,8 @@ async function on409(r) {
 
 function showNotOwner() {
   if (S.source === 'pc-mini') { msg(''); return; }
+  // Máy giữ camera đang gửi hình (vd. web mở trên PC Mini) → chỉ xem, không mời giành camera
+  if (S.ownerLive) { msg('📺 Đang xem camera của máy đang giữ camera (PC Mini)', 'info'); return; }
   msg('📺 Đang xem camera của thiết bị khác <button type="button" class="bcbtn" id="bcclaim">Dùng camera máy này</button>', 'info');
   const b = $('bcclaim');
   if (b && !b.onclick) b.onclick = claim;
@@ -305,6 +307,7 @@ function onStats(d) {
   S.lastActive = want;
   if (S.wantOn && d.camera_owner !== S.clientId) return;   // vừa bấm "Dùng camera máy này", chờ server cập nhật
   S.owner = !!S.clientId && d.camera_owner === S.clientId;
+  S.ownerLive = !!d.camera_owner_live;
   if (!S.owner) {
     if (S.running) stop();
     if (want || d.camera_owner_live) showNotOwner(); else msg('');
@@ -318,6 +321,7 @@ function onStats(d) {
 /** Bấm "Bật camera": mở webcam ngay trong thao tác chạm (Safari/iOS yêu cầu). */
 function userStart() {
   if (S.source === 'pc-mini') return;
+  if (!S.owner && S.ownerLive) return;         // máy khác đang gửi hình → máy này chỉ xem
   S.wantOn = true; S.owner = true; start(); setTimeout(() => { S.wantOn = false; }, 4000);
 }
 function userStop() { S.wantOn = false; stop(); }

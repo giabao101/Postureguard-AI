@@ -245,6 +245,9 @@ micro): dashboard không nạp `static/js/wake.js` nữa. Giọng đọc **cản
    "Bật camera" gửi lệnh `camera_on` xuống PC Mini. PC Mini mất kết nối > 8 giây → `camera_active = false`,
    lý do "PC Mini đang tắt" (không hiện số cũ, không chuyển sang camera điện thoại).
 2. Không thế: có trình duyệt giữ camera (đăng nhập / bấm "Dùng camera máy này"), hoặc không có PC Mini → camera trình duyệt.
+   Máy giữ camera đang gửi tư thế (6 giây gần nhất, vd. web mở trên PC Mini) thì máy khác đăng nhập hoặc bấm
+   "Bật camera" **không giành** camera, chỉ xem (`Device.take_camera_if_free`). Chỉ nút "Dùng camera máy này" mới chuyển,
+   và nút đó chỉ hiện khi máy giữ camera đã ngừng gửi.
 3. Còn lại (edge_client đời cũ, chưa ai giữ camera) → PC Mini.
 
 Người xem video = trình duyệt lấy ảnh trong 4 giây gần nhất; ở chế độ camera trình duyệt, máy giữ camera không tính.

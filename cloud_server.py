@@ -80,6 +80,7 @@ SESSION_SECONDS = 30 * 86400
 EDGE_TIMEOUT = 8.0
 # PC Mini đã báo giữ webcam trong khoảng này → trình duyệt không được dùng camera riêng, kể cả lúc PC Mini
 # mất mạng / khởi động lại (tránh điện thoại tự mở camera của nó). Mặc định 6 giờ.
+OWNER_LIVE_SEC = 6.0          # máy giữ camera gửi tư thế trong khoảng này → đang chạy, không bị giành
 EDGE_CAMERA_STICKY = float(os.getenv("EDGE_CAMERA_STICKY_SEC", str(6 * 3600)))
 SENSOR_TIMEOUT = 10.0
 FRAME_TIMEOUT = 3.0
@@ -225,6 +226,20 @@ class Device:
         if self.pc_mini_camera(now):
             return False
         return self.cam_owner is not None or not self.online(now)
+
+    def owner_live(self, now=None) -> bool:
+        """Máy giữ camera đang thật sự gửi tư thế (6 giây gần nhất) — vd. web đang mở trên PC Mini."""
+        return self.cam_owner is not None and (now or time.time()) - self.last_pose_post < OWNER_LIVE_SEC
+
+    def take_camera_if_free(self, cid) -> bool:
+        """
+        Đăng nhập / bấm "Bật camera": chỉ nhận camera khi chưa máy nào đang gửi hình. Máy giữ camera đang chạy
+        (PC Mini mở web) → máy mới chỉ xem, không giành camera. Muốn chuyển hẳn: nút "Dùng camera máy này".
+        """
+        if self.owner_live() and self.cam_owner != cid:
+            return False
+        self.cam_owner = cid
+        return True
 
     def sensor_fresh(self, now=None) -> bool:
         return bool(self.sensor_seen) and (now or time.time()) - self.sensor_seen < SENSOR_TIMEOUT
@@ -632,7 +647,7 @@ def snapshot(dev: Device) -> dict:
         s["pc_mini_camera"] = dev.pc_mini_camera(now)
         s["camera_source"] = "browser" if browser else "pc-mini"
         s["camera_owner"] = dev.cam_owner
-        s["camera_owner_live"] = now - dev.last_pose_post < 6.0
+        s["camera_owner_live"] = dev.owner_live(now)
         s["alert"] = dev.last_alert
         s["timer_active"] = dev.timer is not None
         s["session"] = {"active": dev.session is not None, "last_id": dev.last_session_id}
@@ -938,7 +953,7 @@ async def login(req: Request):
         return JSONResponse({"success": False, "error": msg}, status_code=401)
     with lock:
         _fails_ip.pop(ip, None)
-        dev.cam_owner = cid                          # đăng nhập trên máy nào → camera của máy đó
+        dev.take_camera_if_free(cid)                 # đăng nhập máy nào → camera máy đó, trừ khi máy khác đang gửi hình
     resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
     set_session_cookie(resp, req, dev, cid)
     print(f"[Login] ✅ Đăng nhập máy {dev.id} từ {ip} (giữ camera)")
@@ -1052,7 +1067,7 @@ async def account_login(req: Request):
     with lock:
         _fails_ip.pop(ip, None)
         bind_account(dev, acct)
-        dev.cam_owner = cid
+        dev.take_camera_if_free(cid)
     resp = JSONResponse({"success": True, "client_id": cid, "account": acct["username"], "device": {"id": dev.id}})
     set_session_cookie(resp, req, dev, cid)
     print(f"[Account] ✅ Đăng nhập tài khoản, máy {dev.id} từ {ip}")
@@ -1412,7 +1427,7 @@ def current_frame(req: Request, since: int | None = None, dev: Device = Depends(
 @app.post("/api/camera/on")
 def camera_on(req: Request, dev: Device = Depends(require_device)):
     if _uses_browser(dev):
-        dev.cam_owner = req.state.client_id      # bấm bật cam ở máy nào → camera máy đó
+        dev.take_camera_if_free(req.state.client_id)   # bấm bật cam ở máy nào → camera máy đó (trừ khi máy khác đang gửi hình)
     _camera_cmd(dev, "camera_on")
     return {"success": True, "camera_active": True, "manual_mode": True,
             "camera_source": "browser" if _uses_browser(dev) else "pc-mini"}

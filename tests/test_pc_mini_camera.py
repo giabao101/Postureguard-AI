@@ -108,6 +108,45 @@ class TestPcMiniGiuWebcam(unittest.TestCase):
                          "edge_client cũ: trình duyệt đã đăng nhập vẫn được ưu tiên như trước")
 
 
+class TestWebTrenPcMiniDangGuiHinh(unittest.TestCase):
+    """Không chạy edge_client, mở web trên PC Mini làm camera: điện thoại đăng nhập sau không được giành camera."""
+
+    NAME = "pcweb-test"
+
+    def setUp(self):
+        with cs.lock:
+            cs.devices.pop(self.NAME, None)
+        cs._fails_ip.clear()
+        cs._fails_dev.clear()
+
+    def login(self, client, create=False):
+        r = client.post("/api/login", json={"machine": self.NAME, "pin": "2468", "create": create})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["client_id"]
+
+    def test_dien_thoai_dang_nhap_sau_chi_xem(self):
+        pc, phone = TestClient(cs.app), TestClient(cs.app)
+        pc_id = self.login(pc, create=True)
+        pc.post("/api/camera/on")
+        body = {"kp": good_person().tolist(), "w": 640, "h": 480}
+        self.assertEqual(pc.post("/api/browser/pose", json=body).status_code, 200)   # PC Mini đang gửi hình
+        self.login(phone)
+        phone.post("/api/camera/on")                                               # bấm bật cam trên điện thoại
+        s = phone.get("/api/stats").json()
+        self.assertEqual(s["camera_owner"], pc_id, "điện thoại không giành camera của PC Mini đang chạy")
+        self.assertTrue(s["camera_owner_live"])
+        self.assertFalse(phone.get("/api/me").json()["camera_owner"])
+        cs.devices[self.NAME].last_pose_post = 0
+        self.assertEqual(pc.post("/api/browser/pose", json=body).status_code, 200, "PC Mini vẫn gửi được")
+
+    def test_may_giu_camera_da_tat_thi_may_moi_nhan(self):
+        pc, phone = TestClient(cs.app), TestClient(cs.app)
+        self.login(pc, create=True)
+        cs.devices[self.NAME].last_pose_post = time.time() - cs.OWNER_LIVE_SEC - 1   # web trên PC Mini đã đóng
+        self.login(phone)
+        self.assertTrue(phone.get("/api/me").json()["camera_owner"])
+
+
 class TestMjpegItTre(unittest.TestCase):
     def test_kiem_tra_khung_moi_thuong_xuyen(self):
         self.assertLessEqual(cs.MJPEG_POLL, 0.05, "khung mới phải được đẩy trong ≤ 50 ms")
