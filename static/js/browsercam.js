@@ -1,19 +1,25 @@
-/* browsercam.js — Camera của chính trình duyệt + nhận dạng tư thế ngay trên máy (MediaPipe Pose)
+/* browsercam.js — Camera của chính trình duyệt + nhận dạng tư thế ngay trên máy (YOLO-pose của dự án)
  * ─────────────────────────────────────────────────────────────────────────────
  * Đăng nhập trên máy nào → máy đó giữ camera. Trình duyệt:
- *   1. mở webcam (getUserMedia), chạy MediaPipe PoseLandmarker (tải lười, chỉ khi bật cam lần đầu)
- *   2. đổi 33 điểm BlazePose → 17 điểm COCO (đúng thứ tự posture_algorithms.py dùng)
- *   3. gửi điểm khớp lên Render ~5 lần/giây (/api/browser/pose) — KHÔNG gửi video
+ *   1. mở webcam (getUserMedia), chạy model tư thế của dự án (exp.pt = YOLO26n-pose, 17 khớp COCO) xuất
+ *      ONNX 320×320 bằng onnxruntime-web — tải lười khi bật cam lần đầu, ưu tiên WebGPU, không có thì WASM.
+ *      Cùng model với PC Mini → mọi thiết bị cho cùng kiểu điểm khớp.
+ *   2. letterbox 320×320 → model → lọc tin cậy 0,5 → NMS → người có khung lớn nhất → 17 điểm toạ độ ảnh gốc
+ *   3. gửi điểm khớp lên Render ~5 lần/giây (/api/browser/pose) — KHÔNG gửi video; máy chậm thì nhận dạng
+ *      thưa hơn nhưng vẫn gửi đều
  *   4. vẽ skeleton ngay trên máy; màu theo kết quả chấm điểm của Render
  * Render (CameraFSM) quyết định bật/tắt: ESP32 báo sai → tự bật; AI thấy ngồi tốt 3 giây → tự tắt.
  * Bản local (app_hybrid.py) không có trường camera_source → module này đứng yên.
  * PC Mini giữ webcam (camera_source 'pc-mini', server trả 409 source:'pc-mini') → máy này chỉ xem, không mở camera.
  */
-const MP_VERSION = '0.10.14';
-const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-// BlazePose (33 điểm) → COCO-17: mũi, mắt T/P, tai T/P, vai, khuỷu, cổ tay, hông, gối, cổ chân
-const COCO_FROM_BLAZE = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+const ORT_VERSION = '1.31.1';
+const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+// yolo export model=exp.pt format=onnx imgsz=320 opset=12 end2end=False → đầu ra thô [1, 56, 2100].
+// ?v= đổi khi thay model (bộ nhớ đệm HTTP giữ file cũ theo đúng địa chỉ).
+const MODEL_URL = '/static/models/yolo26n-pose-320.onnx?v=efb84a7a';
+const INPUT = 320;             // cạnh ảnh vuông đưa vào model
+const CONF_TH = 0.5;           // ngưỡng tin cậy người
+const IOU_TH = 0.45;           // NMS
 const BONES = [[3, 4], [5, 6], [3, 5], [4, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12]];
 // Mã lỗi → các khớp (chỉ số COCO) bị tô ĐỎ khi điểm dưới ngưỡng cảnh báo
 const HEAD_J = [0, 1, 2, 3, 4];
@@ -23,15 +29,18 @@ const ALERT_JOINTS = {
   ARM_OVEREXTEND: [5, 6, 7, 8, 9, 10], ARM_OVERBENT: [5, 6, 7, 8, 9, 10],
 };
 const C_GOOD = '#00ff88', C_BAD = '#ff2d55';
-const DETECT_EVERY_MS = 100;   // ~10 lần nhận dạng/giây
+const DETECT_EVERY_MS = 100;   // ~10 lần nhận dạng/giây (máy chậm tự giãn, tối đa MAX_DETECT_EVERY_MS)
+const MAX_DETECT_EVERY_MS = 1000;
 const SEND_EVERY_MS = 200;     // ~5 lần gửi/giây
 const SHARE_EVERY_MS = 200;    // ~5 ảnh/giây cho thiết bị đang xem (chỉ khi có người xem)
 const SHARE_WIDTH = 480;       // ảnh chia sẻ nhỏ: ~20–40 KB/khung
 
 const S = {
   clientId: null, owner: true, source: null, wantOn: false,
-  stream: null, landmarker: null, loading: null, running: false,
-  lastDetect: 0, lastSend: 0, sending: false, latestKp: null, latestWH: [640, 480],
+  stream: null, model: null, ep: null, loading: null, running: false,
+  lastDetect: 0, lastSend: 0, sending: false, latestKp: null, latestWH: [640, 480], hasResult: false,
+  busy: false, input: null, prep: null, prepCtx: null, modelBytes: null, fails: 0, switching: false,
+  detectEvery: DETECT_EVERY_MS, inferMs: 0, frames: 0, fpsT0: 0, fps: 0,
   verdict: { is_bad: false, score: 100, alerts: [], warnBelow: 80 }, timer: null,
   viewers: 0, lastShare: 0, sharing: false, shareCanvas: null,
 };
@@ -61,34 +70,184 @@ function camErrorText(err) {
   return 'Không mở được webcam (' + (n || 'lỗi lạ') + ').';
 }
 
-async function loadLandmarker() {
-  if (S.landmarker) return S.landmarker;
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const el = document.createElement('script');
+    el.src = src; el.async = true; el.crossOrigin = 'anonymous';
+    el.onload = () => ok();
+    el.onerror = () => fail(new Error('không tải được ' + src));
+    document.head.appendChild(el);
+  });
+}
+
+/** Tải onnxruntime-web + model (một lần). WebGPU nếu trình duyệt có, lỗi thì lùi về WASM. */
+async function loadModel() {
+  if (S.model) return S.model;
   if (!S.loading) {
     S.loading = (async () => {
       msg('Đang tải bộ nhận dạng tư thế (lần đầu ~15 MB)…', 'info');
-      const vision = await import(`${MP_BASE}/vision_bundle.mjs`);
-      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
-      const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate },
-        runningMode: 'VIDEO', numPoses: 1,
-        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-      });
-      try { S.landmarker = await make('GPU'); } catch (e) { S.landmarker = await make('CPU'); }
+      const gpu = !!(navigator.gpu && window.isSecureContext);
+      if (!window.ort) await loadScript(ORT_BASE + (gpu ? 'ort.webgpu.min.js' : 'ort.wasm.min.js'));
+      const ort = window.ort;
+      ort.env.wasm.wasmPaths = ORT_BASE;
+      ort.env.wasm.numThreads = window.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+      // force-cache: đã tải một lần thì lấy từ bộ nhớ đệm, kể cả qua service worker (sw.js chuyển nguyên yêu cầu)
+      const res = await fetch(MODEL_URL, { cache: 'force-cache' });
+      if (!res.ok) throw new Error('model HTTP ' + res.status);
+      S.modelBytes = new Uint8Array(await res.arrayBuffer());
+      let session = null;
+      if (gpu) {
+        try { session = await createSession('webgpu'); } catch (e) { console.warn('[Cam] WebGPU lỗi → WASM', e); }
+      }
+      if (!session) session = await createSession('wasm');
+      S.model = session;
       msg('');
-      return S.landmarker;
+      return session;
     })().catch((e) => { S.loading = null; throw e; });
   }
   return S.loading;
 }
 
-function toCoco(landmarks, w, h) {
-  return COCO_FROM_BLAZE.map((i) => {
-    const p = landmarks[i];
-    if (!p) return [0, 0, 0];
-    let c = typeof p.visibility === 'number' && p.visibility > 0 ? p.visibility : 0.9;
-    if (p.x < -0.05 || p.x > 1.05 || p.y < -0.05 || p.y > 1.05) c = Math.min(c, 0.2);   // ngoài khung
-    return [+(p.x * w).toFixed(1), +(p.y * h).toFixed(1), +c.toFixed(2)];
-  });
+async function createSession(ep) {
+  const ort = window.ort;
+  const session = await ort.InferenceSession.create(S.modelBytes.slice(),
+    { executionProviders: [ep], graphOptimizationLevel: 'all' });
+  // Chạy thử một lần: WebGPU biên dịch shader ở lần chạy đầu → khỏi giật lúc bắt đầu nhận dạng
+  await session.run({ [session.inputNames[0]]:
+    new ort.Tensor('float32', new Float32Array(3 * INPUT * INPUT), [1, 3, INPUT, INPUT]) });
+  S.ep = ep;
+  return session;
+}
+
+/** WebGPU hỏng giữa chừng (mất thiết bị GPU, driver lỗi) → mọi lần chạy đều lỗi: chuyển hẳn sang WASM. */
+async function fallbackToWasm() {
+  if (S.switching) return;
+  S.switching = true;
+  console.warn('[Cam] WebGPU lỗi liên tục → chuyển sang WASM');
+  const old = S.model;
+  S.model = null;
+  try {
+    S.model = await createSession('wasm');
+    S.fails = 0; S.inferMs = 0;
+    try { if (old && old.release) await old.release(); } catch (e) { /* phiên cũ đã hỏng */ }
+  } catch (e) {
+    console.warn('[Cam] WASM cũng lỗi', e);
+    S.model = old;
+  } finally {
+    S.switching = false;
+  }
+}
+
+/** Letterbox kiểu ultralytics: thu nhỏ giữ tỉ lệ vào size×size, đệm đều hai bên (màu 114). */
+export function letterbox(w, h, size = INPUT) {
+  const r = Math.min(size / w, size / h);
+  const nw = Math.round(w * r), nh = Math.round(h * r);
+  return { r, nw, nh, left: Math.round((size - nw) / 2 - 0.1), top: Math.round((size - nh) / 2 - 0.1), size };
+}
+
+/** RGBA (ImageData của ảnh đã letterbox) → Float32 NCHW: RGB, chia 255. `out` dùng lại bộ nhớ nếu đúng cỡ. */
+export function toTensorData(rgba, size = INPUT, out = null) {
+  const n = size * size;
+  const t = out && out.length === 3 * n ? out : new Float32Array(3 * n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    t[i] = rgba[p] / 255;
+    t[n + i] = rgba[p + 1] / 255;
+    t[2 * n + i] = rgba[p + 2] / 255;
+  }
+  return t;
+}
+
+function iou(a, b) {
+  const iw = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
+  const ih = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const inter = iw * ih;
+  return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter + 1e-9);
+}
+
+/**
+ * Đầu ra YOLO-pose → 17 điểm [[x, y, conf], …] toạ độ ảnh gốc, đúng thứ tự COCO; không có người → null.
+ *   dims [1, 56, N]: đầu thô (cx, cy, w, h, conf, 17 × (x, y, v)) — file model của dự án
+ *   dims [1, N, 57]: bản xuất mặc định có sẵn NMS (x1, y1, x2, y2, conf, lớp, 17 × 3)
+ * Lọc conf ≥ confTh → NMS (IoU > iouTh bị bỏ) → người có khung LỚN NHẤT → bỏ đệm letterbox, kẹp vào khung
+ * ảnh (giống ultralytics trên PC Mini).
+ */
+export function decodePose(out, dims, lb, w, h, confTh = CONF_TH, iouTh = IOU_TH) {
+  let n, get, k0, xyxy;
+  if (dims[1] === 56) {
+    n = dims[2]; get = (c, i) => out[c * n + i]; k0 = 5; xyxy = false;
+  } else if (dims[2] === 56 || dims[2] === 57) {
+    const C = dims[2];
+    n = dims[1]; get = (c, i) => out[i * C + c]; k0 = C - 51; xyxy = C === 57;
+  } else {
+    return null;
+  }
+  const cand = [];
+  for (let i = 0; i < n; i++) {
+    const sc = get(4, i);
+    if (!(sc >= confTh)) continue;
+    const a = get(0, i), b = get(1, i), c = get(2, i), d = get(3, i);
+    cand.push(xyxy ? [a, b, c, d, sc, i] : [a - c / 2, b - d / 2, a + c / 2, b + d / 2, sc, i]);
+  }
+  if (!cand.length) return null;
+  cand.sort((p, q) => q[4] - p[4]);
+  const keep = [];
+  for (const bx of cand) if (keep.every((k) => iou(bx, k) <= iouTh)) keep.push(bx);
+  const area = (k) => (k[2] - k[0]) * (k[3] - k[1]);
+  let best = keep[0];
+  for (const k of keep) if (area(k) > area(best)) best = k;
+  const i = best[5], kp = [];
+  for (let j = 0; j < 17; j++) {
+    const x = (get(k0 + 3 * j, i) - lb.left) / lb.r;
+    const y = (get(k0 + 3 * j + 1, i) - lb.top) / lb.r;
+    const c = get(k0 + 3 * j + 2, i);
+    kp.push([+Math.min(Math.max(x, 0), w).toFixed(1), +Math.min(Math.max(y, 0), h).toFixed(1), +c.toFixed(2)]);
+  }
+  return kp;
+}
+
+/** Máy chậm: giãn nhịp nhận dạng (≥ 1,5 × thời gian một lần chạy, 100 ms…1 s). Gửi điểm vẫn đều 5 lần/giây. */
+function pace(ms) {
+  S.inferMs = S.inferMs ? S.inferMs * 0.8 + ms * 0.2 : ms;
+  S.detectEvery = Math.min(MAX_DETECT_EVERY_MS, Math.max(DETECT_EVERY_MS, Math.round(S.inferMs * 1.5)));
+  S.frames++;
+  const now = performance.now();
+  if (!S.fpsT0) S.fpsT0 = now;
+  else if (now - S.fpsT0 >= 2000) {
+    S.fps = +(S.frames * 1000 / (now - S.fpsT0)).toFixed(1);
+    S.frames = 0; S.fpsT0 = now;
+  }
+}
+
+/** Một lần nhận dạng (bất đồng bộ — tick không bị chặn trong lúc model chạy). */
+async function detect(v) {
+  S.busy = true;
+  const t0 = performance.now();
+  try {
+    const w = v.videoWidth || 640, h = v.videoHeight || 480;
+    const lb = letterbox(w, h);
+    const cv = S.prep || (S.prep = document.createElement('canvas'));
+    if (cv.width !== INPUT || cv.height !== INPUT) { cv.width = INPUT; cv.height = INPUT; S.prepCtx = null; }
+    const g = S.prepCtx || (S.prepCtx = cv.getContext('2d', { willReadFrequently: true }));
+    g.fillStyle = 'rgb(114,114,114)';
+    g.fillRect(0, 0, INPUT, INPUT);
+    g.drawImage(v, lb.left, lb.top, lb.nw, lb.nh);
+    S.input = toTensorData(g.getImageData(0, 0, INPUT, INPUT).data, INPUT, S.input);
+    const m = S.model;
+    const res = await m.run({ [m.inputNames[0]]: new window.ort.Tensor('float32', S.input, [1, 3, INPUT, INPUT]) });
+    const o = res[m.outputNames[0]];
+    if (!S.running) return;
+    S.latestKp = decodePose(o.data, o.dims, lb, w, h);
+    S.latestWH = [w, h];
+    S.hasResult = true;
+    S.fails = 0;
+    draw(S.latestKp, w, h);
+    pace(performance.now() - t0);
+  } catch (e) {
+    S.latestKp = null;                 // khung lỗi → coi như chưa thấy người, khung sau thử lại
+    if (++S.fails >= 3 && S.ep === 'webgpu') fallbackToWasm();
+  } finally {
+    S.busy = false;
+  }
 }
 
 /**
@@ -194,19 +353,15 @@ function tick() {
   if (!S.running) return;
   const v = $('bcv');
   const now = performance.now();
-  if (v && v.readyState >= 2 && S.landmarker && now - S.lastDetect >= DETECT_EVERY_MS) {
-    S.lastDetect = now;
-    const w = v.videoWidth || 640, h = v.videoHeight || 480;
-    try {
-      const res = S.landmarker.detectForVideo(v, now);
-      const lm = res && res.landmarks && res.landmarks[0];
-      S.latestKp = lm ? toCoco(lm, w, h) : null;
-      S.latestWH = [w, h];
-      draw(S.latestKp, w, h);
-    } catch (e) { /* khung lỗi → bỏ qua */ }
-    if (now - S.lastSend >= SEND_EVERY_MS) {
+  if (v && v.readyState >= 2 && S.model) {
+    if (!S.busy && now - S.lastDetect >= S.detectEvery) {
+      S.lastDetect = now;
+      detect(v);
+    }
+    // Gửi đều ~5 lần/giây với kết quả mới nhất, kể cả khi máy chậm nhận dạng thưa hơn
+    if (S.hasResult && now - S.lastSend >= SEND_EVERY_MS) {
       S.lastSend = now;
-      sendPose(S.latestKp, w, h);
+      sendPose(S.latestKp, S.latestWH[0], S.latestWH[1]);
     }
     if (S.viewers && now - S.lastShare >= SHARE_EVERY_MS) {
       S.lastShare = now;
@@ -240,9 +395,11 @@ async function start() {
     v.muted = true; v.playsInline = true;
     await v.play();
     showVideo(true);
-    await loadLandmarker();
+    await loadModel();
     S.running = true;
     S.lastDetect = S.lastSend = 0;
+    S.hasResult = false; S.busy = false; S.latestKp = null;
+    S.detectEvery = DETECT_EVERY_MS; S.inferMs = 0; S.frames = 0; S.fpsT0 = 0;
     msg('Đang hiệu chuẩn — ngồi thẳng 3 giây', 'info');
     tick();
   } catch (e) {
@@ -340,5 +497,14 @@ async function init() {
   } catch (e) {}
 }
 
-window.PGCam = { init, onStats, start: userStart, stop: userStop, claim, get running() { return S.running; } };
-init();
+const api = {
+  init, onStats, start: userStart, stop: userStop, claim,
+  get running() { return S.running; },
+  /** Đo hiệu năng: bộ chạy (webgpu/wasm), ms mỗi lần nhận dạng, nhịp nhận dạng, số lần nhận dạng/giây. */
+  get perf() { return { ep: S.ep, inferMs: Math.round(S.inferMs), detectEveryMs: S.detectEvery, fps: S.fps }; },
+};
+// Chạy trong trình duyệt; test (Node) chỉ import các hàm tiền/hậu xử lý ở trên
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.PGCam = api;
+  init();
+}
