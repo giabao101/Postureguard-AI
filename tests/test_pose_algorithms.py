@@ -372,7 +372,8 @@ def no_hips(kp, conf=0.0):
 
 class TestNghiengNguoiKhongThayHong(unittest.TestCase):
     """Lỗi thật trên điện thoại: hông ngoài khung nhưng được đoán mò → nghiêng phải báo, nghiêng trái không.
-    Giờ không có hông chắc chắn thì đo bằng đường vai + độ dịch ngang của vai → hai phía y hệt nhau."""
+    Giờ không có hông chắc chắn thì đo bằng độ xoay đường vai so với lúc hiệu chuẩn → hai phía y hệt nhau,
+    và ngồi dịch ngang (không nghiêng) không bị tính là nghiêng."""
 
     PIVOT = (320, 560)                    # hông thật nằm dưới mép khung
 
@@ -422,6 +423,17 @@ class TestNghiengNguoiKhongThayHong(unittest.TestCase):
         kp[:, 0] += 25
         r = analyze(no_hips(kp), baseline=base)
         self.assertLess(abs(r.metrics["trunk_lean_signed_deg"]), 6)
+
+    def test_ngoi_thang_lech_cho_khong_bao_loi(self):
+        """edge.log 20/12: ngồi thẳng nhưng dịch ghế ~0,9 bề rộng vai → bị báo nghiêng phải + vai trái thấp +
+        đầu lệch trái. Dịch ngang hai phía đều không được sinh lỗi nào."""
+        base = self._calibrated()
+        for dx in (-144, 144):
+            kp = good_person()
+            kp[:, 0] += dx
+            r = analyze(no_hips(kp), baseline=base)
+            self.assertEqual(r.alerts, [], f"dx={dx}: {r.reasons}")
+            self.assertEqual(r.score, 100)
 
 
 if __name__ == "__main__":

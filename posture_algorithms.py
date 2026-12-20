@@ -480,13 +480,14 @@ def analyze_keypoints(kp, frame_w: float, frame_h: float,
         sh_signed = sh_raw - base.shoulder_tilt_deg
     else:
         line_dev = fold_deg(shoulder_line - base.shoulder_line_deg)
+        # Chỉ dùng độ xoay đường vai: không đổi khi người ngồi dịch ngang trong khung. Trước đây cộng thêm
+        # "tâm vai dịch ngang so với lúc hiệu chuẩn" → dịch ghế sang bên (ngồi vẫn thẳng) bị báo nghiêng người +
+        # lệch vai ngược chiều + lệch đầu (edge.log 20/12: thân 17–19° phải, vai trái 13–22°, đầu 28–45°).
+        # Không thấy hông thì không tách được nghiêng thân với lệch vai → gộp vào nghiêng người.
+        trunk_signed, sh_signed = line_dev, 0.0
         if base.shoulder_cx is not None and base.shoulder_ratio:
             shift = (float(sh_c[0]) - base.shoulder_cx * frame_w) / (base.shoulder_ratio * frame_h)
-            shift_deg = math.degrees(math.atan2(shift, TORSO_PER_SHOULDER))
-            trunk_signed = 0.5 * (line_dev + shift_deg)
-            sh_signed = 0.5 * (line_dev - shift_deg)          # vai lệch mà thân không dịch = nhún một vai
-        else:                                               # chưa hiệu chuẩn: chỉ còn góc đường vai
-            trunk_signed, sh_signed = line_dev, 0.0
+            metrics["shoulder_shift_ratio"] = round(shift, 3)   # chỉ để xem, không tính lỗi
         torso_ref = roll + trunk_signed
     raw["trunk_vs_roll_deg"] = trunk_signed
     up = np.array([math.sin(math.radians(torso_ref)), -math.cos(math.radians(torso_ref))])

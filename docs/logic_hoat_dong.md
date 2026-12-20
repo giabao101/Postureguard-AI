@@ -120,7 +120,9 @@ camera chỉ còn ở bản PC Mini offline.
    đầu / vai / đường vai / tâm vai. Độ lệch học được có giới hạn (đầu ≤ 8°, vai ≤ 6°, đường vai ≤ 10°) để không
    "tắt" hẳn một phía. **Hiệu chuẩn lại** khi bật camera hoặc vắng người ≥ 8 giây.
 4. **Hông chỉ được dùng khi chắc chắn** (độ tin cậy ≥ 0,6 và nằm trong khung). Không thấy hông → nghiêng người tính
-   bằng *đường vai xoay* + *tâm vai dịch ngang* so với lúc hiệu chuẩn → trái / phải nhạy như nhau.
+   bằng *đường vai xoay* so với lúc hiệu chuẩn → trái / phải nhạy như nhau. **Không** dùng độ dịch ngang của vai:
+   ngồi thẳng nhưng dịch ghế sang bên không phải là nghiêng (trước đây bị báo nghiêng người + lệch vai + lệch đầu).
+   Không thấy hông thì không tách được lệch vai với nghiêng thân → gộp vào nghiêng người.
 
 **Ngưỡng lỗi (mặc định, chỉnh được trong "Cài đặt ngưỡng"):**
 
