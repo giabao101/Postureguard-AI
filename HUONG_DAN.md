@@ -1,12 +1,12 @@
 # 📘 HƯỚNG DẪN SỬ DỤNG POSTUREGUARD AI (bản mới nhất)
 
-Link web: **https://postureguard-fnyi.onrender.com**
+Link web: **https://postureguard-rnfj.onrender.com**
 
 | Phần | Nội dung | Bắt buộc? |
 |---|---|---|
 | [1](#1-dùng-ngay-trên-web--không-cần-cài-gì) | Dùng ngay trên web | ✅ |
-| [2](#2-thêm-điện-thoại--máy-khác-xem-cùng) | Thêm điện thoại / máy khác xem cùng | Khi cần |
-| [3](#3-đặt-tên-máy--pin-dự-phòng) | Đặt tên máy & PIN dự phòng | Nên làm |
+| [2](#2-điện-thoại--máy-khác-của-bạn) | Điện thoại / máy khác của bạn | Khi cần |
+| [3](#3-chia-sẻ-cho-người-khác-xem-link-xem) | Chia sẻ cho người khác xem (link xem) | Khi cần |
 | [4](#4-kiểm-tra-cấu-hình-render) | Kiểm tra cấu hình Render | Một lần |
 | [5](#5-lắp-và-nạp-esp32) | Lắp và nạp ESP32 (cảm biến) | Khi có ESP32 |
 | [6](#6-trình-chiếu-cho-khách-hàng) | Trình chiếu cho khách hàng | Khi demo |
@@ -18,7 +18,7 @@ Link web: **https://postureguard-fnyi.onrender.com**
 
 ## 1. Dùng ngay trên web — không cần cài gì
 
-1. Mở **https://postureguard-fnyi.onrender.com** trên laptop / PC / điện thoại có webcam
+1. Mở **https://postureguard-rnfj.onrender.com** trên laptop / PC / điện thoại có webcam
    (Chrome, Edge hoặc Safari mới).
    > Lần đầu sau lúc web "ngủ", trang có thể mất ~50 giây để mở. Đợi một chút là được.
 2. **Đăng ký tài khoản** (lần đầu): bấm **Đăng ký** → đặt **tên đăng nhập** (chữ thường không dấu, số,
@@ -59,36 +59,28 @@ Link web: **https://postureguard-fnyi.onrender.com**
 
 ---
 
-## 2. Thêm điện thoại / máy khác xem cùng
+## 2. Điện thoại / máy khác của bạn
 
-1. Trên máy đang dùng camera, bấm nhãn **🖥️** → **Tạo mã liên kết**.
-2. Trên điện thoại: **quét mã QR** bằng camera điện thoại → mở link → vào thẳng cùng máy.
-   Hoặc mở `…onrender.com/login` → gõ **mã 6 số** → **Vào bằng mã liên kết**.
-3. Điện thoại sẽ **xem video trực tiếp** từ máy giữ camera, cùng điểm số và lời nhắc.
-4. Muốn dùng camera của điện thoại thay cho laptop: trên điện thoại bấm **Dùng camera máy này**.
+Chỉ có **một cách đăng nhập: tài khoản**. Không có PIN, không có mã liên kết.
+
+1. Trên điện thoại / máy khác: mở link web → **Đăng nhập** bằng đúng tên + mật khẩu đã đăng ký.
+2. Vào thẳng cùng máy: **xem video trực tiếp** từ máy đang giữ camera, cùng điểm số và lời nhắc.
+3. Muốn dùng camera của điện thoại thay cho laptop: trên điện thoại bấm **Dùng camera máy này**.
    Laptop tự tắt webcam và chuyển sang xem video từ điện thoại.
-
-> Mã liên kết chỉ dùng **1 lần** và hết hạn sau **5 phút**. Cần thêm máy nữa thì tạo mã mới.
 
 ---
 
-## 3. Đặt tên máy & PIN (dự phòng, chỉ cho máy chưa có tài khoản)
+## 3. Chia sẻ cho người khác xem (link xem)
 
-Đã đăng ký tài khoản (phần 1) thì **bỏ qua phần này** — tài khoản thay cho PIN.
-Phần này giữ lại cho máy cũ / máy trình chiếu muốn đăng nhập nhanh bằng tên máy + PIN.
+Cho bố mẹ, thầy cô xem tư thế mà **không đưa mật khẩu**:
 
-1. Bấm nhãn **🖥️** → mục **Đặt tên & PIN**.
-2. **Tên máy:** gõ tên dễ nhớ — chữ thường không dấu, số, dấu `-` (ví dụ `pg-demo-s5suc`).
-   **PIN:** ít nhất 4 ký tự (nên 6 số).
-3. Bấm **Lưu tên & PIN**.
-4. Sau này đăng nhập lại ở máy bất kỳ: mở `/login` → **Cách khác** → gõ **tên máy + PIN** → **Vào bằng PIN**.
-   Máy vừa đăng nhập sẽ giữ camera.
-5. *(Khuyến nghị)* Để luôn đăng nhập được kể cả khi Render vừa khởi động lại: vào Render →
-   service **postureguard** → **Environment** → thêm `DEVICE_PINS` = `pg-demo-s5suc:PIN_CỦA_BẠN`
-   → **Save Changes**.
+1. ⚙️ → 👤 tên của bạn → mục **Chia sẻ cho người khác xem** → **Tạo link xem**.
+2. Gửi **link** (bấm **Sao chép**) hoặc cho người kia **quét QR** hiện ngay bên dưới.
+3. Người mở link **xem ngay**, không cần tài khoản: số liệu, video, báo cáo. Họ **không** bật/tắt camera, đổi chế độ,
+   hẹn giờ hay đổi cài đặt được (máy chủ chặn mọi thao tác ghi).
+4. Link **dùng mãi** tới khi bạn bấm **Tắt chia sẻ** (hoặc **Đổi link** — link cũ hết dùng được, gửi link mới cho ai cần).
 
-> ⚠️ Đổi tên máy thì ESP32 phải nạp lại với `DEVICE_ID` mới. Đổi PIN thì các máy khác đang mở
-> cùng tên sẽ phải đăng nhập lại.
+> Ai có link là xem được, nên chỉ gửi cho người tin cậy. Lỡ gửi nhầm → **Đổi link** hoặc **Tắt chia sẻ**.
 
 ---
 
@@ -101,7 +93,6 @@ Vào **dashboard.render.com** → service **postureguard** → **Environment**. 
 | `GROQ_API_KEY` | key Groq | Cho chatbot & giọng nói |
 | `DEVICE_TOKEN` | chuỗi bí mật tự đặt | Phải **giống hệt** `device_token` trong `esphome/secrets.yaml` |
 | `PYTHON_VERSION` | `3.11.9` | |
-| `DEVICE_PINS` | `ten-may:PIN` | Tuỳ chọn (xem phần 3) |
 
 Tạo `DEVICE_TOKEN` ngẫu nhiên (chạy trên máy tính, rồi dán vào Render):
 
@@ -109,7 +100,7 @@ Tạo `DEVICE_TOKEN` ngẫu nhiên (chạy trên máy tính, rồi dán vào Ren
 python -c "import secrets; print('pg_' + secrets.token_urlsafe(24))"
 ```
 
-Kiểm tra web còn sống: mở `https://postureguard-fnyi.onrender.com/api/health` → thấy `"status":"ok"`.
+Kiểm tra web còn sống: mở `https://postureguard-rnfj.onrender.com/api/health` → thấy `"status":"ok"`.
 
 ---
 
@@ -253,12 +244,12 @@ py -3.11 -m esphome run postureguard.yaml --device postureguard.local
 1. Trên laptop trình chiếu: mở `/login` → **Đăng nhập** bằng tài khoản → laptop giữ camera → **Chế độ 2 → Bật camera**.
 2. Bật ESP32 (nếu có). Tại chỗ khác WiFi đã nạp: đợi ~1 phút, ESP32 phát WiFi **PostureGuard Setup**
    → dùng điện thoại kết nối vào và chọn WiFi tại chỗ (phần 5.4).
-3. Bấm **🖥️ → Tạo mã liên kết** → khách **quét QR** → khách xem video, điểm số, mô hình 3D.
-4. Khách muốn thử bằng điện thoại/iPad của mình: khách bấm **Dùng camera máy này**.
-   Lấy lại: trên laptop bấm **Dùng camera máy này**.
+3. ⚙️ → 👤 → **Tạo link xem** → khách **quét QR** → khách xem video, điểm số, mô hình 3D (chỉ xem).
+4. Khách muốn thử camera trên điện thoại/iPad của mình: đăng nhập **tài khoản trình chiếu** trên máy đó rồi bấm
+   **Dùng camera máy này** (link xem không điều khiển được). Lấy lại: trên laptop bấm **Dùng camera máy này**.
+   Xong buổi trình chiếu: **Tắt chia sẻ** (hoặc **Đổi link**), và đổi mật khẩu nếu đã đăng nhập trên máy khách.
 
-> Khách tự mở link (không quét QR) sẽ nhận một **máy mới trống**, không thấy laptop của bạn.
-> Mỗi mạng WiFi chỉ tạo tối đa 30 máy mới/giờ — quét QR không bị tính.
+> Khách tự mở link web (không quét QR) sẽ gặp trang đăng nhập, không thấy laptop của bạn.
 
 ---
 
@@ -289,7 +280,7 @@ Chỉ cần nếu muốn **không mở trình duyệt** hoặc **không có Inte
 
 | Muốn | Chạy | Cần |
 |---|---|---|
-| PC Mini đẩy kết quả YOLO lên web, chạy nền 24/7 | `run_edge.bat` (edge_client.py) | `.env` có `CLOUD_URL`, `DEVICE_TOKEN`, `DEVICE_ID`, `DEVICE_PIN` |
+| PC Mini đẩy kết quả YOLO lên web, chạy nền 24/7 | `run_edge.bat` (edge_client.py) | `.env` có `CLOUD_URL`, `DEVICE_TOKEN`, `DEVICE_ID` (mã máy của tài khoản) |
 | Chạy hoàn toàn trên 1 máy, không Internet | `run.bat` (app_hybrid.py) → mở `http://localhost:8080` | Webcam; Arduino Uno qua USB (tuỳ chọn) |
 
 Cài thư viện (lần đầu ~2 GB):
@@ -324,10 +315,10 @@ python -m pip install -r requirements_edge.txt
 | "Bạn chưa cho phép camera" | Bấm biểu tượng ổ khoá cạnh thanh địa chỉ → **Camera: Cho phép** → bật lại |
 | "Webcam đang bị ứng dụng khác dùng" | Tắt Zoom / Teams / Camera app rồi bấm Bật Camera lại |
 | "Đang xem camera của thiết bị khác" | Máy khác đang giữ camera → bấm **Dùng camera máy này** nếu muốn dùng máy này |
-| Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → **Đăng nhập** bằng tài khoản (hoặc tên máy + PIN, phần 3), hoặc quét mã liên kết từ máy khác đang mở |
-| Quên mật khẩu | Chưa có khôi phục qua email. Máy nào còn đăng nhập vẫn dùng bình thường → ⚙️ → 🖥️ → **Tạo mã liên kết** để vào thêm máy khác |
-| "Máy này thuộc một tài khoản" khi vào bằng PIN | Máy đã gắn tài khoản → dùng **Đăng nhập** tên + mật khẩu |
-| "Mã liên kết sai hoặc đã hết hạn" | Tạo mã mới (mã sống 5 phút, dùng 1 lần) |
+| Mất máy cũ sau khi xoá dữ liệu trình duyệt | `/login` → **Đăng nhập** bằng tài khoản |
+| Quên mật khẩu | Chưa có khôi phục qua email. Máy nào còn đăng nhập vẫn dùng bình thường → ⚙️ → 👤 → **Đổi mật khẩu** cần mật khẩu cũ, nên hãy ghi mật khẩu lại cẩn thận |
+| Trước đây vào bằng PIN, giờ bị đưa ra trang đăng nhập | Đã bỏ PIN. Máy có tài khoản → **Đăng nhập**. Máy chưa có tài khoản → **Đăng ký** (trình duyệt cũ còn mở máy thì tài khoản mới giữ nguyên mã máy) |
+| "Link xem không đúng hoặc chủ máy đã tắt chia sẻ" | Xin chủ máy gửi lại link mới |
 | ESP32 `SAI DEVICE_TOKEN` | Sửa `device_token` trong `esphome/secrets.yaml` cho giống hệt Render, nạp lại |
 | ESP32 không vào WiFi | Sai tên/mật khẩu, hoặc router chỉ phát 5 GHz (ESP32 chỉ bắt 2,4 GHz) → chọn lại qua WiFi **PostureGuard Setup** |
 | ESP32 `Không gửi được` | Render đang ngủ — đợi ~1 phút, ESP32 tự gửi lại |

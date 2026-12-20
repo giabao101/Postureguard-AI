@@ -17,7 +17,6 @@ Cấu hình .env: CLOUD_URL, DEVICE_TOKEN, CAMERA_INDEX, EDGE_FPS, JPEG_QUALITY,
 EDGE_CAMERA_HOST (mặc định 1)
 """
 
-import hashlib
 import os
 import queue
 import re
@@ -51,12 +50,6 @@ CLOUD_URL = os.getenv("CLOUD_URL", "").rstrip("/")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "").strip()
 HOSTNAME = socket.gethostname()
 DEVICE_ID = re.sub(r"[^a-z0-9._-]", "", (os.getenv("DEVICE_ID") or HOSTNAME).strip().lower().replace(" ", "-"))[:40] or "default"
-DEVICE_PIN = os.getenv("DEVICE_PIN", "").strip()
-
-
-def pin_hash(device_id: str, pin: str) -> str:
-    """PHẢI giống hệt hàm cùng tên trong cloud_server.py — cloud chỉ nhận bản băm, không nhận PIN gốc."""
-    return hashlib.sha256(f"postureguard:{device_id}:{pin}".encode()).hexdigest()
 
 
 def lan_ip() -> str:
@@ -75,9 +68,7 @@ def env_flag(name: str, default: bool) -> bool:
 
 
 CAMERA_HOST = env_flag("EDGE_CAMERA_HOST", True)
-DEVICE_INFO = {"hostname": HOSTNAME, "lan_ip": lan_ip(),
-               "pin_hash": pin_hash(DEVICE_ID, DEVICE_PIN) if len(DEVICE_PIN) >= 4 else None,
-               "camera_host": CAMERA_HOST}
+DEVICE_INFO = {"hostname": HOSTNAME, "lan_ip": lan_ip(), "camera_host": CAMERA_HOST}
 EDGE_FPS = float(os.getenv("EDGE_FPS", "8"))
 JPEG_QUALITY = int(os.getenv("JPEG_QUALITY", "60"))
 STREAM_WIDTH = int(os.getenv("STREAM_WIDTH", "480"))   # ảnh gửi cho người xem: ~480 px ≈ 20–35 KB → ít trễ
@@ -402,8 +393,7 @@ def main():
     print(f"☁️  Cloud     : {CLOUD_URL or '(chưa đặt CLOUD_URL!)'}")
     print(f"🔐 Token     : {'đã đặt ✅' if DEVICE_TOKEN else 'CHƯA ĐẶT ❌'}")
     print(f"🖥️  Mã máy    : {DEVICE_ID}   (IP mạng nhà: {DEVICE_INFO['lan_ip'] or 'không rõ'})")
-    print(f"🔑 PIN web   : {'đã đặt ✅' if DEVICE_INFO['pin_hash'] else 'CHƯA ĐẶT ❌ — thêm DEVICE_PIN (≥ 4 ký tự) vào .env'}")
-    print("   → Mở link web, đăng nhập bằng 'Mã máy' (hoặc IP ở trên) + PIN để điều khiển máy này.")
+    print("   → Mở link web, đăng nhập bằng TÀI KHOẢN đã gắn mã máy này (Đăng ký trên web → mã máy → DEVICE_ID).")
     print(f"🎥 Camera    : index {os.getenv('CAMERA_INDEX', '0')} @ {EDGE_FPS:g} FPS, "
           f"gửi web {STREAM_WIDTH}px JPEG {JPEG_QUALITY}")
     print(f"📱 Điện thoại: {'chỉ xem webcam PC Mini ✅' if CAMERA_HOST else 'được dùng camera riêng (EDGE_CAMERA_HOST=0)'}")

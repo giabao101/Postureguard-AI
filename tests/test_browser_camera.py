@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import browser_engine as be  # noqa: E402
 import cloud_server as cs  # noqa: E402
 from test_pose_algorithms import HEAD, good_person  # noqa: E402
+from tests_helpers_account import login  # noqa: E402
 
 W, H = 640, 480
 
@@ -109,10 +110,10 @@ class TestLuongWeb(unittest.TestCase):
         cs._fails_ip.clear()
         cs._fails_dev.clear()
 
-    def login(self, client, name="cam-test", pin="2468", create=True):
-        return client.post("/api/login", json={"machine": name, "pin": pin, "create": create})
+    def login(self, client, name="cam-test"):
+        return login(client, name)
 
-    def test_tao_may_roi_dang_nhap_lai(self):
+    def test_dang_nhap_roi_dang_nhap_lai(self):
         a = TestClient(cs.app)
         r = self.login(a)
         self.assertEqual(r.status_code, 200)
@@ -121,13 +122,13 @@ class TestLuongWeb(unittest.TestCase):
         self.assertEqual(me["client_id"], cid)
         self.assertTrue(me["camera_owner"])
         b = TestClient(cs.app)
-        self.assertEqual(self.login(b, pin="0000", create=True).status_code, 401, "tên đã có người dùng")
-        self.assertEqual(self.login(b, create=False).status_code, 200)
+        self.assertEqual(login(b, "cam-test", "sai-mat-khau").status_code, 401)
+        self.assertEqual(self.login(b).status_code, 200)
 
     def test_dang_nhap_may_nao_giu_camera_may_do(self):
         laptop, phone = TestClient(cs.app), TestClient(cs.app)
         self.login(laptop)
-        self.login(phone, create=False)                       # đăng nhập sau → giữ camera
+        self.login(phone)                       # đăng nhập sau → giữ camera
         self.assertTrue(phone.get("/api/me").json()["camera_owner"])
         self.assertFalse(laptop.get("/api/me").json()["camera_owner"])
         body = {"kp": good_person().tolist(), "w": W, "h": H}
@@ -190,9 +191,9 @@ class TestLuongWeb(unittest.TestCase):
     def test_khach_xem_video_tu_may_giu_camera(self):
         laptop = TestClient(cs.app)
         self.login(laptop)
-        code = laptop.post("/api/link/create").json()["code"]
-        phone = TestClient(cs.app)
-        self.assertEqual(phone.post("/api/link/use", json={"code": code}).status_code, 200)
+        phone = TestClient(cs.app)                            # điện thoại của chính chủ: đăng nhập cùng tài khoản
+        self.login(phone)
+        laptop.post("/api/camera/claim")                      # laptop lấy lại camera
         dev = cs.devices["cam-test"]
         laptop.get("/api/current_frame")                      # máy giữ cam tự xem → không tính
         self.assertEqual(dev.viewers(), 0, "không ai khác xem → laptop không phải gửi ảnh")
@@ -228,9 +229,9 @@ class TestLuongWeb(unittest.TestCase):
             del cs.devices["cam-test"]                        # mô phỏng Render ngủ dậy, mất bộ nhớ
         self.assertEqual(c.get("/api/stats").status_code, 200)
         self.assertEqual(cs.devices["cam-test"].cam_owner, cid)
-        self.assertEqual(self.login(TestClient(cs.app), create=False).status_code, 200, "PIN khôi phục từ cookie")
+        self.assertEqual(self.login(TestClient(cs.app)).status_code, 200, "tài khoản vẫn đăng nhập được")
 
-    def test_cookie_sua_bam_pin_bi_tu_choi(self):
+    def test_cookie_sua_dau_phien_bi_tu_choi(self):
         c = TestClient(cs.app)
         self.login(c)
         raw = c.cookies.get(cs.COOKIE)

@@ -4,9 +4,10 @@ cloud_server.py — PostureGuard chạy 24/7 trên Render (web + chat + trạng 
 KHÔNG import cv2 / ultralytics / torch / pyserial → build nhẹ, chạy được gói Free.
 
 CAMERA CỦA TRÌNH DUYỆT (mặc định, v15.3)
-  • Đăng nhập bằng TÊN MÁY tự đặt + PIN (lần đầu = tạo máy). Trình duyệt vừa đăng nhập là
-    "máy giữ camera"; máy khác bấm "Dùng camera máy này" để chuyển.
-  • Trình duyệt chạy MediaPipe Pose, gửi 17 điểm khớp lên /api/browser/pose (~5 lần/giây).
+  • Đăng nhập bằng TÀI KHOẢN. Trình duyệt vừa đăng nhập là "máy giữ camera"; máy khác bấm
+    "Dùng camera máy này" để chuyển.
+  • Trình duyệt chạy model tư thế của dự án (YOLO-pose, ONNX, onnxruntime-web), gửi 17 điểm khớp lên
+    /api/browser/pose (~5 lần/giây).
     Render chấm điểm bằng posture_algorithms + CameraFSM (browser_engine.py) — không gửi video.
   • HAI CHẾ ĐỘ tách rời (Device.mode, đổi bằng POST /api/mode):
       1 "hardware" — chỉ ESP32 + cảm biến (pin dự phòng); server KHÔNG BAO GIỜ mở camera.
@@ -16,15 +17,17 @@ CAMERA CỦA TRÌNH DUYỆT (mặc định, v15.3)
     (điện thoại, máy tính) CHỈ XEM webcam PC Mini, không mở camera riêng; tắt web trên PC Mini không ảnh
     hưởng vì edge_client chạy nền. PC Mini tắt hẳn → web báo "PC Mini đang tắt" (EDGE_CAMERA_STICKY_SEC).
 
-NHIỀU MÁY + ĐĂNG NHẬP
-  • Mỗi PC Mini có MÃ MÁY (DEVICE_ID, mặc định = tên máy) và PIN (DEVICE_PIN) trong .env của nó.
-    PC Mini chỉ gửi BẢN BĂM của PIN lên cloud, không gửi PIN gốc.
-  • Trang web mở ra màn hình đăng nhập: nhập mã máy / tên máy / IP mạng nhà của PC Mini + PIN.
-    Đăng nhập xong, mọi thao tác (bật cam, video, cảm biến, chat, hẹn giờ) chỉ áp dụng cho máy đó.
-  • Phiên đăng nhập = cookie ký HMAC (30 ngày). Đổi PIN → mọi phiên cũ hết hiệu lực.
-  • Chống dò PIN: một IP sai quá 8 lần / 10 phút, hoặc một máy bị sai quá 20 lần / 10 phút → khoá tạm.
-  • Tuỳ chọn DEVICE_PINS trên Render ("phong-khach:123456,phong-ngu:654321") → vẫn đăng nhập được
-    khi Render vừa khởi động lại mà PC Mini đang tắt.
+ĐĂNG NHẬP — MỘT CÁCH DUY NHẤT: TÀI KHOẢN (tên đăng nhập + mật khẩu, accounts.py)
+  • Đăng ký = tạo tài khoản + một máy "may-xxxx". Mã máy đó điền vào ESP32 (SECRET_DEVICE_ID) và PC Mini
+    (DEVICE_ID trong .env). Điện thoại / máy tính khác: đăng nhập cùng tài khoản là vào đúng máy.
+  • Phiên đăng nhập = cookie ký HMAC. Đổi mật khẩu → mọi phiên cũ hết hiệu lực.
+  • Chống dò mật khẩu: một IP sai quá 8 lần / 10 phút, hoặc một tài khoản sai quá 20 lần / 10 phút → khoá tạm.
+  • Không còn PIN, mã liên kết 6 số hay QR hết hạn 5 phút.
+
+CHIA SẺ CHO NGƯỜI KHÁC XEM (link xem)
+  • Chủ máy bấm "Tạo link xem" → link cố định /xem/<mã> + QR, dùng tới khi "Tắt chia sẻ" / "Đổi link".
+  • Mở link = phiên CHỈ XEM (client_id bắt đầu "xem-"): xem số liệu, video, báo cáo; mọi yêu cầu ghi
+    (POST /api/...) bị chặn 403 — không bật/tắt camera, không đổi chế độ, không giữ camera.
 
 THIẾT BỊ CHỈ GỬI RA (header X-Device-Token + X-Device-Id):
   • PC Mini → POST /api/edge/state (~2 lần/giây), POST /api/edge/frame (chỉ khi có người xem)
@@ -87,7 +90,7 @@ FRAME_TIMEOUT = 3.0
 STREAM_FPS = float(os.getenv("STREAM_FPS", "10"))
 LOGIN_WINDOW = 600.0
 AUTO_SESSION_SECONDS = 365 * 86400   # máy tự nhận: nhớ 1 năm
-LINK_TTL = 300.0                     # mã liên kết 6 số sống 5 phút
+VIEWER_PREFIX = "xem-"               # client_id của phiên mở bằng link xem → chỉ xem
 MAX_AUTO_PER_IP_HOUR = 30            # chống tạo máy ảo hàng loạt
 AUTO_IDLE_PURGE = 3600.0             # máy tự nhận không hoạt động 1 giờ → xoá khỏi RAM (cookie khôi phục lại)
 MAX_FAIL_PER_IP = 8
@@ -144,18 +147,11 @@ def norm_id(raw: str) -> str:
     return s or "default"
 
 
-def pin_hash(device_id: str, pin: str) -> str:
-    """PHẢI giống hệt hàm cùng tên trong edge_client.py."""
-    return hashlib.sha256(f"postureguard:{norm_id(device_id)}:{pin}".encode()).hexdigest()
-
-
 class Device:
     def __init__(self, did: str):
         self.id = did
         self.hostname = ""
         self.lan_ip = ""
-        self.pin_hash = None          # do PC Mini báo lên
-        self.fixed_pin_hash = None    # từ DEVICE_PINS trên Render (ưu tiên)
         self.stats = None
         self.last_seen = 0.0
         self.sensor = None
@@ -188,28 +184,25 @@ class Device:
         self.last_pose_post = 0.0
         self.alert_seq = 0                # tăng mỗi lần nhắc → mọi trình duyệt đang mở cùng nghe thấy
         self.last_alert = None
-        self.auto = False                 # máy tự nhận (mở trang là có), chưa đặt PIN
+        self.auto = False                 # máy tự nhận của bản cũ (chưa có tài khoản) → phải đăng ký để giữ
         self.account = None               # tên tài khoản sở hữu máy (đăng ký / đăng nhập bằng mật khẩu)
-        self.acct_hash = None             # "băm PIN" của tài khoản — đổi mật khẩu là đổi → phiên cũ hết hạn
+        self.acct_hash = None             # dấu phiên của tài khoản — đổi mật khẩu là đổi → phiên cũ hết hạn
+        self.share_token = None           # mã link xem hiện tại (None = không chia sẻ)
+        self.share_loaded = False         # đã đọc share_token từ CSDL chưa (sau khi Render khởi động lại)
         self.created_at = time.time()
 
     @property
-    def has_pin(self) -> bool:
-        return bool(self.fixed_pin_hash or self.pin_hash)
-
-    @property
     def secured(self) -> bool:
-        """Máy có bảo vệ (tài khoản hoặc PIN) → mới được vào trang chính."""
-        return bool(self.account or self.has_pin)
+        """Máy đã gắn tài khoản → mới được vào trang chính."""
+        return bool(self.account)
 
     @property
     def effective_pin_hash(self):
         """
-        Băm PIN mà cookie phải khớp. Máy có tài khoản dùng dấu của tài khoản (không đăng nhập được bằng PIN);
-        máy tự nhận chưa có PIN dùng 'dấu' riêng (không đoán được, không đăng nhập được bằng PIN).
+        Dấu mà cookie của chủ máy phải khớp: dấu của tài khoản; máy tự nhận của bản cũ (chưa có tài khoản)
+        dùng 'dấu' riêng không đoán được — chỉ để giữ phiên tới khi đăng ký.
         """
-        return (self.acct_hash or self.fixed_pin_hash or self.pin_hash
-                or (auto_marker(self.id) if self.auto else None))
+        return self.acct_hash or (auto_marker(self.id) if self.auto else None)
 
     def online(self, now=None) -> bool:
         return (now or time.time()) - self.last_seen < EDGE_TIMEOUT
@@ -275,33 +268,6 @@ def get_device(did: str) -> Device:
         return dev
 
 
-def _load_fixed_pins():
-    for item in os.getenv("DEVICE_PINS", "").split(","):
-        if ":" in item:
-            did, pin = item.split(":", 1)
-            if pin.strip():
-                dev = get_device(did)
-                dev.fixed_pin_hash = pin_hash(dev.id, pin.strip())
-
-
-_load_fixed_pins()
-
-
-def find_device(machine: str):
-    """Tìm máy theo mã máy, tên máy (hostname) hoặc IP mạng nhà mà PC Mini báo lên."""
-    raw = (machine or "").strip()
-    if not raw:
-        return None
-    key = norm_id(raw)
-    with lock:
-        if key in devices:
-            return devices[key]
-        for dev in devices.values():
-            if raw == dev.lan_ip or raw.lower() == dev.hostname.lower():
-                return dev
-    return None
-
-
 # ═════════════════════════════════════════════════════════════════════════════
 #  PHIÊN ĐĂNG NHẬP
 # ═════════════════════════════════════════════════════════════════════════════
@@ -315,18 +281,27 @@ def new_client_id() -> str:
 
 
 def auto_marker(did: str) -> str:
-    """'Băm PIN' giả của máy tự nhận: phụ thuộc SESSION_SECRET nên không ai tự tạo được."""
+    """Dấu phiên của máy tự nhận (bản cũ): phụ thuộc SESSION_SECRET nên không ai tự tạo được."""
     return hmac.new(SESSION_SECRET.encode(), f"auto:{did}".encode(), hashlib.sha256).hexdigest()
 
 
+def share_marker(did: str, token: str) -> str:
+    """Dấu của phiên CHỈ XEM: gắn với mã link → tắt / đổi link là mọi phiên xem cũ hết hiệu lực."""
+    return hmac.new(SESSION_SECRET.encode(), f"share:{did}:{token}".encode(), hashlib.sha256).hexdigest()
+
+
+def is_viewer_cid(cid: str | None) -> bool:
+    return bool(cid) and cid.startswith(VIEWER_PREFIX)
+
+
 def acct_marker(did: str, acct: dict) -> str:
-    """'Băm PIN' của máy có tài khoản: đổi mật khẩu (băm mới) → dấu mới → mọi phiên cũ hết hiệu lực."""
+    """Dấu phiên của máy có tài khoản: đổi mật khẩu (băm mới) → dấu mới → mọi phiên cũ hết hiệu lực."""
     msg = f"acct:{did}:{acct['username']}:{acct['pw_hash']}".encode()
     return ACCT_PREFIX + hmac.new(SESSION_SECRET.encode(), msg, hashlib.sha256).hexdigest()[len(ACCT_PREFIX):]
 
 
 # Dấu phiên của máy có tài khoản bắt đầu bằng ACCT_PREFIX → sau khi Render khởi động lại mà CSDL không còn
-# tài khoản đó (SQLite ổ tạm bị xoá / CSDL lỗi), cookie bị từ chối thay vì âm thầm thành "máy có PIN".
+# tài khoản đó (SQLite ổ tạm bị xoá / CSDL lỗi), cookie bị từ chối (phải đăng nhập lại).
 ACCT_PREFIX = "acc0"
 if os.getenv("RENDER") and accounts.storage.backend_name() == "sqlite":
     print("[Account] ⚠️ CHƯA CÓ DATABASE_URL: tài khoản lưu SQLite trên ổ tạm của Render → mất mỗi lần khởi động lại. "
@@ -362,19 +337,19 @@ def new_auto_device() -> Device:
                 return dev
 
 
-def make_session(dev: Device, cid: str, seconds: int | None = None) -> str:
+def make_session(dev: Device, cid: str, seconds: int | None = None, ph: str | None = None) -> str:
     """
-    Cookie = mã_máy|client_id|hạn|băm_PIN|chữ_ký. Mang theo băm PIN (đã ký) để sau khi Render
-    khởi động lại (mất bộ nhớ) vẫn khôi phục được máy từ trình duyệt đã đăng nhập.
+    Cookie = mã_máy|client_id|hạn|dấu|chữ_ký. Mang theo dấu (đã ký) để sau khi Render khởi động lại
+    (mất bộ nhớ) vẫn khôi phục được máy từ trình duyệt đã đăng nhập. Phiên xem: dấu = share_marker.
     """
     exp = int(time.time()) + (seconds or SESSION_SECONDS)
-    ph = dev.effective_pin_hash
+    ph = ph or dev.effective_pin_hash
     return f"{dev.id}|{cid}|{exp}|{ph}|{_sign(dev.id, cid, exp, ph)}"
 
 
-def set_session_cookie(resp, req: Request, dev: Device, cid: str):
+def set_session_cookie(resp, req: Request, dev: Device, cid: str, ph: str | None = None):
     seconds = AUTO_SESSION_SECONDS
-    resp.set_cookie(COOKIE, make_session(dev, cid, seconds), max_age=seconds, httponly=True,
+    resp.set_cookie(COOKIE, make_session(dev, cid, seconds, ph), max_age=seconds, httponly=True,
                     secure=req.url.scheme == "https" or req.headers.get("x-forwarded-proto") == "https",
                     samesite="lax", path="/")
 
@@ -387,6 +362,8 @@ def session_from_request(request: Request):
     did, cid, exp, ph, sig = parts[0], parts[1], int(parts[2]), parts[3], parts[4]
     if exp < time.time() or not hmac.compare_digest(sig, _sign(did, cid, exp, ph)):
         return None, None
+    if is_viewer_cid(cid):
+        return _viewer_session(did, cid, ph)
     with lock:
         dev = devices.get(did)
         unclaimed = dev is None or dev.effective_pin_hash is None
@@ -407,10 +384,45 @@ def session_from_request(request: Request):
             elif hmac.compare_digest(ph, auto_marker(did)):
                 dev.auto = True
             else:
-                dev.pin_hash = ph
+                return None, None            # phiên PIN của bản cũ (đã bỏ PIN) → đăng nhập bằng tài khoản
             if dev.cam_owner is None:
                 dev.cam_owner = cid
-    if dev.effective_pin_hash != ph:         # PIN đã đổi → phiên cũ hết hiệu lực
+    if dev.effective_pin_hash != ph:         # đổi mật khẩu → phiên cũ hết hiệu lực
+        return None, None
+    return dev, cid
+
+
+def _share_token(dev: Device):
+    """Mã link xem hiện tại của máy; sau khi Render khởi động lại thì đọc từ CSDL (một lần)."""
+    if not dev.share_loaded:
+        try:
+            tok = accounts.share_get(dev.id)
+        except Exception as e:                # CSDL tạm lỗi → coi như chưa chia sẻ, lần sau đọc lại
+            print(f"[Share] ⚠️ Không đọc được link xem: {type(e).__name__}")
+            return None
+        with lock:
+            if not dev.share_loaded:
+                dev.share_token, dev.share_loaded = tok, True
+    return dev.share_token
+
+
+def _viewer_session(did: str, cid: str, ph: str):
+    """Phiên mở bằng link xem: hợp lệ khi dấu khớp link đang bật của máy. Không bao giờ giữ camera."""
+    with lock:
+        dev = devices.get(did)
+    if dev is None:                          # Render vừa khởi động lại: chỉ dựng lại máy khi link còn bật
+        try:
+            tok = accounts.share_get(did)
+        except Exception:
+            return None, None
+        if not tok or not hmac.compare_digest(ph, share_marker(did, tok)):
+            return None, None
+        dev = get_device(did)
+        with lock:
+            if not dev.share_loaded:
+                dev.share_token, dev.share_loaded = tok, True
+    tok = _share_token(dev)
+    if not tok or not hmac.compare_digest(ph, share_marker(dev.id, tok)):
         return None, None
     return dev, cid
 
@@ -425,6 +437,15 @@ def require_device(request: Request) -> Device:
         raise HTTPException(401, "Chưa đăng nhập hoặc phiên đã hết hạn")
     request.state.device = dev
     request.state.client_id = cid
+    request.state.viewer = is_viewer_cid(cid)
+    return dev
+
+
+def require_owner(request: Request) -> Device:
+    """Như require_device nhưng phiên link xem bị từ chối (chỉ chủ máy)."""
+    dev = require_device(request)
+    if request.state.viewer:
+        raise HTTPException(403, "Link chia sẻ chỉ để xem")
     return dev
 
 
@@ -607,13 +628,13 @@ def _error_labels(codes) -> list[str]:
 
 def _purge_idle_auto(now: float | None = None):
     """
-    Máy tự nhận (chưa PIN) không hoạt động 1 giờ → bỏ khỏi RAM để bot/người qua đường không làm đầy bộ nhớ.
+    Máy tự nhận của bản cũ (chưa có tài khoản) không hoạt động 1 giờ → bỏ khỏi RAM để bot/người qua đường không làm đầy bộ nhớ.
     Không mất gì: trình duyệt của máy đó mở lại là cookie khôi phục máy y nguyên mã cũ.
     """
     now = now or time.time()
     with lock:
         for did in [d.id for d in devices.values()
-                    if d.auto and not d.has_pin and d.timer is None and d.break_check is None and not d.engine.fsm.camera_active
+                    if d.auto and not d.account and d.timer is None and d.break_check is None and not d.engine.fsm.camera_active
                     and now - max(d.created_at, d.last_pose_post, d.sensor_seen, d.last_seen) > AUTO_IDLE_PURGE]:
             del devices[did]
 
@@ -771,9 +792,6 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         dev.last_seen = now
         dev.hostname = str(info.get("hostname") or dev.hostname)[:64]
         dev.lan_ip = str(info.get("lan_ip") or dev.lan_ip)[:45]
-        ph = info.get("pin_hash")
-        if isinstance(ph, str) and re.fullmatch(r"[0-9a-f]{64}", ph):
-            dev.pin_hash = ph
         if info.get("camera_host") is True:
             dev.edge_camera_at = now          # PC Mini giữ webcam → trình duyệt chỉ xem
         if stats.get("settings"):
@@ -814,7 +832,7 @@ async def edge_state(req: Request, dev: Device = Depends(device_auth)):
         except Exception as e:
             print(f"[Memory] ⚠️ {e}")
     return {"ok": True, "device_id": dev.id, "viewers": dev.viewers(), "commands": cmds,
-            "sensor": sd, "sensor_ts": sensor_ts, "has_pin": bool(dev.effective_pin_hash)}
+            "sensor": sd, "sensor_ts": sensor_ts, "account": bool(dev.account)}
 
 
 EDGE_ALERT_KINDS = ("alert", "warning", "timer_alert", "encourage")
@@ -918,75 +936,6 @@ def login_page():
     return HTMLResponse(LOGIN_HTML)
 
 
-@app.post("/api/login")
-async def login(req: Request):
-    """
-    {"machine": tên máy, "pin": PIN, "create": true/false, "client_id": id ngẫu nhiên của trình duyệt}
-    • Tên đã có → kiểm tra PIN.   • Tên chưa có → cần create=true (bấm "Tạo máy mới") để tạo.
-    Trình duyệt vừa đăng nhập trở thành MÁY GIỮ CAMERA của tên máy đó.
-    """
-    try:
-        data = await req.json()
-    except Exception:
-        data = {}
-    machine = str(data.get("machine", ""))[:64]
-    pin = str(data.get("pin", ""))[:32]
-    create = bool(data.get("create"))
-    cid = str(data.get("client_id") or "")
-    cid = cid if re.fullmatch(r"[A-Za-z0-9_-]{8,40}", cid) else new_client_id()
-    ip = _client_ip(req)
-    with lock:
-        ip_fails = _recent(_fails_ip, ip)
-        if len(ip_fails) >= MAX_FAIL_PER_IP:
-            wait = int(LOGIN_WINDOW - (time.time() - ip_fails[0]))
-            return JSONResponse({"success": False, "error": f"Sai quá nhiều lần. Thử lại sau {wait // 60 + 1} phút."},
-                                status_code=429)
-    if not machine.strip():
-        return JSONResponse({"success": False, "error": "Bạn nhập tên máy nhé."}, status_code=400)
-    if len(pin) < 4 or len(pin) > 32:
-        return JSONResponse({"success": False, "error": "PIN cần từ 4 ký tự trở lên."}, status_code=400)
-
-    dev = find_device(machine)
-    if (dev is None or dev.effective_pin_hash is None) and await asyncio.to_thread(_account_of, norm_id(machine)):
-        # Máy của một tài khoản (Render vừa khởi động lại, chưa ai mở) → không cho "tạo lại" bằng PIN để chiếm máy
-        return JSONResponse({"success": False, "error": "Máy này thuộc một tài khoản — đăng nhập bằng tên đăng nhập "
-                                                        "và mật khẩu."}, status_code=401)
-    if dev is None or dev.effective_pin_hash is None:
-        if not create:
-            return JSONResponse({"success": False, "need_create": True,
-                                 "error": f"Chưa có máy tên \"{norm_id(machine)}\". Bấm \"Tạo máy mới\" "
-                                          "để tạo với PIN vừa nhập."}, status_code=404)
-        dev = get_device(machine)
-        with lock:
-            if dev.effective_pin_hash is None:
-                dev.pin_hash = pin_hash(dev.id, pin)
-        print(f"[Login] 🆕 Tạo máy {dev.id} từ {ip}")
-    else:
-        with lock:
-            dev_fails = _recent(_fails_dev, dev.id)
-            if len(dev_fails) >= MAX_FAIL_PER_DEVICE:
-                return JSONResponse({"success": False, "error": "Máy này đang tạm khoá vì bị nhập sai quá nhiều. "
-                                                                "Thử lại sau ít phút."}, status_code=429)
-    if dev.auto and not dev.has_pin:
-        return JSONResponse({"success": False, "error": f"Máy \"{dev.id}\" chưa đặt PIN. Dùng mã liên kết 6 số "
-                                                        "từ máy đó, hoặc đặt PIN trong mục Máy này."},
-                            status_code=401)
-    if not hmac.compare_digest(pin_hash(dev.id, pin), dev.effective_pin_hash):
-        with lock:
-            _recent(_fails_ip, ip).append(time.time())
-            _recent(_fails_dev, dev.id).append(time.time())
-        await asyncio.sleep(0.4)                     # làm chậm dò PIN
-        msg = "Tên máy này đã có người dùng — sai PIN." if create else "Sai mã PIN."
-        return JSONResponse({"success": False, "error": msg}, status_code=401)
-    with lock:
-        _fails_ip.pop(ip, None)
-        dev.take_camera_if_free(cid)                 # đăng nhập máy nào → camera máy đó, trừ khi máy khác đang gửi hình
-    resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
-    set_session_cookie(resp, req, dev, cid)
-    print(f"[Login] ✅ Đăng nhập máy {dev.id} từ {ip} (giữ camera)")
-    return resp
-
-
 @app.post("/api/logout")
 def logout():
     resp = JSONResponse({"success": True})
@@ -1005,7 +954,11 @@ async def _json(req: Request) -> dict:
 
 def _cid_from(data: dict) -> str:
     cid = str(data.get("client_id") or "")
-    return cid if re.fullmatch(r"[A-Za-z0-9_-]{8,40}", cid) else new_client_id()
+    ok = re.fullmatch(r"[A-Za-z0-9_-]{8,40}", cid) and not is_viewer_cid(cid)   # "xem-…" dành cho link xem
+    return cid if ok else new_client_id()
+
+
+_auto_by_ip: dict[str, deque] = {}
 
 
 def _db_down():
@@ -1017,7 +970,7 @@ def _db_down():
 async def register(req: Request):
     """
     {"username", "password", "client_id"} → tạo tài khoản.
-    Trình duyệt đang mở một máy CHƯA có tài khoản (máy tự nhận cũ, máy đặt PIN) → tài khoản nhận luôn máy đó
+    Trình duyệt đang mở một máy CHƯA có tài khoản (máy tự nhận của bản cũ) → tài khoản nhận luôn máy đó
     (giữ nguyên mã máy nên ESP32 không phải nạp lại). Không có → tạo máy mới "may-xxxx".
     """
     data = await _json(req)
@@ -1028,7 +981,7 @@ async def register(req: Request):
         return JSONResponse({"success": False, "error": err}, status_code=400)
     ip = _client_ip(req)
     dev, cid = session_from_request(req)
-    claim = dev is not None and not dev.account
+    claim = dev is not None and not dev.account and not is_viewer_cid(cid)
     if not claim:
         with lock:
             made = _auto_by_ip.setdefault(ip, deque())
@@ -1102,7 +1055,7 @@ async def account_login(req: Request):
 
 
 @app.post("/api/account/password")
-async def account_password(req: Request, dev: Device = Depends(require_device)):
+async def account_password(req: Request, dev: Device = Depends(require_owner)):
     """{"old", "new"} → đổi mật khẩu; trình duyệt này giữ đăng nhập, các trình duyệt khác phải đăng nhập lại."""
     if not dev.account:
         return JSONResponse({"success": False, "error": "Máy này chưa có tài khoản."}, status_code=400)
@@ -1135,117 +1088,108 @@ async def account_password(req: Request, dev: Device = Depends(require_device)):
     return resp
 
 
-# ── MÃ LIÊN KẾT 6 SỐ (thêm điện thoại / máy khác vào cùng máy, quét QR là xong) ──
-_links: dict[str, tuple[str, float]] = {}     # mã → (mã_máy, hết_hạn)
-_auto_by_ip: dict[str, deque] = {}
-
-
-def _use_link(code: str, ip: str):
-    """Đổi mã liên kết lấy máy (dùng một lần). Trả về (Device, lỗi)."""
-    code = re.sub(r"\D", "", code or "")[:6]
-    with lock:
-        fails = _recent(_fails_ip, ip)
-        if len(fails) >= MAX_FAIL_PER_IP:
-            return None, "Sai quá nhiều lần. Thử lại sau ít phút."
-        entry = _links.pop(code, None) if len(code) == 6 else None
-        if entry is None or entry[1] < time.time():
-            fails.append(time.time())
-            return None, "Mã liên kết sai hoặc đã hết hạn (mã chỉ dùng được 5 phút, một lần)."
-        dev = devices.get(entry[0])
-    if dev is None:
-        return None, "Máy đã hết phiên, hãy tạo mã mới trên máy đó."
-    return dev, None
-
-
-@app.post("/api/link/create")
-def link_create(req: Request, dev: Device = Depends(require_device)):
-    now = time.time()
-    with lock:
-        for c in [c for c, (_, exp) in _links.items() if exp < now or _links[c][0] == dev.id]:
-            del _links[c]                                    # mỗi máy chỉ một mã còn hiệu lực
-        while True:
-            code = f"{int.from_bytes(os.urandom(4), 'big') % 1_000_000:06d}"
-            if code not in _links:
-                break
-        _links[code] = (dev.id, now + LINK_TTL)
+# ── LINK XEM: chia sẻ máy cho người khác XEM (không điều khiển) ─────────────
+def _base_url(req: Request) -> str:
     base = str(req.base_url).rstrip("/")
     if req.headers.get("x-forwarded-proto") == "https":
         base = base.replace("http://", "https://", 1)
-    return {"success": True, "code": code, "expires_in": int(LINK_TTL), "url": f"{base}/?link={code}"}
+    return base
 
 
-@app.post("/api/link/use")
-async def link_use(req: Request):
+def _share_info(req: Request, tok: str | None) -> dict:
+    return {"success": True, "enabled": bool(tok), "url": f"{_base_url(req)}/xem/{tok}" if tok else None}
+
+
+@app.get("/api/share")
+async def share_status(req: Request, dev: Device = Depends(require_owner)):
+    return _share_info(req, await asyncio.to_thread(_share_token, dev))
+
+
+@app.post("/api/share")
+async def share_set(req: Request, dev: Device = Depends(require_owner)):
+    """
+    {"enable": true}  → bật chia sẻ (đã bật thì giữ link cũ)    {"enable": true, "new": true} → đổi link
+    {"enable": false} → tắt chia sẻ. Đổi / tắt: người đang xem bằng link cũ bị đăng xuất ở lần tải tiếp theo.
+    """
+    if not dev.account:
+        return JSONResponse({"success": False, "error": "Tạo tài khoản cho máy này trước rồi mới chia sẻ được."},
+                            status_code=400)
+    data = await _json(req)
     try:
-        data = await req.json()
-    except Exception:
-        data = {}
-    dev, err = _use_link(str(data.get("code", "")), _client_ip(req))
-    if dev is None:
-        await asyncio.sleep(0.4)
-        return JSONResponse({"success": False, "error": err}, status_code=401)
-    cid = new_client_id()                       # máy được liên kết chỉ XEM; bấm "Dùng camera máy này" để giữ cam
-    resp = JSONResponse({"success": True, "client_id": cid, "device": {"id": dev.id}})
-    set_session_cookie(resp, req, dev, cid)
-    print(f"[Link] 🔗 Liên kết thêm một trình duyệt vào máy {dev.id}")
-    return resp
-
-
-@app.post("/api/device/setup")
-async def device_setup(req: Request, dev: Device = Depends(require_device)):
-    """Đặt PIN (và tuỳ chọn đổi tên) để đăng nhập lại được khi trình duyệt bị xoá cookie."""
-    try:
-        data = await req.json()
-    except Exception:
-        data = {}
-    if dev.account:
-        return JSONResponse({"success": False, "error": "Máy này đã gắn tài khoản — đổi mật khẩu trong mục Tài khoản."},
-                            status_code=409)
-    pin = str(data.get("pin", ""))
-    if not 4 <= len(pin) <= 32:
-        return JSONResponse({"success": False, "error": "PIN cần từ 4 đến 32 ký tự."}, status_code=400)
-    new_name = norm_id(data.get("name") or "") if (data.get("name") or "").strip() else dev.id
+        if not data.get("enable", True):
+            await asyncio.to_thread(accounts.share_off, dev.id)
+            tok = None
+        else:
+            tok = await asyncio.to_thread(_share_token, dev)
+            if not tok or data.get("new"):
+                tok = await asyncio.to_thread(accounts.share_new, dev.id)
+    except Exception as e:
+        print(f"[Share] ⚠️ Lỗi lưu link xem: {type(e).__name__}")
+        return _db_down()
     with lock:
-        if new_name != dev.id:
-            if new_name in devices:
-                return JSONResponse({"success": False, "error": f"Tên \"{new_name}\" đã có máy khác dùng."},
-                                    status_code=409)
-            del devices[dev.id]
-            dev.id = new_name
-            devices[new_name] = dev
-        dev.pin_hash = pin_hash(dev.id, pin)
-        dev.auto = False
-    cid = req.state.client_id
-    resp = JSONResponse({"success": True, "device": {"id": dev.id},
-                         "note": "Các trình duyệt khác đang mở máy này cần liên kết/đăng nhập lại."})
-    set_session_cookie(resp, req, dev, cid)
+        dev.share_token, dev.share_loaded = tok, True
+    print(f"[Share] {'🔗 Bật' if tok else '⛔ Tắt'} link xem máy {dev.id}")
+    return _share_info(req, tok)
+
+
+@app.get("/xem/{token}")
+async def share_open(req: Request, token: str):
+    """Mở link xem → phiên CHỈ XEM của máy đó, vào thẳng trang chính. Link sai / đã tắt → trang đăng nhập."""
+    ip = _client_ip(req)
+    with lock:
+        if len(_recent(_fails_ip, ip)) >= MAX_FAIL_PER_IP:
+            return RedirectResponse("/login?err=share", status_code=303)
+    try:
+        did = await asyncio.to_thread(accounts.share_find, token)
+    except Exception:
+        did = None
+    if not did:
+        with lock:
+            _recent(_fails_ip, ip).append(time.time())
+        return RedirectResponse("/login?err=share", status_code=303)
+    dev = get_device(did)
+    with lock:
+        dev.share_token, dev.share_loaded = token, True
+    mine, cid = session_from_request(req)
+    if mine is dev and not is_viewer_cid(cid):
+        return RedirectResponse("/", status_code=303)      # chủ máy tự mở link của mình → giữ quyền chủ
+    resp = RedirectResponse("/", status_code=303)
+    set_session_cookie(resp, req, dev, VIEWER_PREFIX + new_client_id()[:16], share_marker(dev.id, token))
+    print(f"[Share] 👁 Một người mở link xem máy {dev.id}")
     return resp
+
+
+# Phiên link xem chỉ được đọc: mọi yêu cầu ghi tới /api/... bị chặn (trừ đăng xuất, đăng nhập/đăng ký
+# tài khoản của chính người xem).
+VIEWER_WRITE_OK = {"/api/logout", "/api/account/login", "/api/register"}
+
+
+@app.middleware("http")
+async def viewer_read_only(request: Request, call_next):
+    if (request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith("/api/")
+            and request.url.path not in VIEWER_WRITE_OK):
+        parts = request.cookies.get(COOKIE, "").split("|")
+        if len(parts) == 5 and is_viewer_cid(parts[1]):
+            return JSONResponse({"success": False, "viewer": True,
+                                 "error": "Link chia sẻ chỉ để xem, không điều khiển được máy."}, status_code=403)
+    return await call_next(request)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-#  TRÌNH DUYỆT — TỰ NHẬN MÁY
+#  TRANG CHÍNH
 # ═════════════════════════════════════════════════════════════════════════════
 @app.get("/", response_class=HTMLResponse)
-def dashboard(req: Request, link: str = ""):
+def dashboard(req: Request):
     """
     Phải đăng nhập (bảo vệ số liệu):
-      • Cookie của máy có tài khoản hoặc PIN → vào thẳng trang chính.
-      • Cookie của máy tự nhận cũ (chưa có gì bảo vệ) → /login?claim=1: đăng ký để giữ nguyên máy đó.
-      • ?link=123456 (quét QR từ máy đã đăng nhập) → vào máy đã tạo mã, rồi bỏ mã khỏi địa chỉ.
+      • Cookie của tài khoản → vào thẳng trang chính.   • Cookie của link xem → trang chính, chế độ chỉ xem.
+      • Cookie của máy tự nhận cũ (chưa có tài khoản) → /login?claim=1: đăng ký để giữ nguyên máy đó.
       • Chưa có gì → /login.
     """
-    ip = _client_ip(req)
-    if link:
-        dev, err = _use_link(link, ip)
-        if dev is None:
-            return RedirectResponse("/login?err=link", status_code=303)
-        resp = RedirectResponse("/", status_code=303)
-        set_session_cookie(resp, req, dev, new_client_id())
-        return resp
-    dev = device_from_session(req)
+    dev, cid = session_from_request(req)
     if dev is None:
         return RedirectResponse("/login", status_code=303)
-    if not dev.secured:
+    if not dev.secured and not is_viewer_cid(cid):
         return RedirectResponse("/login?claim=1", status_code=303)
     return HTMLResponse(DASHBOARD_HTML, headers={"Cache-Control": "no-store"})
 
@@ -1318,7 +1262,7 @@ def health():
 def me(req: Request, dev: Device = Depends(require_device)):
     cid = req.state.client_id
     return {"id": dev.id, "client_id": cid, "camera_owner": dev.cam_owner == cid, "online": dev.online(),
-            "auto": dev.auto, "has_pin": dev.has_pin, "account": dev.account}
+            "auto": dev.auto, "account": dev.account, "viewer": req.state.viewer}
 
 
 # ── CAMERA CỦA TRÌNH DUYỆT ───────────────────────────────────────────────────

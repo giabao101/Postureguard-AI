@@ -23,8 +23,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import cloud_server as cs  # noqa: E402
 from test_pose_algorithms import good_person  # noqa: E402
+from tests_helpers_account import login  # noqa: E402
 
-DID, PIN = "pcmini-test", "135790"
+DID = "pcmini-test"
 JPEG = b"\xff\xd8" + b"P" * 300
 
 
@@ -33,7 +34,7 @@ def edge_headers():
 
 
 def push(client, camera_host=True, **stats):
-    info = {"hostname": "PC-MINI", "lan_ip": "192.168.1.50", "pin_hash": cs.pin_hash(DID, PIN)}
+    info = {"hostname": "PC-MINI", "lan_ip": "192.168.1.50"}
     if camera_host is not None:
         info["camera_host"] = camera_host
     return client.post("/api/edge/state", json={"stats": {"total_alerts": 0, **stats}, "device": info},
@@ -50,7 +51,7 @@ class TestPcMiniGiuWebcam(unittest.TestCase):
 
     def login(self):
         c = TestClient(cs.app)
-        r = c.post("/api/login", json={"machine": DID, "pin": PIN})
+        r = login(c, DID)
         self.assertEqual(r.status_code, 200, r.text)
         return c
 
@@ -118,14 +119,14 @@ class TestCanhBaoPcMiniDenDienThoai(unittest.TestCase):
         self.edge = TestClient(cs.app)
 
     def send(self, alerts):
-        info = {"hostname": "PC-MINI", "pin_hash": cs.pin_hash(DID, PIN), "camera_host": True}
+        info = {"hostname": "PC-MINI", "camera_host": True}
         return self.edge.post("/api/edge/state", headers=edge_headers(),
                               json={"stats": {"total_alerts": 1}, "alerts": alerts, "device": info})
 
     def test_canh_bao_15s_den_dien_thoai_kem_cau_doc(self):
         self.send([])
         phone = TestClient(cs.app)
-        phone.post("/api/login", json={"machine": DID, "pin": PIN})
+        login(phone, DID)
         seq0 = phone.get("/api/stats").json()["alert"]
         with mock.patch.object(cs.posture_memory, "log_posture_errors") as log:
             self.send([{"kind": "warning", "types": ["TRUNK_LEAN"], "reason": "Nghiêng người", "score": 55,
@@ -163,14 +164,14 @@ class TestWebTrenPcMiniDangGuiHinh(unittest.TestCase):
         cs._fails_ip.clear()
         cs._fails_dev.clear()
 
-    def login(self, client, create=False):
-        r = client.post("/api/login", json={"machine": self.NAME, "pin": "2468", "create": create})
+    def login(self, client):
+        r = login(client, self.NAME)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["client_id"]
 
     def test_dien_thoai_dang_nhap_sau_chi_xem(self):
         pc, phone = TestClient(cs.app), TestClient(cs.app)
-        pc_id = self.login(pc, create=True)
+        pc_id = self.login(pc)
         pc.post("/api/camera/on")
         body = {"kp": good_person().tolist(), "w": 640, "h": 480}
         self.assertEqual(pc.post("/api/browser/pose", json=body).status_code, 200)   # PC Mini đang gửi hình
@@ -185,7 +186,7 @@ class TestWebTrenPcMiniDangGuiHinh(unittest.TestCase):
 
     def test_may_giu_camera_da_tat_thi_may_moi_nhan(self):
         pc, phone = TestClient(cs.app), TestClient(cs.app)
-        self.login(pc, create=True)
+        self.login(pc)
         cs.devices[self.NAME].last_pose_post = time.time() - cs.OWNER_LIVE_SEC - 1   # web trên PC Mini đã đóng
         self.login(phone)
         self.assertTrue(phone.get("/api/me").json()["camera_owner"])

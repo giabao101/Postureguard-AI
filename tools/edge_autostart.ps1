@@ -36,7 +36,7 @@ if ($Remove) {
 }
 
 if (-not (Test-Path (Join-Path $Root ".env"))) {
-    Write-Host "Thiếu file .env (CLOUD_URL, DEVICE_TOKEN, DEVICE_ID, DEVICE_PIN). Tạo .env trước rồi chạy lại." -ForegroundColor Yellow
+    Write-Host "Thiếu file .env (CLOUD_URL, DEVICE_TOKEN, DEVICE_ID). Tạo .env trước rồi chạy lại." -ForegroundColor Yellow
     exit 1
 }
 

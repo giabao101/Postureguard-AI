@@ -1,7 +1,8 @@
 """
 Kiểm thử TÀI KHOẢN + máy: phải đăng nhập mới vào trang chính, đăng ký tạo máy "may-xxxx" (mã cho ESP32),
 mật khẩu lưu dạng băm, đổi mật khẩu thì phiên cũ hết hạn, máy tự nhận cũ đăng ký giữ nguyên mã máy,
-khôi phục sau khi Render khởi động lại, mã liên kết 6 số / QR, PIN dự phòng cho máy cũ, ứng dụng cài đặt (PWA).
+khôi phục sau khi Render khởi động lại, LINK XEM (chia sẻ chỉ xem, dùng tới khi tắt), đã bỏ PIN + mã liên kết,
+ứng dụng cài đặt (PWA).
 """
 
 import os
@@ -38,7 +39,6 @@ class Base(unittest.TestCase):
             for did in [d for d, dev in cs.devices.items()
                         if dev.auto or dev.account or re.fullmatch(r"may-[a-z2-9]{4}", d) or d.startswith("bo-")]:
                 del cs.devices[did]
-            cs._links.clear()
             cs._auto_by_ip.clear()
         cs._fails_ip.clear()
         cs._fails_dev.clear()
@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         return c, c.get("/api/me").json()
 
     def legacy_auto(self):
-        """Trình duyệt còn cookie của 'máy tự nhận' kiểu cũ (chưa có tài khoản, chưa có PIN)."""
+        """Trình duyệt còn cookie của 'máy tự nhận' kiểu cũ (chưa có tài khoản)."""
         dev = cs.new_auto_device()
         cid = cs.new_client_id()
         dev.cam_owner = cid
@@ -198,13 +198,13 @@ class TestKhoiDongLai(Base):
         self.assertEqual(c.get("/api/me").status_code, 401)
         self.assertEqual(c.get("/", follow_redirects=False).headers["location"], "/login")
 
-    def test_may_co_pin_van_khoi_phuc_sau_khi_khoi_dong_lai(self):
-        c, _ = self.legacy_auto()
-        c.post("/api/device/setup", json={"name": "bo-pin-rs", "pin": "2468"})
-        with cs.lock:
-            del cs.devices["bo-pin-rs"]
-        self.assertEqual(c.get("/api/me").json()["id"], "bo-pin-rs")
-        self.assertTrue(c.get("/api/me").json()["has_pin"])
+    def test_phien_pin_cu_phai_dang_nhap_lai(self):
+        """Cookie PIN của bản cũ (dấu = băm PIN) không còn mở được máy — kể cả máy vừa được ESP32 tạo lại."""
+        did, cid, exp, ph = "bo-pin-cu", "c" * 20, int(time.time()) + 999, "ab" * 32
+        c = TestClient(cs.app)
+        c.cookies.set(cs.COOKIE, f"{did}|{cid}|{exp}|{ph}|{cs._sign(did, cid, exp, ph)}")
+        self.assertEqual(c.get("/api/me").status_code, 401)
+        self.assertEqual(c.get("/", follow_redirects=False).headers["location"], "/login")
 
     def test_esp32_gui_truoc_khi_trinh_duyet_quay_lai(self):
         """Render khởi động lại → ESP32 (4 s/tin) luôn gửi trước trình duyệt → máy được tạo 'trống quyền'.
@@ -220,16 +220,14 @@ class TestKhoiDongLai(Base):
         self.assertEqual(c.get("/api/me").json()["id"], me["id"], "giữ mã máy cũ dù ESP32 gửi trước")
         self.assertEqual(c.get("/api/stats").json()["sensor"]["status"], "CHUAN", "thấy luôn số liệu ESP32")
 
-    def test_khong_chiem_may_cua_tai_khoan_bang_pin(self):
+    def test_da_bo_pin_va_ma_lien_ket(self):
         c, me = self.open_new()
-        with cs.lock:
-            del cs.devices[me["id"]]
-        TestClient(cs.app).post("/api/sensor", headers={"X-Device-Token": cs.DEVICE_TOKEN, "X-Device-Id": me["id"]},
-                                json={"status": "CHUAN", "score": 100})
-        r = TestClient(cs.app).post("/api/login", json={"machine": me["id"], "pin": "1234", "create": True})
-        self.assertEqual(r.status_code, 401)
-        self.assertIn("thuộc một tài khoản", r.json()["error"])
-        self.assertEqual(c.get("/api/me").status_code, 200, "chủ máy vẫn vào được")
+        for path, body in (("/api/login", {"machine": me["id"], "pin": "1234", "create": True}),
+                           ("/api/link/create", {}), ("/api/link/use", {"code": "123456"}),
+                           ("/api/device/setup", {"pin": "2468"})):
+            self.assertEqual(TestClient(cs.app).post(path, json=body).status_code, 404, path)
+            self.assertEqual(c.post(path, json=body).status_code, 404, path)
+        self.assertEqual(c.get("/?link=123456", follow_redirects=False).status_code, 200, "?link= cũ bị bỏ qua")
 
     def test_may_chi_co_esp32_khong_bi_chiem_bang_cookie_gia(self):
         esp = TestClient(cs.app)
@@ -265,93 +263,151 @@ class TestMayCu(Base):
         fresh.post("/api/account/login", json={"username": name, "password": PW})
         self.assertEqual(fresh.get("/api/me").json()["id"], did)
 
-    def test_may_tu_nhan_khong_dang_nhap_bang_pin(self):
-        _, did = self.legacy_auto()
-        r = TestClient(cs.app).post("/api/login", json={"machine": did, "pin": "1234", "create": True})
-        self.assertEqual(r.status_code, 401)
-        self.assertIn("chưa đặt PIN", r.json()["error"])
-
     def test_don_may_khong_hoat_dong(self):
         _, did = self.legacy_auto()
         cs._purge_idle_auto(now=time.time() + cs.AUTO_IDLE_PURGE + 10)
         self.assertNotIn(did, cs.devices)
 
-    def test_dat_pin_roi_dang_nhap_lai(self):
-        c, did = self.legacy_auto()
-        r = c.post("/api/device/setup", json={"name": "bo-laptop-vy", "pin": "2468"})
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["device"]["id"], "bo-laptop-vy")
-        self.assertEqual(c.get("/api/me").json()["id"], "bo-laptop-vy", "cookie được cấp lại theo tên mới")
-        self.assertNotIn(did, cs.devices)
-        self.assertEqual(c.get("/", follow_redirects=False).status_code, 200, "máy có PIN được vào trang chính")
-        fresh = TestClient(cs.app)
-        self.assertEqual(fresh.post("/api/login", json={"machine": "bo-laptop-vy", "pin": "2468"}).status_code, 200)
-
-    def test_trung_ten(self):
-        c1, _ = self.legacy_auto()
-        c1.post("/api/device/setup", json={"name": "bo-trung", "pin": "1111"})
-        c2, _ = self.legacy_auto()
-        self.assertEqual(c2.post("/api/device/setup", json={"name": "bo-trung", "pin": "2222"}).status_code, 409)
-
-    def test_pin_qua_ngan(self):
+    def test_may_chua_co_tai_khoan_khong_chia_se_duoc(self):
         c, _ = self.legacy_auto()
-        self.assertEqual(c.post("/api/device/setup", json={"pin": "12"}).status_code, 400)
-
-    def test_may_co_tai_khoan_khong_dat_pin(self):
-        c, _ = self.open_new()
-        self.assertEqual(c.post("/api/device/setup", json={"pin": "9999"}).status_code, 409)
+        r = c.post("/api/share", json={"enable": True})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("tài khoản", r.json()["error"])
 
 
-class TestLienKet(Base):
-    def test_ma_6_so(self):
-        laptop, me = self.open_new()
-        d = laptop.post("/api/link/create").json()
-        self.assertRegex(d["code"], r"^\d{6}$")
-        self.assertTrue(d["url"].endswith(f"/?link={d['code']}"))
-        phone = TestClient(cs.app)
-        r = phone.post("/api/link/use", json={"code": d["code"][:3] + " " + d["code"][3:]})
+class TestLinkXem(Base):
+    def share(self, owner, **body):
+        r = owner.post("/api/share", json={"enable": True, **body})
         self.assertEqual(r.status_code, 200, r.text)
-        pme = phone.get("/api/me").json()
-        self.assertEqual(pme["id"], me["id"])
-        self.assertFalse(pme["camera_owner"], "điện thoại liên kết chỉ xem, laptop vẫn giữ camera")
-        self.assertEqual(phone.get("/", follow_redirects=False).status_code, 200)
-        self.assertEqual(TestClient(cs.app).post("/api/link/use", json={"code": d["code"]}).status_code, 401,
-                         "mã chỉ dùng một lần")
+        return r.json()["url"]
 
-    def test_quet_qr(self):
-        laptop, me = self.open_new()
-        d = laptop.post("/api/link/create").json()
-        phone = TestClient(cs.app)
-        r = phone.get(f"/?link={d['code']}", follow_redirects=False)
-        self.assertEqual(r.status_code, 303)
-        self.assertEqual(r.headers["location"], "/")
-        self.assertEqual(phone.get("/api/me").json()["id"], me["id"])
+    def open_link(self, url):
+        viewer = TestClient(cs.app)
+        r = viewer.get(url.split("testserver", 1)[-1], follow_redirects=False)
+        return viewer, r
 
-    def test_ma_het_han_va_sai(self):
-        laptop, _ = self.open_new()
-        d = laptop.post("/api/link/create").json()
+    def test_tao_link_va_xem(self):
+        owner, me = self.open_new()
+        self.assertFalse(owner.get("/api/share").json()["enabled"])
+        url = self.share(owner)
+        self.assertRegex(url, r"/xem/[A-Za-z0-9_-]{20,}$")
+        viewer, r = self.open_link(url)
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/"))
+        vme = viewer.get("/api/me").json()
+        self.assertEqual(vme["id"], me["id"])
+        self.assertTrue(vme["viewer"])
+        self.assertFalse(vme["camera_owner"])
+        self.assertTrue(vme["client_id"].startswith("xem-"))
+        self.assertEqual(viewer.get("/", follow_redirects=False).status_code, 200, "người xem vào thẳng trang chính")
+        self.assertEqual(viewer.get("/api/stats").status_code, 200)
+        self.assertTrue(owner.get("/api/me").json()["camera_owner"], "chủ máy vẫn giữ camera")
+        self.assertFalse(owner.get("/api/me").json()["viewer"])
+
+    def test_link_co_dinh(self):
+        owner, _ = self.open_new()
+        url = self.share(owner)
+        self.assertEqual(self.share(owner), url, "bấm lại vẫn là link cũ")
+        self.assertEqual(owner.get("/api/share").json()["url"], url)
+        for _ in range(3):                                   # nhiều người mở, link không bị dùng hết
+            viewer, r = self.open_link(url)
+            self.assertEqual(viewer.get("/api/me").status_code, 200)
+
+    def test_nguoi_xem_khong_dieu_khien_duoc(self):
+        owner, _ = self.open_new()
+        viewer, _ = self.open_link(self.share(owner))
+        for path, body in (("/api/camera/on", {}), ("/api/camera/off", {}), ("/api/camera/claim", {}),
+                           ("/api/mode", {"mode": "hardware"}), ("/api/settings", {"too_close_ratio": 0.9}),
+                           ("/api/timer/start", {"minutes": 5}), ("/api/calibrate", {}), ("/api/chat", {"message": "hi"}),
+                           ("/api/browser/pose", {"kp": [], "w": 640, "h": 480}), ("/api/voice/toggle", {}),
+                           ("/api/share", {"enable": False}), ("/api/account/password", {"old": PW, "new": PW + "x"})):
+            r = viewer.post(path, json=body)
+            self.assertEqual(r.status_code, 403, path)
+            self.assertTrue(r.json()["viewer"], path)
+        self.assertEqual(viewer.get("/api/share").status_code, 403, "người xem không thấy / đổi được link")
+        self.assertTrue(owner.get("/api/share").json()["enabled"], "link vẫn bật")
+        self.assertEqual(viewer.post("/api/logout").status_code, 200, "thoát chế độ xem được")
+        self.assertEqual(viewer.get("/api/me").status_code, 401)
+
+    def test_tat_chia_se(self):
+        owner, _ = self.open_new()
+        url = self.share(owner)
+        viewer, _ = self.open_link(url)
+        r = owner.post("/api/share", json={"enable": False})
+        self.assertFalse(r.json()["enabled"])
+        self.assertEqual(viewer.get("/api/me").status_code, 401, "người đang xem bị đăng xuất")
+        self.assertEqual(viewer.get("/", follow_redirects=False).headers["location"], "/login")
+        _, r = self.open_link(url)
+        self.assertEqual(r.headers["location"], "/login?err=share")
+
+    def test_doi_link(self):
+        owner, me = self.open_new()
+        old = self.share(owner)
+        viewer, _ = self.open_link(old)
+        new = self.share(owner, new=True)
+        self.assertNotEqual(new, old)
+        self.assertEqual(viewer.get("/api/me").status_code, 401, "link cũ hết hiệu lực")
+        self.assertEqual(self.open_link(old)[1].headers["location"], "/login?err=share")
+        v2, r = self.open_link(new)
+        self.assertEqual(v2.get("/api/me").json()["id"], me["id"])
+
+    def test_render_khoi_dong_lai(self):
+        owner, me = self.open_new()
+        viewer, _ = self.open_link(self.share(owner))
         with cs.lock:
-            cs._links[d["code"]] = (cs._links[d["code"]][0], time.time() - 1)
-        self.assertEqual(TestClient(cs.app).post("/api/link/use", json={"code": d["code"]}).status_code, 401)
-        r = TestClient(cs.app).get("/?link=000000", follow_redirects=False)
-        self.assertIn("err=link", r.headers["location"])
+            del cs.devices[me["id"]]
+        vme = viewer.get("/api/me").json()                 # người xem tới trước chủ máy
+        self.assertEqual(vme["id"], me["id"])
+        self.assertTrue(vme["viewer"])
+        self.assertIsNone(cs.devices[me["id"]].cam_owner, "người xem không bao giờ giữ camera")
+        self.assertEqual(owner.get("/api/me").json()["id"], me["id"], "chủ máy khôi phục bình thường")
+        owner.post("/api/share", json={"enable": False})
+        with cs.lock:
+            del cs.devices[me["id"]]
+        self.assertEqual(viewer.get("/api/me").status_code, 401, "tắt link rồi khởi động lại cũng không vào được")
 
-    def test_chong_do_ma(self):
+    def test_chu_may_mo_link_cua_minh_van_la_chu(self):
+        owner, _ = self.open_new()
+        url = self.share(owner)
+        owner.get(url.split("testserver", 1)[-1], follow_redirects=False)
+        me = owner.get("/api/me").json()
+        self.assertFalse(me["viewer"])
+        self.assertTrue(me["camera_owner"])
+
+    def test_link_sai_va_chong_do(self):
+        owner, _ = self.open_new()
+        url = self.share(owner)
         c = TestClient(cs.app)
         for i in range(cs.MAX_FAIL_PER_IP):
-            c.post("/api/link/use", json={"code": f"{i:06d}"})
-        laptop, _ = self.open_new()
-        d = laptop.post("/api/link/create").json()
-        r = c.post("/api/link/use", json={"code": d["code"]})
-        self.assertEqual(r.status_code, 401)
-        self.assertIn("quá nhiều", r.json()["error"])
+            r = c.get(f"/xem/{'a' * 21}{i}", follow_redirects=False)
+            self.assertEqual(r.headers["location"], "/login?err=share")
+        r = c.get(url.split("testserver", 1)[-1], follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/login?err=share", "dò quá nhiều → link đúng cũng tạm khoá")
 
-    def test_moi_may_mot_ma(self):
-        laptop, _ = self.open_new()
-        a = laptop.post("/api/link/create").json()["code"]
-        b = laptop.post("/api/link/create").json()["code"]
-        self.assertNotIn(a, cs._links)
-        self.assertIn(b, cs._links)
+    def test_phien_xem_khong_gia_mao_bang_dau_khac(self):
+        owner, me = self.open_new()
+        self.share(owner)
+        did, cid, exp = me["id"], "xem-" + "q" * 16, int(time.time()) + 999
+        for ph in (cs.auto_marker(did), cs.devices[did].effective_pin_hash, "0" * 64):   # dấu máy tự nhận / chủ máy / bừa
+            c = TestClient(cs.app)
+            c.cookies.set(cs.COOKIE, f"{did}|{cid}|{exp}|{ph}|{cs._sign(did, cid, exp, ph)}")
+            self.assertEqual(c.get("/api/me").status_code, 401)
+
+    def test_nguoi_xem_dang_ky_tai_khoan_rieng(self):
+        owner, me = self.open_new()
+        viewer, _ = self.open_link(self.share(owner))
+        r = viewer.post("/api/register", json={"username": uname(), "password": PW})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotEqual(r.json()["device"]["id"], me["id"], "không chiếm máy đang xem")
+        self.assertFalse(viewer.get("/api/me").json()["viewer"])
+        self.assertEqual(cs.devices[me["id"]].account, owner.get("/api/me").json()["account"])
+
+    def test_client_id_xem_khong_tu_dat_duoc(self):
+        name = uname()
+        self.open_new(name)
+        c = TestClient(cs.app)
+        r = c.post("/api/account/login", json={"username": name, "password": PW, "client_id": "xem-abcdefghij"})
+        self.assertFalse(r.json()["client_id"].startswith("xem-"))
+        self.assertFalse(c.get("/api/me").json()["viewer"])
 
 
 class TestUngDung(unittest.TestCase):
@@ -383,10 +439,12 @@ class TestUngDung(unittest.TestCase):
     def test_giao_dien(self):
         import dashboard_html as d
         for key in ('rel="manifest"', "viewport-fit=cover", "safe-area-inset-bottom", "pgInstall", "changePassword",
-                    "tab-ind", "touchmove", "acctMake", "PGTts", "PGApp.saveFile", "openDevicePanel", "createLinkCode", "qrcode-generator/1.4.4"):
+                    "tab-ind", "touchmove", "acctMake", "PGTts", "PGApp.saveFile", "openDevicePanel", "setShare", "qrcode-generator/1.4.4", "pg-viewer", "viewBanner"):
             self.assertIn(key, d.DASHBOARD_HTML, key)
-        for key in ("/api/register", "/api/account/login", "/api/link/use", 'rel="manifest"', "new-password"):
+        for key in ("/api/register", "/api/account/login", 'rel="manifest"', "new-password", "err')==='share'"):
             self.assertIn(key, d.LOGIN_HTML, key)
+        for gone in ("/api/login'", "/api/link/", "/api/device/setup", "createLinkCode", "saveDevicePin", "dpPinSec", "PIN"):
+            self.assertNotIn(gone, d.LOGIN_HTML + d.DASHBOARD_HTML, gone)
 
 
 if __name__ == "__main__":

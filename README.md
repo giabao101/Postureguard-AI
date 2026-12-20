@@ -14,7 +14,7 @@ Chạy 24/7 trên Render: https://postureguard-fnyi.onrender.com
 esp32_ai/
 │
 ├── ☁️  SERVER CHẠY TRÊN RENDER ──────────────────────────────────────────────
-│   ├── cloud_server.py          Server chính: đăng ký/đăng nhập tài khoản, PIN dự phòng, mã liên kết/QR,
+│   ├── cloud_server.py          Server chính: đăng ký/đăng nhập tài khoản, link xem (chia sẻ chỉ xem),
 │   │                            máy giữ camera, chia sẻ video cho người xem, nhận dữ liệu ESP32,
 │   │                            hẹn giờ, nhắc nhở. Lệnh chạy: uvicorn cloud_server:app
 │   ├── hardware_mode.py         Chế độ 1 (phần cứng): đếm thời gian ngồi sai từ cảm biến, không dùng camera
@@ -83,7 +83,7 @@ esp32_ai/
 │   ├── test_pose_algorithms.py  Tư thế: gù, nghiêng, lệch vai, ngồi xa, camera nghiêng...
 │   ├── test_camera_fsm.py       Bật/tắt camera, cảnh báo, hẹn giờ
 │   ├── test_browser_camera.py   Camera trình duyệt, giữ camera, chia sẻ video
-│   ├── test_auto_device.py      Tài khoản, đổi mật khẩu, máy cũ, mã liên kết/QR, PIN, PWA
+│   ├── test_auto_device.py      Tài khoản, đổi mật khẩu, máy cũ, link xem (chỉ xem), PWA
 │   ├── test_cloud_api.py        API Render, ESP32, tách biệt giữa các máy
 │   ├── test_math_speech.py      87 công thức Toán/Lý/Hoá → lời đọc
 │   ├── test_wake_word.py        Từ khoá đánh thức, chống kích hoạt nhầm

@@ -26,6 +26,7 @@ import hardware_mode as hm  # noqa: E402
 import report_excel  # noqa: E402
 import sessions  # noqa: E402
 import test_tutor_observer as _tto  # noqa: E402
+from tests_helpers_account import login  # noqa: E402
 
 from dashboard_html import DASHBOARD_HTML as HTML  # noqa: E402
 
@@ -134,7 +135,7 @@ class TestHaiCheDoTrenServer(_TempDB):
         cs._fails_ip.clear()
         cs._fails_dev.clear()
         self.c = TestClient(cs.app)
-        self.c.post("/api/login", json={"machine": "mode-test", "pin": "2468", "create": True})
+        login(self.c, "mode-test")
         self.dev = cs.devices["mode-test"]
 
     def mode(self, m):

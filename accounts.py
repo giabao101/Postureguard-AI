@@ -5,6 +5,7 @@ accounts.py — Tài khoản người dùng (đăng ký / đăng nhập) cho b�
     Dữ liệu cũ (phiên học, báo cáo) vẫn lưu theo mã máy nên không phải chuyển đổi gì.
   • Mật khẩu chỉ lưu dạng băm PBKDF2-HMAC-SHA256 + muối ngẫu nhiên 16 byte; số vòng lưu theo từng
     dòng để sau này tăng được mà không bắt mọi người đặt lại mật khẩu.
+  • Link xem (device_shares): chủ máy chia sẻ cho người khác XEM, dùng tới khi tắt / đổi link.
   • Bảng nằm cùng CSDL với phần còn lại (Neon Postgres nếu có DATABASE_URL, không thì SQLite)
     → Render khởi động lại không mất tài khoản.
 """
@@ -15,6 +16,7 @@ import hashlib
 import hmac
 import os
 import re
+import secrets
 import time
 
 import storage
@@ -124,3 +126,55 @@ def set_password(username: str, new_password: str) -> tuple[dict | None, str | N
     storage.execute("UPDATE accounts SET pw_hash = ?, salt = ?, rounds = ? WHERE username = ?",
                     (_hash(new_password, salt, rounds), salt.hex(), rounds, norm_username(username)))
     return get(username), None
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  LINK XEM (chia sẻ máy cho người khác XEM, không điều khiển)
+# ═════════════════════════════════════════════════════════════════════════════
+# Mỗi máy tối đa một link còn hiệu lực. Link không hết hạn theo giờ: chủ máy bấm "Tắt chia sẻ" (xoá) hoặc
+# "Đổi link" (mã mới) thì mọi người đang xem bằng link cũ bị đăng xuất ở lần tải tiếp theo.
+SHARE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,40}$")
+_shares_ready: set = set()
+
+
+def _ensure_shares():
+    key = storage.database_url() or storage.sqlite_path()
+    if key in _shares_ready:
+        return
+    storage.ddl(
+        "CREATE TABLE IF NOT EXISTS device_shares(device_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created REAL NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS device_shares(device_id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, "
+        "created DOUBLE PRECISION NOT NULL)")
+    _shares_ready.add(key)
+
+
+def share_get(device_id: str) -> str | None:
+    """Mã link xem hiện tại của máy (None = đang tắt chia sẻ)."""
+    _ensure_shares()
+    rows = storage.query("SELECT token FROM device_shares WHERE device_id = ?", (device_id,))
+    return rows[0]["token"] if rows else None
+
+
+def share_find(token: str) -> str | None:
+    """Mã máy của một link xem (None = link sai hoặc đã tắt)."""
+    if not SHARE_TOKEN_RE.fullmatch(token or ""):
+        return None
+    _ensure_shares()
+    rows = storage.query("SELECT device_id FROM device_shares WHERE token = ?", (token,))
+    return rows[0]["device_id"] if rows else None
+
+
+def share_new(device_id: str) -> str:
+    """Tạo (hoặc đổi) link xem của máy → mã mới 22 ký tự ngẫu nhiên (128 bit, không đoán được)."""
+    _ensure_shares()
+    token = secrets.token_urlsafe(16)
+    storage.execute(
+        "INSERT INTO device_shares(device_id, token, created) VALUES (?, ?, ?) "
+        "ON CONFLICT (device_id) DO UPDATE SET token = excluded.token, created = excluded.created",
+        (device_id, token, time.time()))
+    return token
+
+
+def share_off(device_id: str) -> None:
+    _ensure_shares()
+    storage.execute("DELETE FROM device_shares WHERE device_id = ?", (device_id,))

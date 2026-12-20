@@ -175,7 +175,7 @@ class TestCloudServerMqtt(unittest.TestCase):
         out = r.route("postureguard/Mqtt-Hoa/sensor", msg(token=os.environ["DEVICE_TOKEN"], score=45,
                                                          status="NGOI_XA"))
         self.assertEqual(out[0][1], "auto")
-        self.assertEqual(cs.find_device("mqtt-hoa").sensor["status"], "NGOI_XA")
+        self.assertEqual(cs.devices["mqtt-hoa"].sensor["status"], "NGOI_XA")
 
 
 class TestFirmwareKhopServer(unittest.TestCase):
