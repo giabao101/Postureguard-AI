@@ -309,7 +309,7 @@ python -m pip install -r requirements_edge.txt
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Trang mở rất chậm lần đầu | Render gói Free đang "ngủ", đợi ~50 giây. Giữ web thức: chạy `tools\keep_awake.ps1` (gọi web mỗi 5 phút, khi máy tính bật) hoặc UptimeRobot trỏ vào `/api/health` |
+| Trang mở rất chậm lần đầu | Render gói Free đang "ngủ", đợi ~50 giây. Web tự giữ thức: `keep_awake.py` gọi `/api/health` mỗi 10 phút ngay trên Render, không cần cài gì (xem `keep_awake` trong `/api/health`: `on` = đang bật, `last_ok` = lần gọi được gần nhất). Đổi số phút: biến `KEEP_AWAKE_MIN` trên Render (tối đa 14, `0` = tắt). Gói Free cho 750 giờ/tháng cho cả workspace, một web chạy 24/7 tốn tối đa 744 giờ → chỉ giữ thức **một** web |
 | Đăng nhập ở điện thoại / máy khác báo sai mật khẩu, tài khoản "mất" sau một lúc | Render chưa có `DATABASE_URL` → tài khoản lưu SQLite trên ổ tạm, mất mỗi lần web ngủ dậy / deploy. Mở `…onrender.com/api/health`: thấy `"storage":"sqlite"` là thiếu. Thêm `DATABASE_URL` (Neon Postgres miễn phí) trong Render → **Environment**, rồi đăng ký lại |
 | Video đen | Mở nắp che webcam / bật phím camera (Fn) / Windows **Settings → Privacy & security → Camera** cho phép trình duyệt |
 | "Bạn chưa cho phép camera" | Bấm biểu tượng ổ khoá cạnh thanh địa chỉ → **Camera: Cho phép** → bật lại |

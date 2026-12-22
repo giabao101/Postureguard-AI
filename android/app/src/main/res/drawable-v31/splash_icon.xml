@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khung 288dp, Android chỉ hiện phần trong hình tròn 192dp → logo 128dp nằm gọn, không bị cắt góc -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash"
+    android:inset="27.7%" />

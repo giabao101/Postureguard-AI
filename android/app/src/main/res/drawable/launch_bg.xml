@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/backgroundColor" />
-    <item>
-        <bitmap android:gravity="center" android:src="@drawable/splash" />
-    </item>
+    <!-- Logo bo tròn góc, cùng cỡ với màn hình mở app của Android 12+ (values-v31) để không bị giật khi chuyển -->
+    <item
+        android:width="128dp"
+        android:height="128dp"
+        android:drawable="@drawable/splash"
+        android:gravity="center" />
 </layer-list>

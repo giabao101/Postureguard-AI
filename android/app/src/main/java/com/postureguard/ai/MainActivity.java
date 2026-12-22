@@ -9,10 +9,12 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -24,11 +26,13 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -62,6 +66,8 @@ public class MainActivity extends Activity {
 
     private static final int REQ_MEDIA = 1;
     private static final int REQ_FILE = 2;
+    private static final int BG = Color.parseColor("#040C18");
+    private static long lastCrashAt;                  // lần gần nhất bộ hiển thị web bị Android tắt
 
     private WebView web;
     private TextView loading;
@@ -82,7 +88,7 @@ public class MainActivity extends Activity {
         host = Uri.parse(startUrl).getHost();
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#040C18"));
+        web.setBackgroundColor(BG);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -156,6 +162,16 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Ẩn màn hình chờ bằng hiệu ứng mờ dần, rồi bỏ ảnh logo ở nền cửa sổ (khỏi vẽ chồng mỗi khung hình). */
+    private void hideLoading() {
+        if (loading.getVisibility() != View.VISIBLE || loading.getAlpha() < 1f) return;
+        loading.animate().alpha(0f).setDuration(220).withEndAction(() -> {
+            loading.setVisibility(View.GONE);
+            loading.setBackground(null);
+            getWindow().setBackgroundDrawable(new ColorDrawable(BG));
+        });
+    }
+
     private boolean isOurs(Uri url) {
         return url != null && "https".equals(url.getScheme()) && TextUtils.equals(url.getHost(), host);
     }
@@ -186,19 +202,43 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
-            loading.setVisibility(View.GONE);
+            hideLoading();
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (!request.isForMainFrame()) return;
-            loading.setVisibility(View.GONE);
+            if (request.isForMainFrame()) showWaiting(view);
+        }
+
+        // Máy chủ đang khởi động lại (vd vừa cập nhật web) → trang chờ thay cho trang lỗi trắng.
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+            int code = response.getStatusCode();
+            if (request.isForMainFrame() && code >= 502 && code <= 504) showWaiting(view);
+        }
+
+        // Máy thiếu RAM: Android tắt bộ hiển thị web. Không xử lý thì cả app văng → mở lại trang.
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            long now = SystemClock.elapsedRealtime();
+            boolean again = lastCrashAt != 0 && now - lastCrashAt < 15_000;
+            lastCrashAt = now;
+            if (again) finish();          // vừa mở lại đã hỏng tiếp → dừng, tránh lặp vô hạn
+            else recreate();
+            return true;
+        }
+
+        /** Trang chờ: cứ 4 giây hỏi máy chủ, kết nối được là tự vào lại. */
+        private void showWaiting(WebView view) {
+            hideLoading();
             String html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                     + "<body style='margin:0;background:#040C18;color:#E4F2FF;font-family:sans-serif;text-align:center;padding:35vh 24px 0'>"
                     + "<h3>" + getString(R.string.offlineTitle) + "</h3><p style='opacity:.7'>" + getString(R.string.offlineHint) + "</p>"
                     + "<a style='display:inline-block;margin-top:14px;padding:13px 30px;border-radius:26px;"
                     + "background:linear-gradient(90deg,#00E5FF,#00FF9C);color:#04121F;font-weight:700;text-decoration:none' href='"
-                    + startUrl + "'>" + getString(R.string.retry) + "</a>";
+                    + startUrl + "'>" + getString(R.string.retry) + "</a>"
+                    + "<script>setInterval(function(){fetch('/api/health',{cache:'no-store'}).then(function(r){"
+                    + "if(r.ok)location.replace('" + startUrl + "')}).catch(function(){})},4000)</script>";
             view.loadDataWithBaseURL(startUrl, html, "text/html", "utf-8", null);
         }
     }

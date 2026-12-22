@@ -6,7 +6,7 @@
     <string name="launchUrl">https://postureguard-rnfj.onrender.com/</string>
     <string name="loading">Đang mở PostureGuard…\nLần đầu có thể mất tới 1 phút.</string>
     <string name="offlineTitle">Không kết nối được máy chủ</string>
-    <string name="offlineHint">Kiểm tra mạng Internet rồi thử lại.</string>
+    <string name="offlineHint">Kiểm tra mạng Internet. Máy chủ có thể đang khởi động, app tự vào lại khi kết nối được.</string>
     <string name="retry">Thử lại</string>
     <string name="downloading">Đang tải %1$s…</string>
     <string name="saved">Đã lưu %1$s vào thư mục Tải xuống</string>

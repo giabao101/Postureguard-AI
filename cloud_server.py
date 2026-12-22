@@ -63,6 +63,7 @@ except ImportError:
 
 import accounts
 import hardware_mode
+import keep_awake
 import learning
 import mqtt_bridge
 import posture_memory
@@ -132,7 +133,35 @@ class HeadAsGetMiddleware:
 
 app = FastAPI(title="PostureGuard Cloud", version="15.1.0")
 app.add_middleware(HeadAsGetMiddleware)
-app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
+
+
+class CachedStaticFiles(StaticFiles):
+    """
+    File có ?v=<mã nội dung> (đổi nội dung là đổi địa chỉ) → trình duyệt giữ 1 năm, mở lại không phải hỏi máy chủ.
+    Biểu tượng, model không có ?v → 1 ngày. File JS không có ?v → luôn hỏi lại (tránh chạy bản cũ).
+    """
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code in (200, 304):
+            if b"v=" in scope.get("query_string", b""):
+                r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                r.headers["Cache-Control"] = "no-cache" if path.endswith(".js") else "public, max-age=86400"
+        return r
+
+
+app.mount("/static", CachedStaticFiles(directory=os.path.join(BASE, "static")), name="static")
+
+
+def _with_js_version(html: str) -> str:
+    """src="/static/js/x.js" → thêm ?v=<8 ký tự băm nội dung>: sau mỗi lần cập nhật, trang mới luôn đi với JS mới."""
+    def add(m):
+        with open(os.path.join(BASE, m.group(1).lstrip("/")), "rb") as f:
+            return f'src="{m.group(1)}?v={hashlib.sha256(f.read()).hexdigest()[:8]}"'
+    return re.sub(r'src="(/static/js/[\w.-]+\.js)"', add, html)
+
+
+DASHBOARD_PAGE = _with_js_version(DASHBOARD_HTML)
 
 with open(os.path.join(BASE, "static", "standby.jpg"), "rb") as f:
     STANDBY_JPEG = f.read()
@@ -648,6 +677,7 @@ def _startup():
         print("⚠️  Chưa đặt DEVICE_TOKEN — ESP32 (và PC Mini nếu dùng) sẽ bị từ chối.")
     global mqtt
     mqtt = mqtt_bridge.start_bridge(DEVICE_TOKEN, _mqtt_sensor)
+    keep_awake.start()
     print("☁️  PostureGuard CLOUD SERVER đã khởi động")
 
 
@@ -1191,7 +1221,7 @@ def dashboard(req: Request):
         return RedirectResponse("/login", status_code=303)
     if not dev.secured and not is_viewer_cid(cid):
         return RedirectResponse("/login?claim=1", status_code=303)
-    return HTMLResponse(DASHBOARD_HTML, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(DASHBOARD_PAGE, headers={"Cache-Control": "no-store"})
 
 
 # ── ỨNG DỤNG CÀI ĐẶT (PWA): manifest + service worker ở gốc trang để phạm vi là cả trang ──
@@ -1255,6 +1285,7 @@ def health():
             "devices_online": online, "mqtt_connected": bool(mqtt and mqtt.connected),
             # sqlite trên Render = ổ tạm, tài khoản + lịch sử mất mỗi lần khởi động lại → cần DATABASE_URL (Neon)
             "storage": accounts.storage.backend_name(),
+            "keep_awake": dict(keep_awake.state),
             "time": datetime.now().isoformat(timespec="seconds")}
 
 

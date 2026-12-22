@@ -42,5 +42,7 @@ services:
         value: qwen/qwen3.8-27b
       - key: STT_LANGUAGE
         value: vi            # luôn nghe tiếng Việt: Whisper ít "ảo giác" nhất (auto = tự nhận Việt/Anh)
+      - key: KEEP_AWAKE_MIN
+        value: "10"          # keep_awake.py: web tự gọi mình mỗi 10 phút để không ngủ (0 = tắt)
       - key: STREAM_FPS
         value: "10"

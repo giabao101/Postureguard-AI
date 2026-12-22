@@ -59,6 +59,7 @@ esp32_ai/
 │   ├── secrets.h.example        Mẫu file bí mật (WiFi, DEVICE_TOKEN, địa chỉ web; broker MQTT nếu dùng)
 │   └── secrets.h                (tự tạo, KHÔNG lên GitHub)
 ├── mqtt_bridge.py               Server nghe broker MQTT → cùng đường với POST /api/sensor
+├── keep_awake.py                Tự giữ web thức trên Render: gọi /api/health mỗi 10 phút
 │
 ├── 📡  esphome/  — ESP32 CHẠY ESPHOME (cách cũ, gửi HTTP) ──────────────────────
 │   ├── postureguard.yaml        Đọc HC-SR04 + 2 IR, bíp buzzer, gửi lên Render qua WiFi; nạp lại

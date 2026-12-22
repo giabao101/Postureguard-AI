@@ -76,13 +76,9 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <title>PostureGuard AI</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<!-- KaTeX tải defer (chỉ cần khi có tin nhắn chat); three.js lazy-load khi khung 3D vào màn hình.
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<!-- Phông chữ tải nền (không chặn trang hiện ra); KaTeX tải khi mở khung chat (_loadMath); three.js khi khung 3D vào màn hình.
      Đã bỏ Vanta (nền sóng), GSAP và VanillaTilt — thay bằng CSS nhẹ. -->
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/mhchem.min.js"></script>
 <script type="module" src="/static/js/browsercam.js"></script>
 <style>
 :root{
@@ -760,7 +756,11 @@ body.pg-viewer #acctBtn,body.pg-viewer #bcmsg .bcbtn{display:none!important}
 @keyframes pgIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .btn-pressed{transform:scale(.92)!important;transition:transform .08s ease-out!important}
 @media (max-width:768px),(hover:none){
-  nav,.pill,.h-sts>div,.tag{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .gsel-panel{background:linear-gradient(160deg,#1b3350,#0a1628)}
+  #chatPanel{background:linear-gradient(165deg,#0f1a2d,#071122)}
+  #ttsBanner{background:#2a2217}
+  #modeAsk{background:rgba(2,6,14,.92)}
   .card:hover{box-shadow:none}
   .pill,.p-g,.p-a,.p-r,.logo-ic,.h-sts>div{box-shadow:none!important}
   .p-r,.ab-bad,.bk{animation:none!important}
@@ -803,9 +803,8 @@ body.tts-banner-on .tabbar{top:calc(100px + env(safe-area-inset-top))}
 @media(max-width:767px){
   .tabbar{position:fixed;top:auto!important;margin:0;z-index:1500;padding:6px;border-radius:22px;
     left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));
-    bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(8,20,40,.88);
-    backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
-    box-shadow:0 14px 36px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.07)}
+    bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(8,20,40,.97);
+    box-shadow:0 8px 20px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07)}
   .tab{flex-direction:column;justify-content:center;gap:4px;min-height:54px;padding:0 2px;border-radius:16px;font:600 11px/1.1 var(--sans);
     touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .tab:hover{background:transparent}
@@ -1271,17 +1270,19 @@ body.is-app button,body.is-app .tab,body.is-app .mode-card{-webkit-user-select:n
     setTimeout(function(){
       var el=document.getElementById('pre');
       if(!el)return;
+      boot();                                  // chạy ngay, không đợi hiệu ứng mờ dần
+      el.style.transition='opacity .22s';
       el.style.opacity='0';
-      el.style.transition='opacity .5s';
-      setTimeout(function(){el.style.display='none'; boot();},520);
-    },280);
+      el.style.pointerEvents='none';
+      setTimeout(function(){ el.style.display='none'; }, 240);
+    },60);
   }
   // Không đợi window.load: luồng MJPEG/phông chữ có thể giữ trang "đang tải" mãi (Firefox, webview)
   var fired=false; function once(){ if(!fired){ fired=true; done(); } }
   if(document.readyState==='complete') once();
   else{
     window.addEventListener('load', once);
-    var arm=function(){ setTimeout(once, 1200); };
+    var arm=function(){ setTimeout(once, 60); };
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', arm); else arm();
   }
 })();
@@ -1397,9 +1398,10 @@ function _lazyInitThree(){
     s.onerror = function(){ _threeFallback('Không tải được thư viện 3D'); };
     document.head.appendChild(s);
   }
-  if(!('IntersectionObserver' in window)){ load(); return; }
+  function idle(){ if(window.requestIdleCallback) requestIdleCallback(load, {timeout: 1500}); else setTimeout(load, 300); }
+  if(!('IntersectionObserver' in window)){ idle(); return; }
   var io = new IntersectionObserver(function(entries){
-    if(entries[0].isIntersecting){ io.disconnect(); load(); }
+    if(entries[0].isIntersecting){ io.disconnect(); idle(); }
   }, {rootMargin: '300px'});
   io.observe(wrap);
 }
@@ -1545,6 +1547,7 @@ function initThree(){
 
   var D2R = Math.PI / 180, FOV = 34;
   var scene = new THREE.Scene();
+  scene.autoUpdate = false;                    // frame() tự gọi updateMatrixWorld một lần, khỏi tính lại trong render()
   var cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
   cam.position.set(0, 2.35, 6.9); cam.lookAt(new THREE.Vector3(0, 1.3, 0.3));
 
@@ -1560,7 +1563,9 @@ function initThree(){
     var m = new THREE.ShaderMaterial({
       uniforms:{uColor:{value:new THREE.Color()}, uBase:{value:base}, uRim:{value:rim}, uPow:{value:pow},
                 uOp:{value:1}, uTime:uTime, uRefl:{value:refl ? 1 : 0}},
-      vertexShader:HVS, fragmentShader:HFS, transparent:true, depthWrite:false,
+      // r134: vật liệu vừa trong suốt vừa 2 mặt bị vẽ 2 lượt và dựng lại shader MỖI khung hình (rất nặng trên điện thoại).
+      // Cộng sáng + không ghi độ sâu → thứ tự vẽ không ảnh hưởng, nên bỏ cờ transparent mà hình vẫn y nguyên.
+      vertexShader:HVS, fragmentShader:HFS, transparent:side !== THREE.DoubleSide, depthWrite:false,
       blending:THREE.AdditiveBlending, side:side || THREE.FrontSide});
     m.userData.white = white; holoMats.push(m); return m;
   }
@@ -1808,8 +1813,8 @@ function initThree(){
   scene.add(new THREE.LineSegments(grid, fmat(new THREE.LineBasicMaterial({vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}))));
   var rl = [new THREE.RingGeometry(1.22, 1.255, seg(72)).toNonIndexed(), new THREE.RingGeometry(1.5, 1.512, seg(72)).toNonIndexed()];
   for(i = 0; i < 24; i++) rl.push(new THREE.RingGeometry(1.74, 1.79, 2, 1, i * Math.PI / 12, Math.PI / 24).toNonIndexed());
-  var ringA = new THREE.Mesh(merge(rl), fmat(new THREE.MeshBasicMaterial({transparent:true, opacity:0.55, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
-  var ringB = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, seg(64)), fmat(new THREE.MeshBasicMaterial({transparent:true, opacity:0.4, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
+  var ringA = new THREE.Mesh(merge(rl), fmat(new THREE.MeshBasicMaterial({transparent:false, opacity:0.55, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
+  var ringB = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, seg(64)), fmat(new THREE.MeshBasicMaterial({transparent:false, opacity:0.4, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide})));
   [ringA, ringB].forEach(function(m, n){ m.rotation.x = -Math.PI / 2; m.position.y = 0.003 + n * 0.001; scene.add(m); });
 
   /* Hạt sáng bay lên (chuyển động tính trên GPU) */
@@ -1872,7 +1877,7 @@ function initThree(){
     lines.forEach(function(l){
       var c = l.card;
       l.vis = c.offsetParent !== null;
-      if(!l.vis){ l.path.setAttribute('d', ''); l.dot.setAttribute('r', '0'); return; }
+      if(!l.vis){ l.d = ''; l.path.setAttribute('d', ''); l.dot.setAttribute('r', '0'); return; }
       l.dot.setAttribute('r', '3.5');
       var left = c.offsetLeft + c.offsetWidth / 2 < W / 2;
       l.side = left ? 1 : -1;
@@ -1884,10 +1889,13 @@ function initThree(){
   function drawLines(){
     for(var n = 0; n < lines.length; n++){
       var l = lines[n]; if(!l.vis) continue;
-      l.a.getWorldPosition(_p); _p.project(cam);
+      _p.setFromMatrixPosition(l.a.matrixWorld).project(cam);
       var x = (_p.x + 1) / 2 * W, y = (1 - _p.y) / 2 * H, mx = l.x + l.side * 16;
-      l.path.setAttribute('d', 'M' + l.x.toFixed(1) + ' ' + l.y.toFixed(1) + 'H' + mx.toFixed(1) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1));
-      l.dot.setAttribute('cx', x.toFixed(1)); l.dot.setAttribute('cy', y.toFixed(1));
+      var pd = 'M' + l.x.toFixed(1) + ' ' + l.y.toFixed(1) + 'H' + mx.toFixed(1) + 'L' + x.toFixed(1) + ' ' + y.toFixed(1);
+      if(pd !== l.d){                            // khớp đứng yên → không đụng vào SVG
+        l.d = pd; l.path.setAttribute('d', pd);
+        l.dot.setAttribute('cx', x.toFixed(1)); l.dot.setAttribute('cy', y.toFixed(1));
+      }
       var sv = /\bbad\b/.test(l.card.className) ? 'bad' : (/\bwarn\b/.test(l.card.className) ? 'warn' : 'ok');
       if(sv !== l.sev){ l.sev = sv; l.path.setAttribute('class', 'th-ln ' + sv); l.dot.setAttribute('class', 'th-ln ' + sv); }
     }
@@ -1977,7 +1985,7 @@ function initThree(){
     var anyBad = false; for(var sk in sev) if(sev[sk] === 'bad') anyBad = true;
     var okCol = anyBad ? C_OK : col;
     for(var n = 0; n < JN.length; n++){
-      AN[JN[n]].getWorldPosition(_p);
+      _p.setFromMatrixPosition(AN[JN[n]].matrixWorld);
       P[n * 3] = RP[n * 3] = _p.x; P[n * 3 + 1] = _p.y; RP[n * 3 + 1] = -_p.y; P[n * 3 + 2] = RP[n * 3 + 2] = _p.z;
       var key = JK[JN[n]], c = (key && sev[key] && sev[key] !== 'ok') ? SEVC[sev[key]] : okCol;
       Cc[n * 3] = RC[n * 3] = c.r; Cc[n * 3 + 1] = RC[n * 3 + 1] = c.g; Cc[n * 3 + 2] = RC[n * 3 + 2] = c.b;
@@ -1985,12 +1993,13 @@ function initThree(){
     JL.pos.needsUpdate = JR.pos.needsUpdate = JL.col.needsUpdate = JR.col.needsUpdate = true;
   }
 
-  var last = performance.now();
+  var last = performance.now(), FRAME_MS = 1000 / 30 - 4;    // trừ 4 ms để màn hình 60 Hz rơi đúng nhịp 2 khung
   window._pg3d = {renderer:renderer, particles:NP, info:function(){ return {calls:renderer.info.render.calls, particles:NP, dpr:PR}; }};
   (function frame(now){
     if(dead) return;
     requestAnimationFrame(frame);
     if(document.hidden || !onScreen){ last = now; return; }   // ẩn tab / cuộn khỏi màn hình → không vẽ
+    if(!drag && now - last < FRAME_MS) return;                 // 30 khung/giây là đủ mượt; đang kéo xoay → tối đa
     var dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     if(!reduce) uTime.value += dt;                             // giảm chuyển động → đứng yên, chỉ theo số liệu
     var t = uTime.value, k = 1 - Math.pow(0.86, dt * 60);
@@ -2479,19 +2488,7 @@ function addChatBubble(text, who, imageDataUrl, fb){
 
   // Render công thức toán/hóa (LaTeX, mhchem) đẹp bằng KaTeX — chỉ áp dụng cho tin nhắn bot,
   // vì tin nhắn người dùng thường không chứa LaTeX và cần giữ nguyên văn bản gõ tay.
-  if(!isUser && window.renderMathInElement){
-    try{
-      renderMathInElement(bubble, {
-        delimiters: [
-          {left: '$$', right: '$$', display: true},
-          {left: '\\[', right: '\\]', display: true},
-          {left: '$', right: '$', display: false},
-          {left: '\\(', right: '\\)', display: false}
-        ],
-        throwOnError: false
-      });
-    }catch(e){ console.warn('KaTeX render error:', e); }
-  }
+  if(!isUser) _renderMath(bubble);
 
   var time = document.createElement('span');
   time.className = 'chat-time';
@@ -2620,6 +2617,7 @@ function _bounceChatBubble(){
     }).catch(function(){});
 })();
 function toggleChatPanel(){
+  _loadMath().catch(function(){});                     // mở chat → tải sẵn bộ hiện công thức
   var panel = document.getElementById('chatPanel');
   var bubble = document.getElementById('chatBubble');
   var icon = document.getElementById('chatBubbleIcon');
@@ -2996,9 +2994,34 @@ function cycleTutorMode(){
               : '🎓 Gia sư tự động: câu hỏi học tập sẽ được gia sư hướng dẫn, câu khác trả lời bình thường.', 'bot');
 }
 var _lastQuizTopic = '';
+/** Tải KaTeX một lần (~350 KB) khi cần: mở khung chat hoặc gặp công thức đầu tiên. Không tải sẵn lúc mở trang. */
+var _mathLib = null;
+function _loadMath(){
+  if(window.renderMathInElement) return Promise.resolve();
+  if(_mathLib) return _mathLib;
+  var base = 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/';
+  function js(f){ return new Promise(function(ok, fail){
+    var s = document.createElement('script'); s.src = base + f; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+  }); }
+  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'katex.min.css'; document.head.appendChild(css);
+  _mathLib = js('katex.min.js').then(function(){ return js('contrib/mhchem.min.js'); })
+    .then(function(){ return js('contrib/auto-render.min.js'); });
+  _mathLib.catch(function(){ _mathLib = null; });      // mất mạng → lần sau thử lại
+  return _mathLib;
+}
 function _renderMath(el){
-  if(!window.renderMathInElement) return;
-  try{ renderMathInElement(el, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError:false}); }catch(e){}
+  if(!/\$|\\\(|\\\[/.test(el.textContent)) return;       // không có công thức → khỏi tải thư viện
+  _loadMath().then(function(){
+    renderMathInElement(el, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '\\[', right: '\\]', display: true},
+        {left: '$', right: '$', display: false},
+        {left: '\\(', right: '\\)', display: false}
+      ],
+      throwOnError: false
+    });
+  }).catch(function(e){ console.warn('KaTeX render error:', e); });
 }
 function startQuiz(){
   var inp = document.getElementById('chat-input');
@@ -3488,7 +3511,9 @@ function setPill(id,cls,txt){
 }
 function setMet(id,bid,val,thr){
   var el=document.getElementById(id),bar=document.getElementById(bid); if(!el||!bar)return;
-  var v=Math.abs(parseFloat(val)||0); el.textContent=v.toFixed(1)+'°';
+  var v=Math.abs(parseFloat(val)||0), tx=v.toFixed(1)+'°';
+  if(el.textContent===tx&&el._thr===thr) return;
+  el._thr=thr; el.textContent=tx;
   var pct=Math.min(100,(v/thr)*100); bar.style.width=pct+'%';
   if(pct<60){el.className='mc-v mv-ok';bar.style.background='var(--c2)';}
   else if(pct<90){el.className='mc-v mv-w';bar.style.background='var(--c4)';}
@@ -3496,6 +3521,8 @@ function setMet(id,bid,val,thr){
 }
 function setScore(n){
   n=Math.max(0,Math.min(100,parseInt(n)||0));
+  if(n===setScore._n) return;
+  setScore._n=n;
   var circ=document.getElementById('src'),num=document.getElementById('srn'),sub=document.getElementById('srsub');
   if(circ)circ.style.strokeDashoffset=251*(1-n/100);
   if(num)num.textContent=n;
@@ -3508,6 +3535,7 @@ function setScore(n){
   sv('h-sc',n);
 }
 function setAlert(bad,reason){
+  var k=bad+'|'+(reason||''); if(k===setAlert._k) return; setAlert._k=k;
   var b=document.getElementById('ab');if(!b)return;
   var ic=b.querySelector('.ab-ic'),t=document.getElementById('abt'),s=document.getElementById('abs');
   if(bad==='attention'){b.className='ab ab-warn';if(ic)ic.textContent='👀';if(t){t.textContent='Cần chú ý';t.style.color='var(--c4)';}if(s)s.textContent=reason||'Tư thế chưa phù hợp, đang theo dõi thêm';return;}
